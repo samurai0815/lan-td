@@ -75,6 +75,11 @@
   #bar .tip { display: none; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: 230px; padding: 8px 12px; white-space: normal; text-align: left; pointer-events: none; z-index: 1; background: #17132afa; color: #efe7da; border: 1px solid #c4933a; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
   #bar .card:hover .tip { display: block; }
   #bar .tip span { display: block; color: #cfc8de; font-size: 15px; }
+  /* The sandbox offers every tower at once. */
+  #bar .cards.all { display: grid; grid-template-columns: repeat(11, 74px); gap: 4px; }
+  .all .card { width: auto; padding: 2px 2px 3px; font-size: 14px; }
+  .all .card .tower { width: 50px; height: 50px; }
+  .all .card .elements, .all .card .price { display: none; }
   .chosen > .tower { width: 96px; height: 96px; margin: -6px 0; }
   .chosen h3 { margin: 0; font-size: 19px; }
   .chosen h3 .icon { width: 20px; height: 20px; vertical-align: -3px; }
@@ -103,6 +108,17 @@
   #lobby > button { margin-top: 12px; width: 100%; }
   #lobby .main { font-size: 20px; padding: 9px; }
 
+  #sandbox { top: 6px; right: 6px; width: 330px; }
+  #sandbox h3 { margin: 0 0 4px; font-size: 21px; color: var(--gold); }
+  #sandbox p { margin: 8px 0 4px; font-size: 16px; color: #cfc8de; }
+  #sandbox > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; align-items: center; text-align: center; }
+  #sandbox > div + div { margin-top: 8px; }
+  #sandbox > div button { padding: 5px 2px; }
+  #sandbox > .monsters { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row; }
+  #sandbox .monsters button { display: grid; justify-items: center; line-height: 1.2; }
+  #sandbox .creep { width: 54px; height: 54px; }
+  #sandbox > button { margin-top: 8px; width: 100%; }
+
   #banner { position: fixed; top: 19%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; align-items: center; font-size: 44px; font-weight: 800; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #000a); }
   #banner .creep { width: 92px; height: 92px; }
   .golden { background: linear-gradient(#fff3c4 15%, #ffc94e 50%, #c87a1c 85%); background-clip: text; color: transparent; }
@@ -126,7 +142,17 @@
   @keyframes ember { 10% { opacity: .9; } 70% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--drift), -75vh) scale(.3); } }
   #title h1 { position: relative; z-index: 1; margin: 6.5vh 0 0; font-size: min(8.2vw, 14vh); font-weight: 900; line-height: 1.05; filter: drop-shadow(0 .04em 0 #4a1d05) drop-shadow(0 .06em .12em #000c) drop-shadow(0 0 .35em #7a2bff90); }
   #title p { position: relative; z-index: 1; margin: .6vh 0 3vh; font: 600 min(2.1vw, 3.4vh) Cinzel, serif; color: #f3e6ff; text-shadow: 0 2px 6px #000, 0 0 16px #6a24ff; }
-  #version { position: absolute; right: 14px; bottom: 10px; z-index: 1; color: #d9cdf0; text-shadow: 0 1px 4px #000; }
+  #version { position: absolute; right: 14px; bottom: 12px; z-index: 1; color: #d9cdf0; text-shadow: 0 1px 4px #000; }
+  #version button { margin-left: 8px; }
+  #changelog { width: min(640px, 90vw); max-height: 80vh; color: inherit; }
+  #changelog[open] { display: flex; flex-direction: column; }
+  #changelog::backdrop { background: #0a0518a0; }
+  #changelog h2 { margin: 0 0 6px; text-align: center; font-size: 28px; }
+  #changelog > div { overflow-y: auto; padding-right: 10px; }
+  #changelog h3 { margin: 12px 0 4px; color: var(--gold); font-size: 19px; }
+  #changelog ul { margin: 0; padding-left: 20px; }
+  #changelog li { margin: 3px 0; }
+  #changelog form { margin-top: 12px; text-align: center; }
   #join { position: relative; z-index: 1; display: flex; gap: 10px; }
   #join input { width: 230px; font-size: 21px; }
   #join button { font-size: 20px; min-width: 130px; }
@@ -157,8 +183,14 @@
     <input id="name" maxlength="16" placeholder="Your name" autofocus required>
     <button class="main" disabled>Loading…</button>
   </form>
-  <span id="version">v{{version}}</span>
+  <div id="version">v{{version}} <button id="news">Changelog</button></div>
 </div>
+<dialog id="changelog" class="panel">
+  <h2 class="golden">Changelog</h2>
+  <div>{{changelog}}</div>
+  <form method="dialog"><button class="main">Close</button></form>
+</dialog>
+<div id="sandbox" class="panel" hidden></div>
 <div id="message" class="panel" hidden></div>
 <script type="module" src="/main.js"></script>
 </html>

@@ -55,6 +55,7 @@ test('lobby, kick, pause, reconnect', async () => {
   assert.equal(a.state.phase, 'waiting');
 
   a.send({ t: 'showcase' });
+  a.send({ t: 'sandbox' });
   await new Promise((ok) => setTimeout(ok, 200));
   assert.equal(a.state.phase, 'waiting', 'the test mode needs --test');
 

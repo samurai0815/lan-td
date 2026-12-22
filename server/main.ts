@@ -32,8 +32,16 @@ const bundle = await build({
 });
 const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
 const page = await readFile(new URL('client/index.html', root), 'utf8');
+/** Only headings and lists. */
+const changelog = (await readFile(new URL('CHANGELOG.md', root), 'utf8'))
+  .replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+  .split(/^## /m).slice(1)
+  .map((part) => {
+    const [title, ...lines] = part.trim().split(/\r?\n/);
+    return `<h3>${title}</h3><ul>${lines.filter((l) => l.startsWith('- ')).map((l) => `<li>${l.slice(2)}</li>`).join('')}</ul>`;
+  }).join('');
 const files: Record<string, { type: string; body: string | Uint8Array }> = {
-  '/': { type: 'text/html; charset=utf-8', body: page.replace('{{version}}', version) },
+  '/': { type: 'text/html; charset=utf-8', body: page.replace('{{version}}', version).replace('{{changelog}}', () => changelog) },
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
 const TYPES: Record<string, string> = { webp: 'image/webp', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', ogg: 'audio/ogg' };
@@ -48,8 +56,9 @@ const http = createServer((req, res) => {
 
 let difficulty: Difficulty = 'normal';
 let paused = false;
-const newGame = (size: MapSize, showcase = false) =>
-  new Game({ size, difficulty, stress: showcase ? 108 : stress, showcase, seed: Math.floor(Math.random() * 2 ** 32) });
+type Mode = 'normal' | 'showcase' | 'sandbox';
+const newGame = (size: MapSize, mode: Mode = 'normal') =>
+  new Game({ size, difficulty, stress: mode === 'showcase' ? 108 : mode === 'sandbox' ? 0 : stress, showcase: mode === 'showcase', sandbox: mode === 'sandbox', seed: Math.floor(Math.random() * 2 ** 32) });
 let game = newGame(firstSize);
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
@@ -72,7 +81,7 @@ const host = () => game.players.findIndex((p) => p.online);
 
 function welcome(c: Client): void {
   send(c.ws, {
-    t: 'welcome', you: c.player, size: game.map.size, stress: game.stress > 0, test: args.test, showcase: game.showcase, addresses,
+    t: 'welcome', you: c.player, size: game.map.size, stress: game.stress > 0, test: args.test, showcase: game.showcase, sandbox: game.sandbox, addresses,
     waveElements: game.waveElements, towers: [...game.towers.values()].map(view),
   });
 }
@@ -99,9 +108,9 @@ function join(c: Client): void {
 }
 
 /** Sets up a new game with everybody who is present, in the same order. */
-function lobby(size: MapSize, keepElements: boolean, showcase = false): void {
+function lobby(size: MapSize, keepElements: boolean, mode: Mode = 'normal'): void {
   const old = game, present = [...clients].sort((a, b) => a.player - b.player);
-  game = newGame(size, showcase);
+  game = newGame(size, mode);
   paused = false;
   keys = new Map();
   const seats = new Map<number, number>();
@@ -122,7 +131,8 @@ function lobby(size: MapSize, keepElements: boolean, showcase = false): void {
     for (const [to] of wanted) game.players[to].plot = -1;
     for (const [to, plot] of wanted) game.players[to].plot = plot;
   }
-  if (showcase) { game.start(); game.buildShowcase(); }
+  if (mode !== 'normal') game.start();
+  if (mode === 'showcase') game.buildShowcase();
   for (const c of present) { c.player = seats.get(c.player)!; welcome(c); }
   sendState();
 }
@@ -136,6 +146,8 @@ function parse(data: string): ClientMessage | null {
     case 'hello': return typeof m.name === 'string' && typeof m.key === 'string' ? (m as ClientMessage) : null;
     case 'start':
     case 'showcase':
+    case 'sandbox':
+    case 'clear':
     case 'pause':
     case 'lobby': return m as ClientMessage;
     case 'plot': return int(m.plot) ? (m as ClientMessage) : null;
@@ -148,6 +160,8 @@ function parse(data: string): ClientMessage | null {
     case 'sell': return int(m.id) ? (m as ClientMessage) : null;
     case 'mode': return int(m.id) && (TARGET_MODES as readonly unknown[]).includes(m.mode) ? (m as ClientMessage) : null;
     case 'gift': return int(m.to) && int(m.amount) ? (m as ClientMessage) : null;
+    case 'wave': return int(m.wave) ? (m as ClientMessage) : null;
+    case 'spawn': return int(m.kind) && int(m.element) && int(m.wave) && int(m.count) && typeof m.portal === 'boolean' ? (m as ClientMessage) : null;
     default: return null;
   }
 }
@@ -158,6 +172,9 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
     case 'plot': game.choosePlot(player, m.plot); return;
     case 'pick': game.pick(player, m.element); return;
     case 'gift': game.gift(player, m.to, m.amount); return;
+    case 'spawn': game.sandboxCreeps(m.kind, m.element, m.wave, m.count, m.portal); return;
+    case 'wave': if (game.sandboxWave(m.wave)) broadcast({ t: 'wave', wave: m.wave }); return;
+    case 'clear': game.sandboxClear(); return;
     case 'sell': if (game.sell(player, m.id)) broadcast({ t: 'sold', id: m.id }); return;
     case 'build': changed = game.build(player, m.kind, m.x, m.y); break;
     case 'upgrade': changed = game.upgrade(player, m.id); break;
@@ -167,7 +184,7 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
   if (changed) broadcast({ t: 'tower', tower: view(changed) });
 }
 
-function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'showcase' | 'pause' | 'kick' | 'lobby' }>): void {
+function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'showcase' | 'sandbox' | 'pause' | 'kick' | 'lobby' }>): void {
   const waiting = game.phase === 'waiting';
   switch (m.t) {
     case 'size':
@@ -181,7 +198,8 @@ function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'dif
       if (game.players.some((p) => !p.online)) lobby(game.map.size, true);
       game.start();
       return;
-    case 'showcase': if (waiting && args.test) lobby(game.map.size, true, true); return;
+    case 'showcase':
+    case 'sandbox': if (waiting && args.test) lobby(game.map.size, true, m.t); return;
     case 'pause': if (game.phase === 'running') paused = !paused; return;
     case 'lobby':
       if (waiting) return;

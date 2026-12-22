@@ -40,6 +40,7 @@ To stop the game, press Ctrl+C in the black window or close it.
 
 To see and hear all towers and monsters without playing, start it with
 "npm run showcase" instead, join, and click "Test mode" in the lobby.
+"Sandbox" next to it lets you build for free and send monsters yourself.
 
 
 IF SOMETHING GOES WRONG

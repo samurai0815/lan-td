@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   beats, EARTH, elementFactor, ELEMENTS, FIRE, SELL_REFUND, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  waveKillGold, WEAK,
+  TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -240,4 +241,37 @@ test('the showcase has every tower at every level and keeps every creep on the m
     assert.equal(g.phase, 'running');
     assert.equal(new Set(g.creeps.map((c) => `${c.kind} ${c.element}`)).size >= 30, true);
   }
+});
+
+test('sandbox: free towers, creeps on request, no waves by themselves and no defeat', () => {
+  const g = new Game({ size: 4, sandbox: true });
+  g.addPlayer('a');
+  g.start();
+  const gold = g.players[0].gold, [x, y] = firstTile(g, g.players[0].plot);
+  assert.ok(g.build(0, kindOf('Eclipse'), x, y), 'without its elements');
+  assert.equal(g.players[0].gold, gold);
+  for (let i = 0; i < 100 * TICKS_PER_SECOND; i++) g.step();
+  assert.equal(g.wave, 0);
+  assert.equal(g.creeps.length, 0);
+
+  assert.ok(!g.sandboxCreeps(6, 0, 1, 1, false));
+  assert.ok(!g.sandboxCreeps(0, 0, 26, 1, false));
+  for (let kind = 0; kind < 6; kind++) assert.ok(g.sandboxCreeps(kind, 2, 25, 1, true));
+  g.step();
+  assert.equal(new Set(g.creeps.map((c) => c.kind)).size, 6);
+  assert.ok(g.creeps.every((c) => c.element === 2 && c.dist >= g.map.centre));
+  g.sandboxClear();
+  assert.equal(g.creeps.length, 0);
+
+  assert.ok(g.sandboxWave(20));
+  assert.ok(g.sandboxWave(5), 'also backwards');
+  for (let i = 0; i < 200 * TICKS_PER_SECOND; i++) g.step();
+  assert.equal(g.phase, 'running', 'every creep got through');
+  assert.ok(g.lives > 0);
+  assert.ok(!new Game({ size: 4 }).sandboxWave(1), 'not in a real game');
+});
+
+test('the changelog starts with the current version', () => {
+  const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  assert.equal(/^## (\S+)/m.exec(read('CHANGELOG.md'))![1], JSON.parse(read('package.json')).version);
 });

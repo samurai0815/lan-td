@@ -5,7 +5,7 @@ import {
   HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
   SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPLASH_LIMIT, START_GOLD,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
-  waveKillGold, WAVES, WEAKEN_SECONDS, WARD, type Difficulty, type TargetMode,
+  waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Difficulty, type TargetMode,
 } from './data.ts';
 import { BUILD, createMap, type GameMap, type MapSize } from './map.ts';
 import type { Phase } from './protocol.ts';
@@ -41,17 +41,20 @@ const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
 const SHOWCASE_HEALTH = 600;
 const BURN_TICKS = TICKS_PER_SECOND / 2;
 
-export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number; showcase?: boolean }
+export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number; showcase?: boolean; sandbox?: boolean }
+/** More than this in the sandbox helps nobody. */
+const SANDBOX_CREEPS = 1000;
 
 export class Game {
   readonly map: GameMap;
   /** May change until the game starts. */
   difficulty: Difficulty;
-  /** > 0 keeps that many unkillable creeps on the map and makes everything free. */
   /** Keeps this many creeps on the map and makes towers free. */
   readonly stress: number;
   /** With `stress`: shows every tower and every creep, and the creeps can die. */
   readonly showcase: boolean;
+  /** For trying things out: every tower is free, creeps come on request, and nobody loses. */
+  readonly sandbox: boolean;
   private readonly random: () => number;
   /** Creep element of every wave; index 0 is wave 1. */
   readonly waveElements: number[];
@@ -70,7 +73,7 @@ export class Game {
   ward = WARD;
 
   private nextWaveAt = 0;
-  private spawnQueue: { at: number; kind: number; element: number; hp: number; bounty: number }[] = [];
+  private spawnQueue: { at: number; kind: number; element: number; hp: number; bounty: number; dist: number }[] = [];
   private nextCreepId = 0;
   private nextTowerId = 0;
   private contributionPool = 0;
@@ -82,11 +85,12 @@ export class Game {
   /** Number of creeps per cell; checking this is much faster than looking into `byCell`. */
   private crowd: Uint16Array;
 
-  constructor({ size, difficulty = 'normal', seed = 1, stress = 0, showcase = false }: GameOptions) {
+  constructor({ size, difficulty = 'normal', seed = 1, stress = 0, showcase = false, sandbox = false }: GameOptions) {
     this.map = createMap(size);
     this.difficulty = difficulty;
     this.stress = stress;
     this.showcase = showcase;
+    this.sandbox = sandbox;
     this.byCell = Array.from({ length: this.map.cellX.length }, () => []);
     this.crowd = new Uint16Array(this.map.cellX.length);
     const random = this.random = seeded(seed);
@@ -121,12 +125,13 @@ export class Game {
   get activePlayers(): number { return Math.max(1, this.players.filter((p) => p.online).length); }
 
   get secondsToNextWave(): number {
-    if (this.phase !== 'running' || this.wave >= WAVES) return 0;
+    if (this.phase !== 'running' || this.wave >= WAVES || this.sandbox) return 0;
     return Math.max(0, Math.ceil((this.nextWaveAt - this.tick) / TICKS_PER_SECOND));
   }
 
   /** How many elements this player may still choose now. */
   openPicks(player: number): number {
+    if (this.sandbox) return 0;
     return PICK_WAVES.filter((w) => this.wave >= w).length - this.players[player].elements.length;
   }
 
@@ -176,7 +181,7 @@ export class Game {
   build(player: number, kind: number, x: number, y: number): Tower | null {
     const type = TOWERS[kind];
     if (!type || !this.open || !this.canBuildAt(player, x, y)) return null;
-    if (!this.stress && !available(kind, this.players[player].elements)) return null;
+    if (!this.free && !available(kind, this.players[player].elements)) return null;
     const cost = levelCost(kind)[0];
     if (!this.pay(player, cost)) return null;
     this.occupied.add(y * this.map.dim + x);
@@ -207,7 +212,7 @@ export class Game {
   sell(player: number, id: number): boolean {
     const t = this.towers.get(id);
     if (!t || !this.open || t.owner !== player) return false;
-    if (!this.stress) this.players[player].gold += t.invested * SELL_REFUND;
+    if (!this.free) this.players[player].gold += t.invested * SELL_REFUND;
     this.towers.delete(id);
     this.occupied.delete(t.y * this.map.dim + t.x);
     this.updateAuras();
@@ -225,8 +230,10 @@ export class Game {
     return owner === player || !this.players[owner].online;
   }
 
+  private get free(): boolean { return this.stress > 0 || this.sandbox; }
+
   private pay(player: number, cost: number): boolean {
-    if (this.stress) return true;
+    if (this.free) return true;
     const p = this.players[player];
     if (p.gold < cost) return false;
     p.gold -= cost;
@@ -256,13 +263,14 @@ export class Game {
     this.tick++;
     if (this.showcase) this.refillShowcase(); else if (this.stress) this.refillStress(); else this.spawn();
     this.move();
+    if (this.lives <= 0 && this.sandbox) this.lives = startLives(this.activePlayers);
     if (this.lives <= 0) { this.lives = 0; this.phase = 'lost'; return; }
     if (this.tick % BURN_TICKS === 0) this.burn();
     if (this.tick % TICKS_PER_SECOND === 0) this.heal();
     this.fire();
     if (this.stress && !this.showcase) return;
     this.removeDead();
-    if (this.showcase) return;
+    if (this.showcase || this.sandbox) return;
     if (this.wave >= WAVES && !this.spawnQueue.length && !this.creeps.length) this.phase = 'won';
   }
 
@@ -270,10 +278,10 @@ export class Game {
   private get open(): boolean { return this.phase === 'running' || (this.stress > 0 && this.phase === 'waiting'); }
 
   private spawn(): void {
-    if (this.wave < WAVES && this.tick >= this.nextWaveAt) this.startWave();
+    if (!this.sandbox && this.wave < WAVES && this.tick >= this.nextWaveAt) this.startWave();
     while (this.spawnQueue.length && this.tick >= this.spawnQueue[0].at) {
-      const { kind, element, hp, bounty } = this.spawnQueue.shift()!;
-      this.addCreep(kind, element, hp, bounty, 0);
+      const { kind, element, hp, bounty, dist } = this.spawnQueue.shift()!;
+      this.addCreep(kind, element, hp, bounty, dist);
     }
   }
 
@@ -286,7 +294,7 @@ export class Game {
     for (const p of this.players) if (p.online) p.gold += income;
     this.earned += income;
 
-    const health = waveHealth(this.wave) * playerScaling(this.map.size, active) * DIFFICULTY[this.difficulty] * this.healthFactor;
+    const health = this.healthOf(this.wave);
     const groups = waveGroups(this.wave, active);
     const gold = waveKillGold(this.wave) * active;
     const totalHealth = groups.reduce((sum, g) => sum + g.count * g.health, 0);
@@ -295,11 +303,46 @@ export class Game {
       for (let i = 0; i < g.count; i++) {
         this.spawnQueue.push({
           at: this.tick + ((i + 0.5) / g.count) * ticks(SPAWN_SECONDS),
-          kind: g.kind, element, hp: health * g.health, bounty: (gold * g.health) / totalHealth,
+          kind: g.kind, element, hp: health * g.health, bounty: (gold * g.health) / totalHealth, dist: 0,
         });
       }
     }
     this.spawnQueue.sort((a, b) => a.at - b.at);
+  }
+
+  /** Health of a whole wave per player. */
+  private healthOf(wave: number): number {
+    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers) * DIFFICULTY[this.difficulty] * this.healthFactor;
+  }
+
+  // ---- sandbox
+
+  /** Creeps as strong as in the given wave, from the entrance or from the portal in the centre. */
+  sandboxCreeps(kind: number, element: number, wave: number, count: number, portal: boolean): boolean {
+    if (!this.sandbox || !CREEPS[kind] || !ELEMENTS[element] || wave < 1 || wave > WAVES || count < 1) return false;
+    const example = Array.from({ length: WAVES }, (_, i) => i + 1).find((w) => waveKind(w) === kind)!;
+    const share = waveGroups(example, this.activePlayers).find((g) => g.kind === kind)!.health;
+    const room = SANDBOX_CREEPS - this.creeps.length - this.spawnQueue.length;
+    for (let i = 0; i < Math.min(count, room); i++) {
+      const at = this.tick + i * ticks(0.25);
+      this.spawnQueue.push({ at, kind, element, hp: this.healthOf(wave) * share, bounty: 0, dist: portal ? this.map.centre : 0 });
+    }
+    this.spawnQueue.sort((a, b) => a.at - b.at);
+    return true;
+  }
+
+  /** The real wave, now. */
+  sandboxWave(wave: number): boolean {
+    if (!this.sandbox || wave < 1 || wave > WAVES || this.creeps.length + this.spawnQueue.length >= SANDBOX_CREEPS) return false;
+    this.wave = wave - 1;
+    this.startWave();
+    return true;
+  }
+
+  sandboxClear(): void {
+    if (!this.sandbox) return;
+    this.creeps = [];
+    this.spawnQueue = [];
   }
 
   private refillStress(): void {

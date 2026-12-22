@@ -13,6 +13,8 @@ export type ClientMessage =
   | { t: 'start' }
   /** Only with --test: shows all towers and creeps. */
   | { t: 'showcase' }
+  /** Only with --test: free towers, creeps on request. */
+  | { t: 'sandbox' }
   | { t: 'pause' }
   | { t: 'kick'; player: number }
   /** End the game and return to the lobby. */
@@ -22,7 +24,11 @@ export type ClientMessage =
   | { t: 'upgrade'; id: number }
   | { t: 'sell'; id: number }
   | { t: 'mode'; id: number; mode: TargetMode }
-  | { t: 'gift'; to: number; amount: number };
+  | { t: 'gift'; to: number; amount: number }
+  // Only in the sandbox, for everyone.
+  | { t: 'spawn'; kind: number; element: number; wave: number; count: number; portal: boolean }
+  | { t: 'wave'; wave: number }
+  | { t: 'clear' };
 
 export interface TowerView { id: number; kind: number; level: number; x: number; y: number; owner: number; mode: TargetMode }
 export interface PlayerView {
@@ -37,11 +43,13 @@ export interface PlayerView {
 
 export type ServerMessage =
   /** Sent on join and after a restart; replaces everything the client knows. */
-  | { t: 'welcome'; you: number; size: MapSize; stress: boolean; test: boolean; showcase: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
+  | { t: 'welcome'; you: number; size: MapSize; stress: boolean; test: boolean; showcase: boolean; sandbox: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
   | { t: 'full' }
   | { t: 'kicked' }
   | { t: 'tower'; tower: TowerView }
   | { t: 'sold'; id: number }
+  /** Sandbox: this wave was sent. */
+  | { t: 'wave'; wave: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
       host: number; paused: boolean; difficulty: Difficulty;

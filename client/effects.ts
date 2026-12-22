@@ -7,10 +7,14 @@ import { CIRCLE_H, CIRCLE_W, shade } from './view.ts';
 interface Particle {
   sprite: Sprite; born: number; life: number;
   x: number; y: number; vx: number; vy: number; gravity: number; scale: number; grow: number;
+  /** Then x and y count from there. */
+  on?: Target;
 }
-interface Shot { sprite: Sprite; x1: number; y1: number; x2: number; y2: number; arc: number; born: number; life: number; kind: number }
-interface Line { x1: number; y1: number; x2: number; y2: number; color: number; born: number; life: number; jagged: boolean }
-interface Ring { x: number; y: number; radius: number; color: number; born: number; life: number }
+/** What a shot flies to. It moves on, and stays where it was when the creep dies. `lift` is the height of its middle. */
+export interface Target { x: number; y: number; lift: number }
+interface Shot { sprite: Sprite; x1: number; y1: number; to: Target; arc: number; born: number; life: number; kind: number }
+interface Line { x1: number; y1: number; to: Target; color: number; born: number; life: number; jagged: boolean }
+interface Ring { x: number; y: number; on?: Target; radius: number; color: number; born: number; life: number }
 
 /** Beyond this the screen is full anyway. */
 const MAX_PARTICLES = 1500;
@@ -38,17 +42,17 @@ export class Effects {
     this.layer.addChild(this.lines, this.sprites);
   }
 
-  shoot(kind: number, x1: number, y1: number, x2: number, y2: number, now: number): void {
+  shoot(kind: number, x1: number, y1: number, to: Target, now: number): void {
     const style = STYLE[kind], color = COLOR[kind];
     if (style !== 'orb') {
-      this.beams.push({ x1, y1, x2, y2, color, born: now, life: style === 'beam' ? 170 : 130, jagged: style === 'bolt' });
-      this.spark(x2, y2, color, 2, now);
+      this.beams.push({ x1, y1, to, color, born: now, life: style === 'beam' ? 170 : 130, jagged: style === 'bolt' });
+      this.spark(to.x, to.y - to.lift, color, 2, now);
       return;
     }
     const splash = TOWERS[kind].splash ?? 0;
     const sprite = this.sprite(this.art.glow, color);
     sprite.scale.set(splash ? 1.1 : 0.75);
-    this.shots.push({ sprite, x1, y1, x2, y2, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
+    this.shots.push({ sprite, x1, y1, to, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
   }
 
   spark(x: number, y: number, color: number, count: number, now: number, speed = 60): void {
@@ -88,18 +92,19 @@ export class Effects {
   update(now: number): void {
     this.lines.clear();
     this.shots = this.shots.filter((s) => {
-      const f = (now - s.born) / s.life;
+      const f = (now - s.born) / s.life, x2 = s.to.x, y2 = s.to.y - s.to.lift;
       if (f >= 1) {
         const color = COLOR[s.kind], splash = TOWERS[s.kind].splash;
         if (splash) {
-          this.ring(s.x2, s.y2 + 10, splash, color, now);
-          this.glow(s.x2, s.y2, color, 1.1, now, 200);
+          // The explosion moves with the creep, or it would seem to miss.
+          this.rings.push({ x: 0, y: 0, on: s.to, radius: splash, color, born: now, life: 300 });
+          this.particle(this.art.glow, 0, -s.to.lift, 0, 0, color, now, 200, 1.76, 0.88, 0, s.to);
         }
-        this.spark(s.x2, s.y2, color, splash ? 4 : 2, now);
+        this.spark(x2, y2, color, splash ? 4 : 2, now);
         this.release(s.sprite);
         return false;
       }
-      const x = s.x1 + (s.x2 - s.x1) * f, y = s.y1 + (s.y2 - s.y1) * f - s.arc * 4 * f * (1 - f);
+      const x = s.x1 + (x2 - s.x1) * f, y = s.y1 + (y2 - s.y1) * f - s.arc * 4 * f * (1 - f);
       s.sprite.position.set(x, y);
       if (this.particles.length < MAX_TRAIL) this.particle(this.art.glow, x, y, 0, -14, TRAIL[s.kind], now, 240, s.arc > 10 ? 0.75 : 0.5, -0.45, 0);
       return true;
@@ -107,7 +112,7 @@ export class Effects {
     this.particles = this.particles.filter((p) => {
       const age = now - p.born, f = age / p.life, t = age / 1000;
       if (f >= 1) { this.release(p.sprite); return false; }
-      p.sprite.position.set(p.x + p.vx * t, p.y + p.vy * t + (p.gravity * t * t) / 2);
+      p.sprite.position.set((p.on?.x ?? 0) + p.x + p.vx * t, (p.on?.y ?? 0) + p.y + p.vy * t + (p.gravity * t * t) / 2);
       p.sprite.scale.set(Math.max(0, p.scale + p.grow * f));
       p.sprite.alpha = 1 - f;
       return true;
@@ -115,26 +120,26 @@ export class Effects {
     this.beams = this.beams.filter((b) => {
       const f = (now - b.born) / b.life;
       if (f >= 1) return false;
-      const points = [b.x1, b.y1];
+      const x2 = b.to.x, y2 = b.to.y - b.to.lift, points = [b.x1, b.y1];
       if (b.jagged) {
-        const steps = 5, dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+        const steps = 5, dx = x2 - b.x1, dy = y2 - b.y1;
         for (let i = 1; i < steps; i++) {
           const off = (Math.random() - 0.5) * 0.22;
           points.push(b.x1 + (dx * i) / steps - dy * off, b.y1 + (dy * i) / steps + dx * off);
         }
       }
-      points.push(b.x2, b.y2);
+      points.push(x2, y2);
       const path = (width: number, color: number, alpha: number) => this.lines.poly(points, false).stroke({ width, color, alpha: alpha * (1 - f), join: 'round', cap: 'round' });
       path(b.jagged ? 7 : 9, b.color, 0.25);
       path(b.jagged ? 2 : 4 * (1 - f) + 1, b.jagged ? shade(b.color, 0.55) : b.color, 0.95);
-      if (!b.jagged) this.lines.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: 1.2, color: 0xffffff, alpha: 0.8 * (1 - f) });
+      if (!b.jagged) this.lines.moveTo(b.x1, b.y1).lineTo(x2, y2).stroke({ width: 1.2, color: 0xffffff, alpha: 0.8 * (1 - f) });
       return true;
     });
     this.rings = this.rings.filter((r) => {
       const f = (now - r.born) / r.life;
       if (f >= 1) return false;
       const size = r.radius * (0.35 + 0.65 * f);
-      this.lines.ellipse(r.x, r.y, size * CIRCLE_W, size * CIRCLE_H)
+      this.lines.ellipse((r.on?.x ?? 0) + r.x, (r.on?.y ?? 0) + r.y, size * CIRCLE_W, size * CIRCLE_H)
         .fill({ color: r.color, alpha: 0.16 * (1 - f) }).stroke({ width: 2, color: r.color, alpha: 0.8 * (1 - f) });
       return true;
     });
@@ -142,9 +147,9 @@ export class Effects {
 
   private particle(
     texture: Texture, x: number, y: number, vx: number, vy: number, color: number, born: number,
-    life: number, scale: number, grow: number, gravity: number,
+    life: number, scale: number, grow: number, gravity: number, on?: Target,
   ): void {
-    this.particles.push({ sprite: this.sprite(texture, color), x, y, vx, vy, born, life, scale, grow, gravity });
+    this.particles.push({ sprite: this.sprite(texture, color), x, y, vx, vy, born, life, scale, grow, gravity, on });
   }
 
   private sprite(texture: Texture, color: number): Sprite {

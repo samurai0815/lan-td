@@ -8,7 +8,7 @@ import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
 } from '../shared/protocol.ts';
 import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
-import { Effects } from './effects.ts';
+import { Effects, type Target } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
@@ -71,6 +71,8 @@ let waveElements: number[] = [];
 let stress = false;
 /** The server allows the showcase, and whether it is on. */
 let test = false, showcase = false;
+/** Free towers, and creeps on request. */
+let sandbox = false;
 let namesShown = true;
 let addresses: string[] = [];
 let building = -1; // tower kind being placed
@@ -105,6 +107,7 @@ function connect(name: string): void {
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
+    else if (m.t === 'wave') waveStarts(m.wave, 2.7);
     else { const before = state; state = m; if (before) announce(before, m); updateHud(); }
   };
   ws.onclose = () => {
@@ -117,7 +120,7 @@ function connect(name: string): void {
 function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   me = m.you;
   $('title').hidden = true;
-  ({ waveElements, stress, test, showcase, addresses } = m);
+  ({ waveElements, stress, test, showcase, sandbox, addresses } = m);
   map = createMap(m.size);
   terrain.setMap(map);
   effects.clear();
@@ -127,6 +130,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   building = selected = -1;
   changingElement = false;
   barContent = pickContent = lobbyContent = '';
+  updateSandbox();
   towers = new Map();
   for (const s of towerSprites.values()) s.destroy();
   towerSprites.clear();
@@ -350,7 +354,7 @@ function button(label: Item | Item[], onClick: () => void, on = false, disabled 
 const MODE_NAME: Record<TargetMode, string> = { exit: 'closest to exit', strong: 'strongest', near: 'nearest' };
 
 const buildable = (): number[] =>
-  TOWERS.map((_, k) => k).filter((k) => state && (stress || (state.phase === 'running' && available(k, state.players[me].elements))));
+  TOWERS.map((_, k) => k).filter((k) => state && (stress || sandbox || (state.phase === 'running' && available(k, state.players[me].elements))));
 const mayUse = (t: TowerView) => t.owner === me || !state!.players[t.owner].online;
 
 function nextMode(): void {
@@ -376,7 +380,7 @@ function updateBar(): void {
   const t = towers.get(selected), next = t && levelCost(t.kind)[t.level + 1];
   const use = !!t && mayUse(t);
   // Rebuild only on real changes; replacing a button mid-click would swallow the click.
-  const content = JSON.stringify([state.phase, elements, picks, canChange, building, t, use, next && gold >= next, kinds.map((k) => [k, gold >= levelCost(k)[0]])]);
+  const content = JSON.stringify([state.phase, elements, picks, canChange, building, t, use, sandbox || (next && gold >= next), kinds.map((k) => [k, gold >= levelCost(k)[0]])]);
   if (content === barContent) return;
   barContent = content;
 
@@ -392,7 +396,7 @@ function updateBar(): void {
   if (t) {
     const actions: HTMLElement[] = [];
     if (use) {
-      if (next) actions.push(button([key('U'), ' ', icon('arrow'), ' Upgrade ', price(next)], () => send({ t: 'upgrade', id: t.id }), false, gold < next));
+      if (next) actions.push(button([key('U'), ' ', icon('arrow'), ' Upgrade ', price(next)], () => send({ t: 'upgrade', id: t.id }), false, gold < next && !sandbox));
       if (!TOWERS[t.kind].aura) actions.push(button([key('T'), ' ', icon('target', 'Which creep it shoots first'), ` ${MODE_NAME[t.mode]}`], nextMode));
       if (t.owner === me) {
         const worth = levelCost(t.kind).slice(0, t.level + 1).reduce((a, b) => a + b, 0) * SELL_REFUND;
@@ -407,15 +411,15 @@ function updateBar(): void {
     rows.push(el('div', 'actions', ...more.map(([label, sound]) => button(label, () => play(sound)))));
   }
   else if (kinds.length) {
-    tools.push(el('div', 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
+    tools.push(el('div', sandbox ? 'cards all' : 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
       const cost = levelCost(k)[0], { name, text, elements } = TOWERS[k];
-      const b = button([key(String(i + 1)), towerIcon(k, 0), el('div', 'elements', ...elements.map(elementIcon)), el('b', '', name), price(cost),
-        el('div', 'tip', el('b', '', text), el('span', '', describe(k, 0)))], () => { building = building === k ? -1 : k; selected = -1; }, building === k, gold < cost && !stress);
+      const b = button([...(i < 9 ? [key(String(i + 1))] : []), towerIcon(k, 0), el('div', 'elements', ...elements.map(elementIcon)), el('b', '', name), price(cost),
+        el('div', 'tip', el('b', '', text), el('span', '', describe(k, 0)))], () => { building = building === k ? -1 : k; selected = -1; }, building === k, gold < cost && !stress && !sandbox);
       b.classList.add('card');
       return b;
     })));
   }
-  if (!stress && state.phase !== 'won' && state.phase !== 'lost') {
+  if (!stress && !sandbox && state.phase !== 'won' && state.phase !== 'lost') {
     const hint = row();
     if (canChange) hint.append(button(`Change ${ELEMENTS[elements[0]].name}`, () => { changingElement = !changingElement; updatePick(); }));
     if (picks <= 0 && elements.length < PICK_WAVES.length) hint.append(`Next element at wave ${PICK_WAVES[elements.length]}`);
@@ -423,6 +427,7 @@ function updateBar(): void {
     if (hint.childNodes.length) rows.push(hint);
   }
   if (tools.length) rows.unshift(el('div', 'tools', ...tools));
+  if (sandbox && tools.length) rows[0].style.flexDirection = 'column';
   $('bar').replaceChildren(...rows);
   $('bar').hidden = !rows.length;
 }
@@ -467,7 +472,10 @@ function updateLobby(): void {
     text('Difficulty'),
     row(...(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => button(d, () => send({ t: 'difficulty', difficulty: d }), d === difficulty, !isHost))),
     isHost ? start : text(`${players[host]?.name} starts the game.`),
-    ...(test && isHost ? [button('Test mode: show all towers and monsters', () => send({ t: 'showcase' }))] : []),
+    ...(test && isHost ? [
+      button('Test mode: show all towers and monsters', () => send({ t: 'showcase' })),
+      button('Sandbox: free towers, monsters on request', () => send({ t: 'sandbox' })),
+    ] : []),
     ...(addresses.length ? [text(`Others join at ${addresses.join(' or ')}`)] : []),
   );
 
@@ -498,15 +506,21 @@ function bossEntrance(delay = 0): void {
   shake(1400, (delay + ROAR_AT) * 1000);
 }
 
+/** With `drumSeconds` the drums before a boss are still to come. */
+function waveStarts(wave: number, drumSeconds = 0): void {
+  const kind = waveKind(wave), e = waveElements[wave - 1];
+  if (kind !== GOLEM) play('wave');
+  else {
+    if (drumSeconds) { stopBoss(); playDrums(drumSeconds); }
+    bossEntrance(drumSeconds);
+  }
+  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`));
+  restartAnimation($('banner'));
+}
+
 /** Sounds and banners for what changed since the last state. */
 function announce(before: NonNullable<typeof state>, now: NonNullable<typeof state>): void {
-  if (now.wave > before.wave) {
-    const boss = waveKind(now.wave) === GOLEM;
-    if (boss) bossEntrance(); else play('wave');
-    const kind = waveKind(now.wave), e = waveElements[now.wave - 1];
-    $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${now.wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`));
-    restartAnimation($('banner'));
-  }
+  if (now.wave > before.wave && !sandbox) waveStarts(now.wave);
   const bossNext = now.phase === 'running' && !now.paused && now.wave < WAVES && waveKind(now.wave + 1) === GOLEM && now.nextWaveIn > 0 && now.nextWaveIn <= DRUM_SECONDS;
   if (bossNext && !drumming) playDrums(now.nextWaveIn);
   else if (!bossNext && drumming && now.wave === before.wave) stopBoss(); // paused or ended
@@ -523,6 +537,35 @@ function restartAnimation(e: HTMLElement): void {
   e.classList.add('run');
 }
 
+/** What the buttons of the sandbox send. */
+const order = { element: 0, wave: 1, count: 1, portal: false };
+function updateSandbox(): void {
+  $('sandbox').hidden = !sandbox;
+  if (!sandbox) return;
+  const change = (label: Item, to: Partial<typeof order>, disabled = false) => {
+    const on = Object.entries(to).every(([k, v]) => order[k as keyof typeof order] === v);
+    return button(label, () => { Object.assign(order, to); updateSandbox(); }, on, disabled);
+  };
+  const { wave, element } = order, kind = waveKind(wave), e = waveElements[wave - 1];
+  const step = (by: number) => change(`${by > 0 ? '+' : '\u2212'}${Math.abs(by)}`, { wave: Math.max(1, Math.min(WAVES, wave + by)) }, by > 0 ? wave === WAVES : wave === 1);
+  const sendWave = button(`Send wave ${wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`, () => send({ t: 'wave', wave }));
+  sendWave.className = 'main';
+  const monsters = row(...CREEPS.map((c, kind) => button([creepIcon(kind, element), c.name], () => send({ t: 'spawn', kind, ...order }))));
+  monsters.className = 'monsters';
+  const steps = row(step(-5), step(-1), `Wave ${wave}`, step(1), step(5));
+  for (const b of steps.querySelectorAll('button')) b.classList.remove('on');
+  $('sandbox').replaceChildren(
+    el('h3', '', 'Sandbox'),
+    el('p', '', 'As strong as in'), steps, sendWave,
+    el('p', '', 'Or single monsters'),
+    row(...ELEMENTS.map((_, i) => change(elementIcon(i), { element: i }))),
+    row(...[1, 10, 50].map((count) => change(`\u00d7 ${count}`, { count }))),
+    row(change('From the entrance', { portal: false }), change('From the portal', { portal: true })),
+    el('p', '', ''), monsters,
+    button('Remove all monsters', () => send({ t: 'clear' })),
+  );
+}
+
 const GIFT = 50;
 let kickArmed = { player: -1, until: 0 };
 function updateHud(): void {
@@ -534,7 +577,7 @@ function updateHud(): void {
     fact(icon('coin', 'Your gold'), state.players[me].gold),
   ];
   if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
-  if (state.wave < WAVES && !showcase) {
+  if (state.wave < WAVES && !showcase && !sandbox) {
     const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
     const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), `${ELEMENTS[e].name} ${CREEPS[kind].name}`, el('small', '', 'weak to'), elementIcon(counter));
     next.id = 'nextWhat';
@@ -621,7 +664,7 @@ function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
 }
-interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text }
+interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text }
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
 
@@ -665,7 +708,7 @@ function drawCreeps(m: GameMap, now: number): void {
       bubble.anchor.set(0.5);
       bubble.scale.set(kind === WOLF ? size * 1.5 : size, size); // the wolf is longer than high
       bubble.y = -look.tall / 2;
-      c = { sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
+      c = { x: 0, y: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
       c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
@@ -678,6 +721,7 @@ function drawCreeps(m: GameMap, now: number): void {
     const dx = aheadX - pos.x, dy = aheadY - pos.y;
     if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
     s.position.set(x, ground);
+    [c.x, c.y] = [x, ground];
     s.zIndex = pos.x + pos.y;
     s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
     c.bubble.visible = warded;
@@ -707,7 +751,7 @@ function drawCreeps(m: GameMap, now: number): void {
       if (!t || !c) continue;
       const x = screenX(t.x, t.y), y = screenY(t.x, t.y) - crownHeight(t.level);
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
-      effects.shoot(t.kind, x, y, c.sprite.x, c.sprite.y - creepLift(c.kind), now);
+      effects.shoot(t.kind, x, y, c, now);
       if (world.scale.x > 0.6 && !showcase) playShot(t.kind, side(x));
     }
   }
@@ -791,6 +835,7 @@ $('join').addEventListener('submit', (e) => {
   connect(nameInput.value);
 });
 void mixSounds();
+$('news').onclick = () => ($('changelog') as HTMLDialogElement).showModal();
 const join = $('join').querySelector('button')!;
 join.textContent = 'Join';
 join.disabled = false;
