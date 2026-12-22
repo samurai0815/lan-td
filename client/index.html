@@ -119,6 +119,23 @@
   #sandbox .creep { width: 54px; height: 54px; }
   #sandbox > button { margin-top: 8px; width: 100%; }
 
+  #spells { right: 6px; bottom: 172px; display: flex; gap: 6px; }
+  #spells button { position: relative; padding: 4px; }
+  #spells .icon { width: 58px; height: 58px; display: block; }
+  #spells kbd { position: absolute; top: 3px; left: 3px; z-index: 1; }
+  #spells button:disabled .icon { filter: grayscale(.8) brightness(.45); }
+  #spells b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 24px Cinzel, serif; font-variant-numeric: lining-nums; color: #fff; text-shadow: 0 0 6px #000, 0 2px 2px #000; }
+  #spells .news { border-color: var(--gold); animation: news 1.4s ease-in-out infinite alternate; }
+  @keyframes news { to { box-shadow: 0 0 0 1px var(--gold), 0 0 18px #ffc95ac0; } }
+  #shop { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 620px; z-index: 1; }
+  #shop h2 { margin: 0 0 8px; text-align: center; font-size: 28px; }
+  #shop > div { display: grid; grid-template-columns: 72px 1fr 130px; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid #6d5a9466; }
+  #shop > div > .icon { width: 72px; height: 72px; }
+  #shop > div > :last-child { text-align: center; }
+  #shop h3 { margin: 0; color: var(--gold); font-size: 20px; }
+  #shop p { margin: 8px 0; text-align: center; }
+  #shop > button { display: block; margin: 0 auto; }
+
   #banner { position: fixed; top: 19%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; align-items: center; font-size: 44px; font-weight: 800; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #000a); }
   #banner .creep { width: 92px; height: 92px; }
   .golden { background: linear-gradient(#fff3c4 15%, #ffc94e 50%, #c87a1c 85%); background-clip: text; color: transparent; }
@@ -158,6 +175,8 @@
   #join button { font-size: 20px; min-width: 130px; }
   /* The minimap keeps its size, because clicks on it are measured in pixels. */
   @media (max-width: 1600px) { .panel:not(#mini, #left *), #left { zoom: .8; } }
+  @media (max-width: 1600px) { #spells { bottom: 215px; } }
+  @media (min-width: 2400px) { #spells { bottom: 138px; } }
   @media (max-width: 1900px) { #bar .tools { flex-direction: column; } }
   @media (min-width: 2400px) { .panel:not(#mini, #left *), #left { zoom: 1.25; } }
   [hidden] { display: none !important; }
@@ -191,6 +210,8 @@
   <form method="dialog"><button class="main">Close</button></form>
 </dialog>
 <div id="sandbox" class="panel" hidden></div>
+<div id="spells" class="panel" hidden></div>
+<div id="shop" class="panel" hidden></div>
 <div id="message" class="panel" hidden></div>
 <script type="module" src="/main.js"></script>
 </html>

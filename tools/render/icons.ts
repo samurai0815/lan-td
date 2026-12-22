@@ -5,7 +5,7 @@ import { ELEMENTS, LEVEL_DAMAGE, TOWERS, WOLF } from '../../shared/data.ts';
 import { creature } from './figures.ts';
 import { ball, drum, glow, matte, part, shiny, TURN } from './parts.ts';
 import { addLights, camera } from './studio.ts';
-import { tower } from './towers.ts';
+import { meteor, tower } from './towers.ts';
 
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xf0b740, metalness: 0.45, roughness: 0.32 });
 const DARK = matte(0x2b2440, { flatShading: false }), STEEL = shiny(0xc4d2e6, { emissiveIntensity: 0.12, flatShading: true });
@@ -114,6 +114,43 @@ const SYMBOLS: Record<string, () => THREE.Group> = {
     const g = new THREE.Group();
     part(g, cutout((s) => s.moveTo(-0.62, -0.5).lineTo(0.62, -0.5).lineTo(0.8, 0.42).lineTo(0.36, 0.06).lineTo(0, 0.66).lineTo(-0.36, 0.06).lineTo(-0.8, 0.42).lineTo(-0.62, -0.5)), GOLD, 0, 0, -0.1);
     for (const [x, y, c] of [[-0.8, 0.5, 0xff4d5e], [0, 0.74, 0x5fb8ff], [0.8, 0.5, 0xff4d5e], [0, -0.26, 0xb070ff]]) part(g, ball(0.12), shiny(c), x, y, y < 0 ? 0.2 : 0.05);
+    return g;
+  },
+  cottage() {
+    const g = new THREE.Group(), roof = matte(0x7a4fc0), wall = matte(0xe9d3a6, { flatShading: false }), beam = matte(0x6b4226), light = glow(0xffd25a);
+    part(g, new THREE.BoxGeometry(1.0, 0.72, 0.5), wall, 0, -0.42);
+    for (const x of [-0.5, 0.5]) part(g, new THREE.BoxGeometry(0.1, 0.78, 0.56), beam, x, -0.42);
+    part(g, cutout((s) => s.moveTo(-0.86, -0.12).lineTo(0.86, -0.12).lineTo(0.3, 0.36).lineTo(0.2, 0.9).lineTo(-0.3, 0.36).lineTo(-0.86, -0.12), 0.6), roof, 0, 0.02, -0.25);
+    part(g, new THREE.BoxGeometry(0.17, 0.4, 0.17), matte(0x8d93a6), 0.5, 0.36, -0.1);
+    part(g, new THREE.BoxGeometry(0.26, 0.46, 0.06), beam, -0.2, -0.55, 0.26);
+    part(g, new THREE.BoxGeometry(0.28, 0.26, 0.06), light, 0.22, -0.4, 0.26);
+    part(g, ball(0.09), light, 0, 0.2, 0.42);
+    g.rotation.y = -0.3;
+    return g;
+  },
+  frost() {
+    const g = new THREE.Group(), ice = shiny(0xa8ecff, { flatShading: true });
+    for (let i = 0; i < 6; i++) {
+      const arm = new THREE.Group();
+      part(arm, new THREE.OctahedronGeometry(0.13).scale(0.8, 3.4, 0.8), ice, 0, 0.44);
+      for (const x of [-1, 1]) part(arm, new THREE.OctahedronGeometry(0.075).scale(0.8, 2.6, 0.8), ice, x * 0.15, 0.6).rotation.z = -x * 0.85;
+      arm.rotation.z = (i * TURN) / 6;
+      g.add(arm);
+    }
+    part(g, new THREE.OctahedronGeometry(0.22), glow(0xf0fcff), 0, 0, 0.05);
+    return g;
+  },
+  cataclysm() {
+    const g = new THREE.Group(), rock = meteor();
+    rock.scale.setScalar(0.62);
+    rock.rotation.set(0.5, 0.3, 0);
+    rock.position.set(-0.3, -0.3, 0.3);
+    g.add(rock);
+    for (const [size, color, z] of [[1, 0xff5a1a, -0.5], [0.72, 0xffa030, -0.4], [0.42, 0xfff0a0, -0.3]]) {
+      const tail = part(g, flame, glow(color), 0.08 - (1 - size) * 0.32, 0.08 - (1 - size) * 0.32, z);
+      tail.scale.set(1.15 * size, 1.35 * size, 0.2);
+      tail.rotation.z = -TURN / 8;
+    }
     return g;
   },
   star() { const g = new THREE.Group(); part(g, star(5, 0.86, 0.38), GOLD, 0, -0.06, -0.1); return g; },

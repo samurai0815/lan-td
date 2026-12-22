@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, beats, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
-  TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Difficulty, type TargetMode,
+  available, beats, CATACLYSM, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
+  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
 import {
@@ -17,6 +17,7 @@ import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Gates } from './gates.ts';
+import { SPELL_COLOR, Spells } from './spells.ts';
 import { creepIcon, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
@@ -39,9 +40,10 @@ const lights = new Container();
 lights.blendMode = 'add';
 const vortex = new Vortex(things, lights, art);
 const gates = new Gates(things, lights, art), terrain = new Terrain(gates, vortex), effects = new Effects(art);
+const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
-world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars, names);
+world.addChild(terrain.layer, spells.ground, marks, things, lights, effects.layer, healthBars, spells.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -78,8 +80,12 @@ let namesShown = true;
 let addresses: string[] = [];
 let building = -1; // tower kind being placed
 let selected = -1; // tower id
+let casting = -1; // spell being aimed
+let shopOpen = false;
 let changingElement = false;
 let hover: { x: number; y: number } | null = null;
+/** Where the mouse is on the screen. */
+let mouse = { x: 0, y: 0 };
 
 const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
 
@@ -109,6 +115,7 @@ function connect(name: string): void {
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
     else if (m.t === 'wave') waveStarts(m.wave, 2.7);
+    else if (m.t === 'cast') showCast(m);
     else { const before = state; state = m; if (before) announce(before, m); updateHud(); }
   };
   ws.onclose = () => {
@@ -125,12 +132,13 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   map = createMap(m.size);
   terrain.setMap(map);
   effects.clear();
+  spells.clear();
   snapshots = [];
   clockOffset = Infinity;
   playedShotsUntil = -1;
-  building = selected = -1;
-  changingElement = false;
-  barContent = pickContent = lobbyContent = '';
+  building = selected = casting = -1;
+  changingElement = shopOpen = false;
+  barContent = pickContent = lobbyContent = spellContent = '';
   updateSandbox();
   towers = new Map();
   for (const s of towerSprites.values()) s.destroy();
@@ -229,6 +237,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   hover = tileAt(e.clientX, e.clientY);
+  mouse = { x: e.clientX, y: e.clientY };
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
@@ -296,8 +305,14 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
 }
 
 function click(button: number, px: number, py: number): void {
-  if (button === 2) { building = selected = -1; updateBar(); return; }
+  if (button === 2) { building = selected = casting = -1; updateBar(); return; }
   if (button !== 0 || !state || !map) return;
+  if (casting >= 0) {
+    send({ t: 'cast', spell: casting, ...groundAt(px, py) });
+    casting = -1;
+    updateBar();
+    return;
+  }
   // While building only the tile counts, so that tall towers do not block the tiles behind them.
   const at = tileAt(px, py);
   if (state.phase === 'waiting' && !stress) {
@@ -317,11 +332,14 @@ const PAN: Record<string, [number, number]> = { ArrowLeft: [80, 0], ArrowRight: 
 addEventListener('keydown', (e) => {
   if (!map || e.target instanceof HTMLInputElement) return;
   const kind = buildable()[Number(e.key) - 1];
-  if (kind !== undefined) { building = building === kind ? -1 : kind; selected = -1; }
+  const spell = SPELLS.findIndex((s) => s.key === e.key.toLowerCase());
+  if (kind !== undefined) { building = building === kind ? -1 : kind; selected = casting = -1; }
+  else if (spell >= 0 && hasCottage()) aim(spell);
+  else if (e.key.toLowerCase() === 'b' && hasCottage()) shopOpen = !shopOpen;
   else if (e.key === 'u' && selected >= 0) send({ t: 'upgrade', id: selected });
   else if (e.key === 's' && selected >= 0) send({ t: 'sell', id: selected });
   else if (e.key === 't' && selected >= 0) nextMode();
-  else if (e.key === 'Escape') { building = selected = -1; changingElement = false; updatePick(); }
+  else if (e.key === 'Escape') { building = selected = casting = -1; changingElement = shopOpen = false; updatePick(); }
   else if (e.key === 'n' && showcase) names.visible = namesShown = !namesShown;
   else if (e.key === 'f') $('perf').hidden = !$('perf').hidden;
   else if (PAN[e.key]) world.position.set(world.x + PAN[e.key][0], world.y + PAN[e.key][1]);
@@ -373,9 +391,55 @@ function describe(kind: number, level: number): string {
   ].filter(Boolean).join(', ');
 }
 
+const hasCottage = (): boolean => !!state && state.cottage && state.phase === 'running' && !showcase;
+/** Picks a spell to cast with the next click. */
+function aim(spell: number): void {
+  const wait = state!.players[me].spells[spell];
+  if (wait === -1) shopOpen = true;
+  casting = wait === 0 && casting !== spell ? spell : -1;
+  building = selected = -1;
+}
+
+let spellContent = '';
+/** The spells a player has, and the shop. */
+function updateSpells(): void {
+  if (!state) return;
+  const open = hasCottage(), { spells: waits, gold } = state.players[me], { wave } = state;
+  $('spells').hidden = !open;
+  shopOpen &&= open;
+  $('shop').hidden = !shopOpen;
+  document.body.style.cursor = casting >= 0 ? 'crosshair' : '';
+  const canLearn = SPELLS.map((s, i) => waits[i] === -1 && wave >= s.wave && gold >= s.cost);
+  const content = JSON.stringify([open, shopOpen, waits, casting, canLearn, SPELLS.map((s) => wave >= s.wave)]);
+  if (content === spellContent) return;
+  spellContent = content;
+  // The countdown rebuilds the buttons every second, so they react to pressing, not to a complete click.
+  const pressed = (b: HTMLButtonElement, action: () => void) => { b.onclick = null; b.onpointerdown = () => { action(); updateBar(); }; return b; };
+  const cottage = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
+  if (canLearn.includes(true)) cottage.classList.add('news');
+  $('spells').replaceChildren(cottage, ...SPELLS.flatMap((s, i) => {
+    if (waits[i] === -1) return [];
+    const b = pressed(button([key(s.key.toUpperCase()), icon(SPELL_ICON[i], `${s.name}: ${s.text}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
+    if (waits[i]) b.append(el('b', '', String(waits[i])));
+    return [b];
+  }));
+  $('shop').replaceChildren(
+    el('h2', 'golden', "Wizard's cottage"),
+    ...SPELLS.map((s, i) => {
+      const buy = waits[i] !== -1 ? el('span', 'dim', 'Learned') : wave < s.wave ? el('span', 'dim', `From wave ${s.wave}`)
+        : pressed(button(['Learn ', price(s.cost)], () => {}, false, !canLearn[i]), () => { send({ t: 'learn', spell: i }); play('gift'); });
+      return row(icon(SPELL_ICON[i]), el('div', '', el('h3', '', s.name, ' ', key(s.key.toUpperCase())), el('span', '', `${s.text}. Every ${s.cooldown} s.`)), buy);
+    }),
+    el('p', 'dim', sandbox ? 'In the sandbox you know all spells, and there is no waiting.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
+    pressed(button('Close', () => {}), () => { shopOpen = false; }),
+  );
+}
+const SPELL_ICON = ['frost', 'cataclysm'] as const;
+
 let barContent = '';
 function updateBar(): void {
   if (!state) return;
+  updateSpells();
   const { gold, elements, picks, canChange } = state.players[me], kinds = buildable();
   if (building >= 0 && !kinds.includes(building)) building = -1;
   const t = towers.get(selected), next = t && levelCost(t.kind)[t.level + 1];
@@ -415,7 +479,7 @@ function updateBar(): void {
     tools.push(el('div', sandbox ? 'cards all' : 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
       const cost = levelCost(k)[0], { name, text, elements } = TOWERS[k];
       const b = button([...(i < 9 ? [key(String(i + 1))] : []), towerIcon(k, 0), el('div', 'elements', ...elements.map(elementIcon)), el('b', '', name), price(cost),
-        el('div', 'tip', el('b', '', text), el('span', '', describe(k, 0)))], () => { building = building === k ? -1 : k; selected = -1; }, building === k, gold < cost && !stress && !sandbox);
+        el('div', 'tip', el('b', '', text), el('span', '', describe(k, 0)))], () => { building = building === k ? -1 : k; selected = casting = -1; }, building === k, gold < cost && !stress && !sandbox);
       b.classList.add('card');
       return b;
     })));
@@ -458,7 +522,7 @@ function updateLobby(): void {
   const { host, difficulty, players } = state, isHost = host === me, present = players.filter((p) => p.online).length;
   const lobby = state.phase === 'waiting';
   $('lobby').hidden = !lobby;
-  const content = JSON.stringify([lobby, isHost, difficulty, map.size, present, players[host]?.name, state.paused, state.phase]);
+  const content = JSON.stringify([lobby, isHost, difficulty, state.cottage, map.size, present, players[host]?.name, state.paused, state.phase]);
   if (content === lobbyContent) return;
   lobbyContent = content;
 
@@ -472,6 +536,8 @@ function updateLobby(): void {
     row(...MAP_SIZES.map((size) => button(String(size), () => send({ t: 'size', size }), size === map!.size, !isHost || size < present))),
     text('Difficulty'),
     row(...(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => button(d, () => send({ t: 'difficulty', difficulty: d }), d === difficulty, !isHost))),
+    text("Wizard's cottage: spells for gold (new, not balanced yet)"),
+    row(...[false, true].map((on) => button(on ? 'on' : 'off', () => send({ t: 'cottage', on }), on === state!.cottage, !isHost))),
     isHost ? start : text(`${players[host]?.name} starts the game.`),
     ...(test && isHost ? [
       button('Test mode: show all towers and monsters', () => send({ t: 'showcase' })),
@@ -498,6 +564,18 @@ function confirmButton(label: string, onClick: () => void): HTMLButtonElement {
     setTimeout(() => { armed = false; b.textContent = label; }, 3000);
   });
   return b;
+}
+
+/** Everyone sees every spell, at the moment when the creeps on the screen are where they were for the server. */
+function showCast(m: Extract<ServerMessage, { t: 'cast' }>): void {
+  const now = performance.now(), shown = clockOffset + (m.tick + DELAY_TICKS) * TICK_MS, start = Number.isFinite(shown) ? shown - 50 : now; // health bars are up to one snapshot ahead
+  const x = screenX(m.x, m.y), pan = side(x), big = m.spell === CATACLYSM;
+  if (big) play('meteor-falls', { pan });
+  const name = nameTag(state?.players[m.player]?.name ?? '', 0, 0, 20);
+  spells.cast(m.spell, m.x, m.y, start, name, () => {
+    play(big ? 'meteor' : 'frost', { pan });
+    if (big) shake(700);
+  });
 }
 
 let drumming = false;
@@ -805,6 +883,11 @@ function rangeRing(x: number, y: number, range: number, color: number): void {
 
 function drawCursor(m: GameMap): void {
   marks.clear();
+  if (casting >= 0) {
+    const at = groundAt(mouse.x, mouse.y);
+    rangeRing(at.x, at.y, SPELLS[casting].radius, SPELL_COLOR[casting]);
+    return;
+  }
   const t = towers.get(selected);
   if (t) rangeRing(t.x, t.y, TOWERS[t.kind].range, 0xffd479);
   if (building < 0 || !hover || !state) return;
@@ -835,6 +918,7 @@ app.ticker.add(() => {
       effects.ember(screenX(map.cellX[c], map.cellY[c]) + Math.cos(a) * 34, screenY(map.cellX[c], map.cellY[c]) + Math.sin(a) * 17, Math.random() < 0.3 ? 0x8fd0ff : 0xb98cff, now);
     }
     animate(now);
+    spells.update(now);
     effects.update(now);
     drawCursor(map);
   }

@@ -238,6 +238,15 @@ export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
   ...Object.entries(DEATHS).map(([kind, build]): [string, number, () => Mix] => [`death${kind}`, 0.08, make(1, 0.5, build)]),
   [`death${GOLEM}`, 0.24, bossFalls],
+  ['frost', 0.16, make(1.8, 1.2, (m) => { m.clip('ice', { gain: 0.9, speed: 0.75, room: 0.3 }); crackle(m, 40, 0, 0.7, 3000, 9000, 0.7, 3, 0.3); m.noise('highpass', [[0, 2500]], [[0, 0], [0.08, 0.35], [1.2, 0]], { room: 0.4 }); bell(m, 1760, 0.05, 0.12, 1); })],
+  ['meteor-falls', 0.14, make(1.2, 0.8, (m) => { m.noise('lowpass', [[0, 300], [0.85, 3200], [1, 500]], [[0, 0], [0.8, 0.8], [1, 0]]); m.clip('fire-whoosh', { at: 0.15, gain: 4, speed: 0.6 }); })],
+  ['meteor', 0.28, make(3.4, 2.4, (m) => {
+    boom(m, 0, 110, 28, 1.6, 1.2);
+    m.clip('fire-burst', { gain: 3, speed: 0.6, room: 0.4 });
+    m.clip('thunder', { from: 0.6, seconds: 2.4, gain: 1.4, fadeOut: 1.4, room: 0.4 });
+    m.clip('rubble', { at: 0.2, gain: 0.9, speed: 0.75, room: 0.4 });
+    m.clip('fire-long', { at: 0.3, gain: 3, seconds: 2, fadeOut: 1.2, highpass: 400 });
+  })],
   ['drums', 0.17, bossDrums],
   ['boss', 0.3, bossArrives],
   ...TOWERS.map((_, k): [string, number, () => Mix] => [`place${k}`, 0.16, () => placing(k)]),

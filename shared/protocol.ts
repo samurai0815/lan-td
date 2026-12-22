@@ -10,6 +10,8 @@ export type ClientMessage =
   // Only the host may send these.
   | { t: 'size'; size: MapSize }
   | { t: 'difficulty'; difficulty: Difficulty }
+  /** Whether this game has the wizard's cottage. */
+  | { t: 'cottage'; on: boolean }
   | { t: 'start' }
   /** Only with --test: shows all towers and creeps. */
   | { t: 'showcase' }
@@ -25,6 +27,9 @@ export type ClientMessage =
   | { t: 'sell'; id: number }
   | { t: 'mode'; id: number; mode: TargetMode }
   | { t: 'gift'; to: number; amount: number }
+  | { t: 'learn'; spell: number }
+  /** Tile coordinates, not rounded. */
+  | { t: 'cast'; spell: number; x: number; y: number }
   // Only in the sandbox, for everyone.
   | { t: 'spawn'; kind: number; element: number; wave: number; count: number; portal: boolean }
   | { t: 'wave'; wave: number }
@@ -39,6 +44,8 @@ export interface PlayerView {
   canChange: boolean;
   /** Damage dealt and enabled so far. */
   score: number;
+  /** Per spell: seconds until it can be cast, or -1 if not learned. */
+  spells: number[];
 }
 
 export type ServerMessage =
@@ -50,9 +57,11 @@ export type ServerMessage =
   | { t: 'sold'; id: number }
   /** Sandbox: this wave was sent. */
   | { t: 'wave'; wave: number }
+  /** Happens at this server tick. */
+  | { t: 'cast'; spell: number; player: number; x: number; y: number; tick: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
-      host: number; paused: boolean; difficulty: Difficulty;
+      host: number; paused: boolean; difficulty: Difficulty; cottage: boolean;
       /** Milliseconds the server spent per tick during the last second. */
       tickAvg: number; tickMax: number;
     };

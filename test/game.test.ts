@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  beats, EARTH, elementFactor, ELEMENTS, FIRE, SELL_REFUND, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  beats, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, EARTH, elementFactor, ELEMENTS, FIRE, FROST, GHOUL, GOLEM, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
@@ -279,4 +279,42 @@ test('the changelog starts with the current version', () => {
 
 test('the tables in the guide match the game; otherwise run `npm run guide`', () => {
   assert.equal(filled(readGuide()), readGuide());
+});
+
+test('spells: bought once, cast with a cooldown, and limited', () => {
+  const g = new Game({ size: 4, cottage: true });
+  g.addPlayer('a');
+  g.start();
+  const [p] = g.players, { cellX, cellY, centre } = g.map, out = centre + 30, at = [cellX[out], cellY[out]] as const;
+  p.gold = 5000;
+  assert.ok(!g.learn(0, CATACLYSM), 'too early');
+  assert.ok(!g.cast(0, FROST, ...at), 'not learned');
+  g.wave = 20;
+  assert.ok(g.learn(0, FROST) && g.learn(0, CATACLYSM));
+  assert.ok(!g.learn(0, FROST), 'only once');
+  assert.equal(p.gold, 5000 - SPELLS[FROST].cost - SPELLS[CATACLYSM].cost);
+
+  const creep = (id: number, kind: number, dist: number) => ({
+    id, wave: 20, kind, element: 0, hp: 1000, maxHp: 1000, dist, bounty: 0,
+    slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, burns: [],
+  });
+  const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
+  g.creeps = [creep(0, GHOUL, out - 1), creep(1, GHOUL, 5)];
+  assert.ok(g.cast(0, FROST, ...at));
+  assert.ok(!g.cast(0, FROST, ...at), 'cooling down');
+  assert.ok(!g.cast(0, CATACLYSM, NaN, 0) && !g.cast(0, CATACLYSM, -1, 0), 'outside');
+  seconds(1);
+  assert.ok(Math.abs(g.creeps[0].dist - (out - 1) - 2) < 0.3, 'half as fast');
+  assert.ok(Math.abs(g.creeps[1].dist - 5 - 4) < 0.3, 'the others walk on');
+
+  g.creeps = [creep(0, GOLEM, out), ...Array.from({ length: 20 }, (_, i) => creep(i + 1, GHOUL, out - 1))];
+  const before = p.score;
+  assert.ok(g.cast(0, CATACLYSM, ...at));
+  seconds(CATACLYSM_DELAY - 0.1);
+  assert.ok(g.creeps.every((c) => c.hp === 1000), 'still in the air');
+  seconds(0.2);
+  assert.equal(g.creeps.filter((c) => c.hp < 1000).length, CATACLYSM_LIMIT);
+  assert.ok(Math.abs(g.creeps[0].hp - 950) < 1e-6, 'golems lose little');
+  assert.ok(p.score > before, 'counts as contribution');
+  assert.ok(!new Game({ size: 4 }).cottage);
 });

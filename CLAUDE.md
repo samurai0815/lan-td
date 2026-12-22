@@ -21,6 +21,10 @@ decisions and the vocabulary. Keep it current: when something is finished or dec
 
 Done: rules, network, balancing with bots, graphics, sounds, start screen, sandbox, guide.
 
+- [ ] Wizard's cottage (version 0.9.0, branch `cottage`), spells that players buy with gold:
+  - [x] Frost and Cataclysm, shop window, switch in the lobby, free in the sandbox. Is casting fun? If not, stop here.
+  - [ ] The cottage in the treeline, Dispel, Banish, one book per player (attack speed or range), six looks for Cataclysm
+  - [ ] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -32,6 +36,7 @@ To watch in the playtest:
 - Groups of 8 and more rarely lose lives before wave 18 (bots). Too easy for too long?
 - Swamp and Water are strong; Hellfire, Plague, Dark, Tomb and Wildfire are weak per gold.
 - Abyss takes 1.2% of a golem's current health per hit on every level. Do many cheap ones beat the late bosses?
+- First game without the cottage, second with it. Then decide what the party gets.
 - Are 45 seconds enough to build before the first wave?
 
 ## Decisions
@@ -46,6 +51,9 @@ To watch in the playtest:
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |
 | Pictures rendered in advance from 3D models | looks good and still runs at 60 fps with 500 creeps |
+| Spells cost normal gold, everyone can buy the same | tower or spell is a real decision; no perks that earn gold, because the first buyer would run away |
+| The cottage can be switched off in the lobby | the game must work without it if it is no fun or breaks the balance |
+| Spells hit a limited number, and golems only a little | otherwise twelve players clicking together delete every boss |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | Trees and landscape stay as they are | they are liked |
 
@@ -63,6 +71,7 @@ Use these words in code, texts and discussions. Where players read another word,
 - **aura tower** (support): Wellspring and Crystal. Never shoots, strengthens towers in range.
 - **splash**, **burn** (damage over time), **slow**, **weaken** (takes more damage), **stun**, **pierce** (ignores armour): what a hit can do.
 - **credit / contribution**: damage a tower made possible, including its share for slows, weakening and auras. Decides the 25%.
+- **spell**: bought once in the **cottage** (shop), then cast with a cooldown anywhere on the map. The ward weakens spells, too.
 - **lives**: shared by all. **Bounty**: gold for one kill.
 - **showcase** ("Test mode"): shows everything at once. **Sandbox**: free building, creeps on demand. Both need `--test`.
 - **snapshot**: state of all creeps, sent 10 times per second. Clients draw slightly in the past, between two snapshots.
