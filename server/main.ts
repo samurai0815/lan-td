@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { WebSocket, WebSocketServer } from 'ws';
-import { DIFFICULTY, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, type Difficulty } from '../shared/data.ts';
+import { BOOKS, DIFFICULTY, ELEMENTS, SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import { MAP_SIZES, type MapSize } from '../shared/map.ts';
 import { encodeSnapshot, type ClientMessage, type ServerMessage, type TowerView } from '../shared/protocol.ts';
@@ -55,10 +55,11 @@ const http = createServer((req, res) => {
 });
 
 let difficulty: Difficulty = 'normal';
+let cottage = false, casts = 0;
 let paused = false;
 type Mode = 'normal' | 'showcase' | 'sandbox';
 const newGame = (size: MapSize, mode: Mode = 'normal') =>
-  new Game({ size, difficulty, stress: mode === 'showcase' ? 108 : mode === 'sandbox' ? 0 : stress, showcase: mode === 'showcase', sandbox: mode === 'sandbox', seed: Math.floor(Math.random() * 2 ** 32) });
+  new Game({ size, difficulty, cottage, stress: mode === 'showcase' ? 108 : mode === 'sandbox' ? 0 : stress, showcase: mode === 'showcase', sandbox: mode === 'sandbox', seed: Math.floor(Math.random() * 2 ** 32) });
 let game = newGame(firstSize);
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
@@ -154,6 +155,10 @@ function parse(data: string): ClientMessage | null {
     case 'kick': return int(m.player) ? (m as ClientMessage) : null;
     case 'size': return (MAP_SIZES as readonly unknown[]).includes(m.size) ? (m as ClientMessage) : null;
     case 'difficulty': return typeof m.difficulty === 'string' && Object.hasOwn(DIFFICULTY, m.difficulty) ? (m as ClientMessage) : null;
+    case 'cottage': return typeof m.on === 'boolean' ? (m as ClientMessage) : null;
+    case 'learn': return int(m.spell) ? (m as ClientMessage) : null;
+    case 'study': return typeof m.book === 'string' && Object.hasOwn(BOOKS, m.book) ? (m as ClientMessage) : null;
+    case 'cast': return int(m.spell) && Number.isFinite(m.x) && Number.isFinite(m.y) ? (m as ClientMessage) : null;
     case 'pick': return int(m.element) ? (m as ClientMessage) : null;
     case 'build': return int(m.kind) && int(m.x) && int(m.y) ? (m as ClientMessage) : null;
     case 'upgrade':
@@ -172,6 +177,12 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
     case 'plot': game.choosePlot(player, m.plot); return;
     case 'pick': game.pick(player, m.element); return;
     case 'gift': game.gift(player, m.to, m.amount); return;
+    case 'learn': game.learn(player, m.spell); return;
+    case 'study': game.study(player, m.book); return;
+    case 'cast':
+      // In the sandbox every cast shows the next element.
+      if (!paused && game.cast(player, m.spell, m.x, m.y)) broadcast({ t: 'cast', spell: m.spell, element: game.sandbox ? casts++ % ELEMENTS.length : game.players[player].elements[0] ?? 0, player, x: m.x, y: m.y, tick: game.tick });
+      return;
     case 'spawn': game.sandboxCreeps(m.kind, m.element, m.wave, m.count, m.portal); return;
     case 'wave': if (game.sandboxWave(m.wave)) broadcast({ t: 'wave', wave: m.wave }); return;
     case 'clear': game.sandboxClear(); return;
@@ -184,7 +195,7 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
   if (changed) broadcast({ t: 'tower', tower: view(changed) });
 }
 
-function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'showcase' | 'sandbox' | 'pause' | 'kick' | 'lobby' }>): void {
+function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'cottage' | 'start' | 'showcase' | 'sandbox' | 'pause' | 'kick' | 'lobby' }>): void {
   const waiting = game.phase === 'waiting';
   switch (m.t) {
     case 'size':
@@ -192,6 +203,9 @@ function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'dif
       return;
     case 'difficulty':
       if (waiting) game.difficulty = difficulty = m.difficulty;
+      return;
+    case 'cottage':
+      if (waiting) game.cottage = cottage = m.on;
       return;
     case 'start':
       if (!waiting) return;
@@ -251,11 +265,11 @@ let tickAvg = 0, tickMax = 0;
 function sendState(): void {
   broadcast({
     t: 'state', phase: game.phase, wave: game.wave, lives: game.livesLeft, nextWaveIn: game.secondsToNextWave,
-    players: game.players.map(({ name, gold, plot, online, elements, score }, i) => ({
-      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score),
-      picks: game.openPicks(i), canChange: game.canChangeElement(i),
+    players: game.players.map(({ name, gold, plot, online, elements, score, book }, i) => ({
+      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score), book,
+      spells: SPELLS.map((_, s) => game.spellWait(i, s)), picks: game.openPicks(i), canChange: game.canChangeElement(i),
     })),
-    host: host(), paused, difficulty: game.difficulty, tickAvg, tickMax,
+    host: host(), paused, difficulty: game.difficulty, cottage: game.cottage, tickAvg, tickMax,
   });
 }
 

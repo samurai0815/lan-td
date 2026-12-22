@@ -1,7 +1,7 @@
 // Fills the tables in GUIDE.md from shared/data.ts. Usage: npm run guide
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  beats, BURN_SECONDS, CREEPS, ELEMENTS, KNIGHT_ARMOUR, LEVEL_COST, LEVEL_DAMAGE, playerScaling, SPLASH_LIMIT, START_GOLD, TOWERS,
+  beats, BOOK_COST, BOOKS, BURN_SECONDS, CREEPS, ELEMENTS, KNIGHT_ARMOUR, LEVEL_COST, LEVEL_DAMAGE, playerScaling, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
   waveBaseGold, waveGroups, waveHealth, waveKillGold, WAVES, type TowerType,
 } from '../shared/data.ts';
 
@@ -56,6 +56,12 @@ const parts: Record<string, () => string> = {
     const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8);
     return [String(w), groups.map((g) => CREEPS[g.kind].name).join(' + '), groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
   })),
+  spells: () => table(['Spell', 'Key', 'From wave ', 'Price ', 'Again after ', 'What it does'], SPELLS.map((s) => [`**${s.name}**`, s.key.toUpperCase(), String(s.wave), String(s.cost), `${s.cooldown} s`, s.text])),
+  books: () => table(['Book', 'Level 1 ', 'Level 2 ', 'Level 3 '], [
+    [`**${BOOKS.speed.name}**: attack speed`, ...BOOKS.speed.bonus.map((b) => `+${percent(b)}`)],
+    [`**${BOOKS.range.name}**: range in tiles`, ...BOOKS.range.bonus.map((b) => `+${b}`)],
+    ['Price', ...BOOK_COST.map(String)],
+  ]),
   income: () => `Over all ${WAVES} waves that is about **${number(Math.round((START_GOLD + sum(waves.map((w) => waveBaseGold(w) + waveKillGold(w)))) / 100) * 100)} gold per player**, `
     + `including the ${START_GOLD} you start with, if nothing escapes. Enough for about five fully upgraded towers with two elements.`,
 };

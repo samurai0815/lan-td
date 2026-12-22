@@ -1,5 +1,6 @@
 // The island for one map size: grass, sunken stone tracks, trees, rocks and cliffs.
 import * as THREE from 'three';
+import { cottage } from './cottage.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GROUND, SCALE } from '../../client/sheets.ts';
 import { createMap, NONE, TRACK, type GameMap, type MapSize } from '../../shared/map.ts';
@@ -151,8 +152,10 @@ function plants(map: GameMap, scene: THREE.Scene): void {
       const back = x <= 1 || y <= 1, front = x === edge || y === edge;
       const nearGate = x < 4 && y > map.cellY[map.cellY.length - 1] - 4;
       if (back && !nearGate) { // tall trees only behind the map, where they hide nothing
-        for (let i = 0; i < 2; i++) if (r() < 0.75) pine(x + aside() * 0.6, y + aside() * 0.6, 0.75 + r() * 0.65);
-        if (r() < 0.4) bush(x + 0.2, y + 0.2, 0.55, 0x4a9a3e);
+        // Room for the cottage. The numbers are still drawn, so that all other trees stay as they are.
+        const room = Math.abs(y - map.cottage.y - 0.2) < 1.7 && x < 3 ? 0 : 1;
+        for (let i = 0; i < 2; i++) if (r() < 0.75) pine(x + aside() * 0.6, y + aside() * 0.6, (0.75 + r() * 0.65) * room);
+        if (r() < 0.4) bush(x + 0.2, y + 0.2, 0.55 * room, 0x4a9a3e);
       } else if (front || nearGate) {
         if (r() < 0.45) rock.add(x + aside() * 0.6, 0.05, y + aside() * 0.6, [0.6 + r() * 0.6, 0.5 + r() * 0.4, 0.6 + r() * 0.6], r() * 6, vary(0x8f97a6, 0.08, r));
         else if (r() < 0.5) bush(x, y, 0.5 + r() * 0.2, 0x57a83f);
@@ -200,6 +203,9 @@ export function island(map: GameMap): THREE.Scene {
   const ring = portalRing();
   ring.position.set(map.cellX[map.centre], 0, map.cellY[map.centre]);
   scene.add(ring);
+  const house = cottage();
+  house.position.set(map.cottage.x, 0, map.cottage.y);
+  scene.add(house);
   // Glow of the portal and the two gates
   for (const [i, color, power, reach] of [[map.centre, 0xa070ff, 5, 5], [0, 0xff7a3a, 5, 4], [last, 0x5f9cff, 5, 4]]) {
     const light = new THREE.PointLight(color, power, reach, 1.4);

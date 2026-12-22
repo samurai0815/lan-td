@@ -45,6 +45,9 @@ void main() {
   finalColor = vec4(min(color, 1.0) * alpha, alpha);
 }`;
 
+/** Pixi's default is mediump. Some graphics chips really calculate that with 16 bits, and then there is no noise. */
+export const PRECISE = { preferredFragmentPrecision: 'highp' } as const;
+
 /** For a mesh in the game; the gates use it too. */
 export const VERTEX = `
 in vec2 aPosition;

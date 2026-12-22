@@ -32,8 +32,23 @@ export const GATE: Frame = { width: 200, height: 212, anchorX: 84, anchorY: 158 
 /** Floats around the vortex; the frames are one turn. */
 export const RUNE_STONE: Frame = { width: 28, height: 44, anchorX: 14, anchorY: 22 };
 export const RUNE_FRAMES = 12;
+/** Rock of the cataclysm; the frames are one turn. */
+export const METEOR: Frame = { width: 96, height: 96, anchorX: 48, anchorY: 48 };
+export const METEOR_FRAMES = 8;
+/** Crystals of the frost, a few different ones. */
+export const ICE: Frame = { width: 56, height: 76, anchorX: 28, anchorY: 58 };
+export const ICE_KINDS = 4;
+/** Rocks of the earthquake. */
+export const SPIKE: Frame = { width: 84, height: 104, anchorX: 38, anchorY: 86 };
+export const SPIKE_KINDS = 4;
+/** Places on the wizard's cottage, in tiles from its middle: x, height, y. The game adds light and smoke there. */
+export const COTTAGE = {
+  chimney: [-0.1, 2.35, 0.52], kettle: [0.95, 0, -0.62],
+  windows: [[0.6, 0.68, -0.22], [0.02, 0.68, 0.77], [0.16, 1.62, -0.8]],
+} as const;
 /** Free space around the diamond of the ground picture. */
 export const GROUND = { top: 80, side: 40, bottom: 130 };
 /** Pictures of the interface, in rows of ICON_COLUMNS; the elements come first. */
-export const ICONS = ['fire', 'water', 'earth', 'air', 'light', 'dark', 'heart', 'coin', 'hourglass', 'swords', 'arrow', 'target', 'crown', 'star'] as const;
+export const ICONS = ['fire', 'water', 'earth', 'air', 'light', 'dark', 'heart', 'coin', 'hourglass', 'swords', 'arrow', 'target', 'crown', 'star',
+  'cottage', 'frost', 'cataclysm', 'wardbane', 'banish', 'speed', 'range'] as const;
 export const ICON_COLUMNS = 7;

@@ -1,13 +1,15 @@
-import { ELEMENTS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { ELEMENTS, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import type { MapSize } from '../shared/map.ts';
 import { seeded } from '../shared/random.ts';
-import { Bot, type Skill } from './bot.ts';
+import { Bot, type Skill, type Ware } from './bot.ts';
 
 export interface Job {
   size: MapSize; players: number; seed: number;
   /** 'mixed' alternates weak, average and strong players. */
   skill?: Skill | 'mixed'; difficulty?: Difficulty; healthFactor?: number; contributionShare?: number; ward?: number;
+  /** What the bots may buy in the cottage; without it the cottage is closed. */
+  wares?: Ware[];
   /** Elements that every bot takes. */
   mustHave?: number[];
   /** Replaces the damage of every tower type while tuning. */
@@ -26,6 +28,8 @@ export interface Result {
   /** Best and worst player's credit, relative to the average. */
   spread: [number, number];
   peakCreeps: number;
+  /** Share of all damage that spells did, and casts of each spell per player. */
+  magic: number; casts: number[];
   /** Number of players who own each element. */
   owners: number[];
 }
@@ -35,12 +39,12 @@ const MIX: Skill[] = ['weak', 'average', 'strong'];
 export function run(job: Job): Result {
   const { size, players, seed, skill = 'average' } = job;
   job.damage?.forEach((d, k) => { TOWERS[k].damage = d; });
-  const g = new Game({ size, difficulty: job.difficulty, seed });
+  const g = new Game({ size, difficulty: job.difficulty, seed, cottage: !!job.wares });
   g.healthFactor = job.healthFactor ?? 1;
   g.contributionShare = job.contributionShare ?? g.contributionShare;
   g.ward = job.ward ?? g.ward;
   for (let i = 0; i < players; i++) g.addPlayer(`Bot ${i + 1}`);
-  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave));
+  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave, job.wares));
   g.start();
 
   const startLives = g.lives;
@@ -73,6 +77,8 @@ export function run(job: Job): Result {
     won: g.phase === 'won', wave: g.wave, lives: g.lives, livesShare: g.lives / startLives, minutes: g.tick / 1200,
     lost, reach: reach.map((d) => Math.min(1, d / end)), credit, gold, plots: g.players.map((p, i) => [p.plot, shares[i]]),
     spread: [Math.max(...shares), Math.min(...shares)], peakCreeps,
+    magic: 1 - [...g.towers.values()].reduce((sum, t) => sum + t.credit, 0) / (average * players),
+    casts: SPELLS.map((_, s) => bots.reduce((sum, b) => sum + b.casts[s], 0) / players),
     owners: ELEMENTS.map((_, e) => g.players.filter((p) => p.elements.includes(e)).length),
   };
 }

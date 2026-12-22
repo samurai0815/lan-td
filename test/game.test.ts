@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  beats, EARTH, elementFactor, ELEMENTS, FIRE, SELL_REFUND, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  BANISH, beats, BOOK_COST, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, GHOUL, GOLEM, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
@@ -23,7 +23,7 @@ for (const size of MAP_SIZES) {
         assert.ok(gap >= 3, `cells ${i} and ${j} are only ${gap} apart`);
       }
     }
-    assert.ok(n * DIST_SCALE < 65536, 'distance fits the snapshot format');
+    assert.ok(n * DIST_SCALE < 0x8000, 'distance fits the snapshot format');
   });
 
   test(`map ${size}: entrance and exit are neighbours, halves are similar`, () => {
@@ -279,4 +279,85 @@ test('the changelog starts with the current version', () => {
 
 test('the tables in the guide match the game; otherwise run `npm run guide`', () => {
   assert.equal(filled(readGuide()), readGuide());
+});
+
+test('spells: bought once, cast with a cooldown, and limited', () => {
+  const g = new Game({ size: 4, cottage: true });
+  g.addPlayer('a');
+  g.start();
+  const [p] = g.players, { cellX, cellY, centre } = g.map, out = centre + 30, at = [cellX[out], cellY[out]] as const;
+  p.gold = 5000;
+  assert.ok(!g.learn(0, CATACLYSM), 'too early');
+  assert.ok(!g.cast(0, FROST, ...at), 'not learned');
+  g.wave = 20;
+  assert.ok(g.learn(0, FROST) && g.learn(0, CATACLYSM));
+  assert.ok(!g.learn(0, FROST), 'only once');
+  assert.equal(p.gold, 5000 - SPELLS[FROST].cost - SPELLS[CATACLYSM].cost);
+
+  const creep = (id: number, kind: number, dist: number) => ({
+    id, wave: 20, kind, element: 0, hp: 1000, maxHp: 1000, dist, bounty: 0,
+    slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
+  });
+  const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
+  g.creeps = [creep(0, GHOUL, out - 1), creep(1, GHOUL, 5)];
+  assert.ok(g.cast(0, FROST, ...at));
+  assert.ok(!g.cast(0, FROST, ...at), 'cooling down');
+  assert.ok(!g.cast(0, CATACLYSM, NaN, 0) && !g.cast(0, CATACLYSM, -1, 0), 'outside');
+  seconds(1);
+  assert.ok(Math.abs(g.creeps[0].dist - (out - 1) - 2) < 0.3, 'half as fast');
+  assert.ok(Math.abs(g.creeps[1].dist - 5 - 4) < 0.3, 'the others walk on');
+
+  g.creeps = [creep(0, GOLEM, out), ...Array.from({ length: 20 }, (_, i) => creep(i + 1, GHOUL, out - 1))];
+  const before = p.score;
+  assert.ok(g.cast(0, CATACLYSM, ...at));
+  seconds(CATACLYSM_DELAY - 0.1);
+  assert.ok(g.creeps.every((c) => c.hp === 1000), 'still in the air');
+  seconds(0.2);
+  assert.equal(g.creeps.filter((c) => c.hp < 1000).length, CATACLYSM_LIMIT);
+  assert.ok(Math.abs(g.creeps[0].hp - 950) < 1e-6, 'golems lose little');
+  assert.ok(p.score > before, 'counts as contribution');
+  g.creeps = [creep(0, GHOUL, 5)];
+  p.spells[CATACLYSM] = 0;
+  assert.ok(g.cast(0, CATACLYSM, cellX[7], cellY[7]));
+  seconds(1);
+  assert.ok(Math.abs(g.creeps[0].hp - 400) < 1e-6, 'the ward does not weaken it');
+
+  assert.ok(g.learn(0, WARDBANE) && g.learn(0, BANISH));
+  g.creeps = [creep(0, GHOUL, 5)];
+  assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0]);
+  assert.ok(g.cast(0, WARDBANE, cellX[5], cellY[5]));
+  seconds(0.5);
+  assert.ok(!decodeSnapshot(encodeSnapshot(g, [])).warded[0]);
+  seconds(WARDBANE_SECONDS);
+  assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0], 'the ward comes back');
+
+  g.creeps = [creep(0, GOLEM, out), creep(1, GHOUL, out)];
+  assert.ok(g.cast(0, BANISH, ...at));
+  seconds(0.1);
+  assert.ok(g.creeps[0].dist > out && g.creeps[1].dist < 1, 'golems stay, the others start again');
+  g.creeps[1].dist = out;
+  p.spells[BANISH] = 0;
+  assert.ok(g.cast(0, BANISH, ...at));
+  seconds(0.1);
+  assert.ok(g.creeps[1].dist > out, 'but only once');
+  assert.ok(!new Game({ size: 4 }).cottage);
+});
+
+test('books: one per player, for all their towers', () => {
+  const g = new Game({ size: 4, cottage: true, seed: 3 });
+  g.addPlayer('a');
+  g.addPlayer('b');
+  g.start();
+  g.pick(0, FIRE);
+  const [p] = g.players, { map } = g;
+  p.gold = 5000;
+  const tiles = [...map.plot.keys()].filter((t) => map.plot[t] === p.plot && map.tile[t] === BUILD);
+  const build = (t: number) => g.build(0, FIRE, t % map.dim, Math.floor(t / map.dim))!;
+  const early = build(tiles[0]), cells = early.cells.length;
+  for (let i = 0; i < 3; i++) assert.ok(g.study(0, 'range'));
+  assert.ok(!g.study(0, 'range'), 'three levels');
+  assert.ok(!g.study(0, 'speed'), 'only one book');
+  assert.ok(early.cells.length > cells, 'towers that stand there already see further');
+  assert.equal(p.gold, 5000 - 60 - BOOK_COST.reduce((a, b) => a + b));
+  assert.equal(g.players[1].book, null);
 });

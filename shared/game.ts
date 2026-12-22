@@ -1,21 +1,27 @@
 // The complete game rules, without network, graphics or clock. The server and
 // the balance bots both drive this class.
 import {
-  available, BURN_SECONDS, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, HEAL_RADIUS,
-  HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
-  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPLASH_LIMIT, START_GOLD,
+  available, BANISH, BANISH_LIMIT, BOOK_COST, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, ELEMENTS, GOLEM, HEAL_RADIUS,
+  FROST, FROST_LIMIT, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
+  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
-  waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Difficulty, type TargetMode,
+  waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
 import { BUILD, createMap, type GameMap, type MapSize } from './map.ts';
 import type { Phase } from './protocol.ts';
 import { seeded, shuffled } from './random.ts';
 
+/** Who gets the credit for damage: a tower, or a player's spells. */
+interface Source { owner: number; credit: number }
 export interface Creep {
   id: number; wave: number; kind: number; element: number; hp: number; maxHp: number; dist: number; bounty: number;
-  slow: number; slowUntil: number; slowBy: Tower | null;
+  slow: number; slowUntil: number; slowBy: Source | null;
   weaken: number; weakenUntil: number; weakenBy: Tower | null;
   stunUntil: number;
+  /** Without its ward until then. */
+  bareUntil: number;
+  /** Was sent back to the entrance before. */
+  banished: boolean;
   burns: { by: Tower; perSecond: number; until: number }[];
 }
 export interface Tower {
@@ -34,6 +40,9 @@ export interface Player {
   name: string; gold: number; plot: number; online: boolean; elements: number[];
   /** Credit of all this player's towers, over the game and since the last payout. */
   score: number; waveScore: number;
+  /** Per spell: the tick from which it can be cast again, or -1 if not learned. */
+  spells: number[];
+  book: { kind: Book; level: number } | null;
 }
 
 const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
@@ -41,7 +50,7 @@ const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
 const SHOWCASE_HEALTH = 600;
 const BURN_TICKS = TICKS_PER_SECOND / 2;
 
-export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number; showcase?: boolean; sandbox?: boolean }
+export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number; showcase?: boolean; sandbox?: boolean; cottage?: boolean }
 /** More than this in the sandbox helps nobody. */
 const SANDBOX_CREEPS = 1000;
 
@@ -55,6 +64,8 @@ export class Game {
   readonly showcase: boolean;
   /** For trying things out: every tower is free, creeps come on request, and nobody loses. */
   readonly sandbox: boolean;
+  /** Whether players can learn spells. May change until the game starts. */
+  cottage: boolean;
   private readonly random: () => number;
   /** Creep element of every wave; index 0 is wave 1. */
   readonly waveElements: number[];
@@ -77,6 +88,8 @@ export class Game {
   private nextCreepId = 0;
   private nextTowerId = 0;
   private contributionPool = 0;
+  /** Spells that are at work, or about to be. */
+  private spells: { spell: number; by: Source; cells: number[]; at: number; until: number }[] = [];
   /** What a player who was there from the start has earned so far. */
   private earned = 0;
   private occupied = new Set<number>();
@@ -85,12 +98,13 @@ export class Game {
   /** Number of creeps per cell; checking this is much faster than looking into `byCell`. */
   private crowd: Uint16Array;
 
-  constructor({ size, difficulty = 'normal', seed = 1, stress = 0, showcase = false, sandbox = false }: GameOptions) {
+  constructor({ size, difficulty = 'normal', seed = 1, stress = 0, showcase = false, sandbox = false, cottage = false }: GameOptions) {
     this.map = createMap(size);
     this.difficulty = difficulty;
     this.stress = stress;
     this.showcase = showcase;
     this.sandbox = sandbox;
+    this.cottage = cottage || sandbox;
     this.byCell = Array.from({ length: this.map.cellX.length }, () => []);
     this.crowd = new Uint16Array(this.map.cellX.length);
     const random = this.random = seeded(seed);
@@ -109,7 +123,7 @@ export class Game {
     const taken = new Set(this.players.map((p) => p.plot));
     const plot = plotOrder(this.map.size).find((p) => !taken.has(p))!;
     const gold = START_GOLD + this.earned * LATE_JOIN_SHARE;
-    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0 }) - 1;
+    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0, spells: SPELLS.map(() => (this.sandbox ? 0 : -1)), book: null }) - 1;
   }
 
   start(): void {
@@ -166,6 +180,65 @@ export class Game {
     return true;
   }
 
+  // ---- spells
+
+  learn(player: number, spell: number): boolean {
+    const type = SPELLS[spell], { spells } = this.players[player];
+    if (!type || !this.cottage || !this.open || spells[spell] !== -1 || this.wave < type.wave || !this.pay(player, type.cost)) return false;
+    spells[spell] = this.tick;
+    return true;
+  }
+
+  /** The next level of a book. Nobody studies two, except for a look at both in the sandbox. */
+  study(player: number, kind: Book): boolean {
+    const p = this.players[player], level = p.book?.kind === kind ? p.book.level : 0, cost = BOOK_COST[level];
+    if (!this.cottage || !this.open || cost === undefined || (p.book && p.book.kind !== kind && !this.sandbox) || !this.pay(player, cost)) return false;
+    p.book = { kind, level: level + 1 };
+    for (const t of this.towers.values()) if (t.owner === player) this.aimTower(t);
+    this.updateAuras();
+    return true;
+  }
+
+  /** Casts a spell anywhere on the map. */
+  cast(player: number, spell: number, x: number, y: number): boolean {
+    const type = SPELLS[spell], { spells } = this.players[player], { dim } = this.map;
+    if (!type || !this.open || spells[spell] === -1 || spells[spell] > this.tick || !(x >= 0 && y >= 0 && x < dim && y < dim)) return false;
+    // No waiting in the sandbox.
+    if (!this.sandbox) spells[spell] = this.tick + ticks(type.cooldown);
+    const at = this.tick + (spell === CATACLYSM ? ticks(CATACLYSM_DELAY) : 1);
+    this.spells.push({ spell, by: { owner: player, credit: 0 }, cells: cellsInRange(this.map, x, y, type.radius), at, until: at + (spell === FROST ? ticks(FROST_SECONDS) : 0) });
+    return true;
+  }
+
+  /** Seconds until a spell can be cast, or -1 if it is not learned. */
+  spellWait(player: number, spell: number): number {
+    const at = this.players[player].spells[spell];
+    return at === -1 ? -1 : Math.max(0, Math.ceil((at - this.tick) / TICKS_PER_SECOND));
+  }
+
+  private workSpells(): void {
+    const { centre } = this.map;
+    for (const s of this.spells) {
+      if (this.tick < s.at) continue;
+      // The cells are sorted: those closest to the exit come first.
+      const reached = s.cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0);
+      if (s.spell === FROST) for (const c of reached.slice(0, FROST_LIMIT)) this.slow(s.by, c, FROST_SLOW, 0.25);
+      if (s.spell === CATACLYSM) {
+        for (const c of reached.slice(0, CATACLYSM_LIMIT)) this.deal(s.by, c, c.maxHp * (c.kind === GOLEM ? CATACLYSM_BOSS_SHARE : CATACLYSM_SHARE));
+      }
+      if (s.spell === WARDBANE) {
+        for (const c of reached.filter((c) => c.dist < centre).slice(0, WARDBANE_LIMIT)) c.bareUntil = this.tick + ticks(WARDBANE_SECONDS);
+      }
+      if (s.spell === BANISH) {
+        for (const c of reached.filter((c) => c.kind !== GOLEM && !c.banished).slice(0, BANISH_LIMIT)) {
+          c.dist = 0;
+          c.banished = true;
+        }
+      }
+    }
+    this.spells = this.spells.filter((s) => this.tick < s.until);
+  }
+
   // ---- towers
 
   /** Own plot, unclaimed plots, and plots of players who left. */
@@ -185,16 +258,23 @@ export class Game {
     const cost = levelCost(kind)[0];
     if (!this.pay(player, cost)) return null;
     this.occupied.add(y * this.map.dim + x);
-    const cells = cellsInRange(this.map, x, y, type.range);
-    const { cellX, cellY } = this.map;
-    const far = (i: number) => Math.hypot(cellX[i] - x, cellY[i] - y);
     const tower: Tower = {
       id: this.nextTowerId++, kind, level: 0, x, y, owner: player, mode: 'exit', readyAt: 0, invested: cost, credit: 0,
-      cells, nearCells: [...cells].sort((a, b) => far(a) - far(b) || b - a), damageAura: null, speedAura: null,
+      cells: [], nearCells: [], damageAura: null, speedAura: null,
     };
+    this.aimTower(tower);
     this.towers.set(tower.id, tower);
     this.updateAuras();
     return tower;
+  }
+
+  private rangeOf(t: Tower): number { return TOWERS[t.kind].range + bookBonus(this.players[t.owner].book, 'range'); }
+
+  /** Finds the track cells in range. */
+  private aimTower(t: Tower): void {
+    const { cellX, cellY } = this.map, far = (i: number) => Math.hypot(cellX[i] - t.x, cellY[i] - t.y);
+    t.cells = cellsInRange(this.map, t.x, t.y, this.rangeOf(t));
+    t.nearCells = [...t.cells].sort((a, b) => far(a) - far(b) || b - a);
   }
 
   upgrade(player: number, id: number): Tower | null {
@@ -247,7 +327,7 @@ export class Game {
       t.damageAura = t.speedAura = null;
       if (TOWERS[t.kind].aura) continue;
       for (const by of auras) {
-        const { aura, range } = TOWERS[by.kind];
+        const { aura } = TOWERS[by.kind], range = this.rangeOf(by);
         if (Math.hypot(by.x - t.x, by.y - t.y) > range) continue;
         const key = aura!.type === 'damage' ? 'damageAura' : 'speedAura', bonus = aura!.bonus[by.level];
         if (bonus > (t[key]?.bonus ?? 0)) t[key] = { bonus, by };
@@ -265,6 +345,7 @@ export class Game {
     this.move();
     if (this.lives <= 0 && this.sandbox) this.lives = startLives(this.activePlayers);
     if (this.lives <= 0) { this.lives = 0; this.phase = 'lost'; return; }
+    this.workSpells();
     if (this.tick % BURN_TICKS === 0) this.burn();
     if (this.tick % TICKS_PER_SECOND === 0) this.heal();
     this.fire();
@@ -312,7 +393,7 @@ export class Game {
 
   /** Health of a whole wave per player. */
   private healthOf(wave: number): number {
-    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers) * DIFFICULTY[this.difficulty] * this.healthFactor;
+    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers, this.cottage) * DIFFICULTY[this.difficulty] * this.healthFactor;
   }
 
   // ---- sandbox
@@ -387,7 +468,7 @@ export class Game {
   private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number): void {
     this.creeps.push({
       id: this.nextCreepId, wave: this.wave, kind, element, hp, maxHp: hp, dist, bounty,
-      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, burns: [],
+      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
     });
     this.nextCreepId = (this.nextCreepId + 1) & 0xffff;
   }
@@ -443,7 +524,7 @@ export class Game {
       const targets = this.findTargets(t, type.targets ?? 1, !!type.burn);
       if (!targets.length) continue;
       // Fractions carry over, so that small speed bonuses are not lost to rounding.
-      const wait = (type.cooldown * TICKS_PER_SECOND) / (1 + (t.speedAura?.bonus ?? 0));
+      const wait = (type.cooldown * TICKS_PER_SECOND) / (1 + (t.speedAura?.bonus ?? 0) + bookBonus(this.players[t.owner].book, 'speed'));
       t.readyAt = Math.max(t.readyAt, this.tick - 1) + wait;
       for (const target of targets) {
         this.shots.push(t.id, target.id);
@@ -495,12 +576,8 @@ export class Game {
       const i = c.burns.findIndex((b) => b.by === t);
       if (i === -1) c.burns.push(burn); else c.burns[i] = burn;
     }
+    if (type.slow) this.slow(t, c, type.slow[t.level], SLOW_SECONDS);
     // A weaker effect never replaces a stronger one that is still active.
-    if (type.slow && (c.slowUntil <= this.tick || type.slow[t.level] >= c.slow)) {
-      c.slow = type.slow[t.level];
-      c.slowUntil = this.tick + ticks(SLOW_SECONDS);
-      c.slowBy = t;
-    }
     if (type.weaken && (c.weakenUntil <= this.tick || type.weaken[t.level] >= c.weaken)) {
       c.weaken = type.weaken[t.level];
       c.weakenUntil = this.tick + ticks(WEAKEN_SECONDS);
@@ -511,29 +588,42 @@ export class Game {
     }
   }
 
+  /** A weaker slow never replaces a stronger one that is still active. */
+  private slow(by: Source, c: Creep, share: number, seconds: number): void {
+    if (c.slowUntil > this.tick && share < c.slow) return;
+    c.slow = share;
+    c.slowUntil = this.tick + ticks(seconds);
+    c.slowBy = by;
+  }
+
   private damage(t: Tower, c: Creep, amount: number): void {
-    if (c.hp <= 0) return;
     let factor = TOWER_FACTOR[t.kind][c.element];
     if (c.kind === KNIGHT && !TOWERS[t.kind].pierce) factor *= KNIGHT_ARMOUR;
-    if (c.dist < this.map.centre) factor *= this.ward;
+    if (c.dist < this.map.centre && c.bareUntil <= this.tick) factor *= this.ward;
+    this.deal(t, c, amount * factor, t);
+  }
+
+  /** Damage from a tower or a spell; armour, elements and the ward are already in the amount. */
+  private deal(by: Source, c: Creep, amount: number, t?: Tower): void {
+    if (c.hp <= 0) return;
     const weaken = c.weakenUntil > this.tick ? c.weaken : 0;
-    const dealt = Math.min(c.hp, amount * factor * (1 + weaken));
+    const dealt = Math.min(c.hp, amount * (1 + weaken));
     c.hp -= dealt;
 
     // Support towers get the part that would not have happened without them. A slow gets
     // only a quarter of its share: busy towers would have hit another creep instead.
     let rest = dealt;
-    const share = (by: Tower, part: number) => { this.addCredit(by, rest * part); rest -= rest * part; };
+    const share = (by: Source, part: number) => { this.addCredit(by, rest * part); rest -= rest * part; };
     if (weaken) share(c.weakenBy!, weaken / (1 + weaken));
-    if (t.damageAura) share(t.damageAura.by, t.damageAura.bonus / (1 + t.damageAura.bonus));
-    if (t.speedAura) share(t.speedAura.by, t.speedAura.bonus / (1 + t.speedAura.bonus));
+    if (t?.damageAura) share(t.damageAura.by, t.damageAura.bonus / (1 + t.damageAura.bonus));
+    if (t?.speedAura) share(t.speedAura.by, t.speedAura.bonus / (1 + t.speedAura.bonus + bookBonus(this.players[t.owner].book, 'speed')));
     if (c.slowUntil > this.tick) share(c.slowBy!, c.slow / 4);
-    this.addCredit(t, rest);
+    this.addCredit(by, rest);
   }
 
-  private addCredit(t: Tower, amount: number): void {
-    t.credit += amount;
-    const p = this.players[t.owner];
+  private addCredit(by: Source, amount: number): void {
+    by.credit += amount;
+    const p = this.players[by.owner];
     p.score += amount;
     p.waveScore += amount;
   }

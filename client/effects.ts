@@ -27,6 +27,9 @@ const TRAIL = TOWERS.map((t) => (t.elements.length > 1 ? ELEMENTS[t.elements[1]]
 /** Above this, shots lose their trails first. */
 const MAX_TRAIL = 700;
 
+/** A ward needs this long to grow again. */
+export const MEND_MS = 450;
+
 export class Effects {
   readonly layer = new Container();
   private readonly lines = new Graphics();
@@ -78,9 +81,36 @@ export class Effects {
     this.rings.push({ x, y, radius, color, born: now, life });
   }
 
+  /** A ward breaks into pieces that fall down. */
+  shatter(on: Target, tall: number, now: number): void {
+    for (let i = 0; i < 12 && this.particles.length < MAX_PARTICLES; i++) {
+      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * tall * 0.38, y = Math.sin(a) * tall * 0.52 - tall / 2;
+      this.particle(this.art.shard, on.x + x, on.y + y, x * 3.4, y * 1.2 + tall * 0.2, i % 3 ? 0xb99cff : 0xffffff, now, 420 + Math.random() * 200, 1.7, -1, 330);
+    }
+  }
+
+  /** Splinters fly back together to a ward. They move with the creep. */
+  mend(on: Target, tall: number, now: number): void {
+    for (let i = 0; i < 10 && this.particles.length < MAX_PARTICLES; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * tall * 0.38, y = Math.sin(a) * tall * 0.52, t = MEND_MS / 1000;
+      this.particle(this.art.shard, x * 2.4, y * 2.4 - tall / 2, (-x * 1.4) / t, (-y * 1.4) / t, 0xb99cff, now, MEND_MS, 0.7, 1, 0, on);
+    }
+  }
+
   /** Embers that rise, for the portal and the gates. */
   ember(x: number, y: number, color: number, now: number): void {
     this.particle(this.art.glow, x, y, (Math.random() - 0.5) * 12, -22 - Math.random() * 20, color, now, 1100, 0.28, -0.2, 0);
+  }
+
+  /** A flame that rises and goes out. */
+  flame(x: number, y: number, size: number, now: number): void {
+    this.particle(this.art.glow, x + (Math.random() - 0.5) * 14 * size, y, (Math.random() - 0.5) * 20, -30 - Math.random() * 30, [0xff5a1a, 0xff8a2a, 0xffc060][Math.floor(Math.random() * 3)], now, 380 + Math.random() * 220, size, -size * 0.7, 0);
+  }
+
+  /** A light that flies from one place to another, faster and faster. */
+  pull(x: number, y: number, toX: number, toY: number, color: number, now: number): void {
+    const life = 420, t = life / 1000;
+    this.particle(this.art.glow, x, y, (toX - x) / t, (toY - y) / t, color, now, life, 0.6, -0.4, 0);
   }
 
   clear(): void {

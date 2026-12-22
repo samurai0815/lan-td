@@ -1,6 +1,6 @@
 // Runs in Chrome: builds the 3D scenes and returns pictures as data URLs.
 import * as THREE from 'three';
-import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, RUNE_FRAMES, RUNE_STONE, SCALE, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
+import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
 import { ELEMENTS, TOWERS } from '../../shared/data.ts';
 import { MAP_SIZES } from '../../shared/map.ts';
 import { creature } from './figures.ts';
@@ -8,7 +8,7 @@ import { groundPicture } from './ground.ts';
 import { creepIcons, favicon, framePicture, icons, towerIcons } from './icons.ts';
 import { addLights, camera, createRenderer, shadowCatcher } from './studio.ts';
 import { titlePicture } from './title.ts';
-import { gate, runeStone, tower } from './towers.ts';
+import { crystals, gate, meteor, runeStone, spikes, tower } from './towers.ts';
 
 const renderer = createRenderer();
 
@@ -68,10 +68,28 @@ function runeStonePicture(): string {
   return sheet(RUNE_FRAMES, 1, RUNE_STONE, scene, (column) => { stone.rotation.y = (column / RUNE_FRAMES) * Math.PI * 2; });
 }
 
+function meteorPicture(): string {
+  const scene = new THREE.Scene(), rock = meteor();
+  addLights(scene, 4);
+  scene.add(rock);
+  return sheet(METEOR_FRAMES, 1, METEOR, scene, (column) => { rock.rotation.set((column / METEOR_FRAMES) * Math.PI * 2, 0.4, 0); });
+}
+
+/** A few objects next to each other, with their shadows. */
+function objects(count: number, frame: Frame, make: (kind: number) => THREE.Object3D): string {
+  const scene = new THREE.Scene(), place = new THREE.Group();
+  addLights(scene, 4);
+  scene.add(shadowCatcher(0.3), place);
+  return sheet(count, 1, frame, scene, (column) => { place.clear(); place.add(make(column)); });
+}
+
 const pictures: Record<string, () => string | Promise<string>> = {
   'gate-in': () => gatePicture(0xff7a3a),
   'gate-out': () => gatePicture(0x5f9cff),
   'rune-stone': runeStonePicture,
+  meteor: meteorPicture,
+  ice: () => objects(ICE_KINDS, ICE, (kind) => { const c = crystals(0x8fdcff, kind * 1.7); c.scale.y = 0.75 + (kind % 3) * 0.2; return c; }),
+  spikes: () => objects(SPIKE_KINDS, SPIKE, spikes),
   towers: towerSheet,
   icons: () => icons(renderer),
   'icons-towers': () => towerIcons(renderer),

@@ -118,6 +118,29 @@ export function crystals(color: number, turn: number): THREE.Object3D {
   return g;
 }
 
+/** Glowing rock with cracks of lava. */
+export function meteor(): THREE.Object3D {
+  const g = new THREE.Group();
+  part(g, rough(new THREE.IcosahedronGeometry(0.78, 2), 0.16, 3), matte(0x4a3430, { emissive: 0xff3a08, emissiveIntensity: 0.28 }));
+  part(g, rough(new THREE.IcosahedronGeometry(0.735, 2), 0.09, 8), glow(0xff8a24));
+  for (let i = 0; i < 9; i++) { // craters
+    const a = i * 2.4, up = 1 - (2 * i + 1) / 9, flat = Math.sqrt(1 - up * up);
+    part(g, new THREE.IcosahedronGeometry(0.1 + (i % 3) * 0.05, 0), glow(i % 2 ? 0xffc04a : 0xff7a1c), Math.cos(a) * flat * 0.72, up * 0.72, Math.sin(a) * flat * 0.72);
+  }
+  return g;
+}
+
+/** Sharp rocks that break out of the ground. */
+export function spikes(kind: number): THREE.Object3D {
+  const g = new THREE.Group(), m = [matte(0x8a6a48), matte(0x6f5439), matte(0x9c7d58)];
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.1 + kind * 1.3, r = i ? 0.24 : 0, h = i ? 0.7 + ((i * 7 + kind * 3) % 5) * 0.09 : 1.55 + (kind % 2) * 0.25;
+    const s = part(g, rough(new THREE.ConeGeometry(i ? 0.17 : 0.25, h, 5, 3), 0.05, i + kind * 5), m[(i + kind) % 3], Math.cos(a) * r, h * 0.42, Math.sin(a) * r);
+    s.rotation.set(Math.sin(a) * r * 1.5, a, -Math.cos(a) * r * 1.5);
+  }
+  return g;
+}
+
 /** Stones with runes around the vortex in the centre, on a flat step. */
 export function portalRing(): THREE.Object3D {
   const g = new THREE.Group(), rune = glow(0xb98cff);
