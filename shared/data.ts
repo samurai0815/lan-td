@@ -131,14 +131,29 @@ export interface SpellType {
   cooldown: number; // seconds
   radius: number; // tiles
 }
-export const FROST = 0, CATACLYSM = 1;
+export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3;
 export const SPELLS: SpellType[] = [
   { name: 'Frost', text: 'Ice that slows everything on it by half for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
-  { name: 'Cataclysm', text: 'A meteor that takes 60% of the health of up to 12 monsters (golems 5%)', key: 'r', wave: 20, cost: 900, cooldown: 150, radius: 3.5 },
+  { name: 'Wardbane', text: 'Breaks the ward of up to 10 monsters. For 6 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 180, cooldown: 60, radius: 2.5 },
+  { name: 'Banish', text: 'Throws up to 8 monsters 10 tiles back, but no golems', key: 'e', wave: 15, cost: 400, cooldown: 75, radius: 2.5 },
+  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (golems 5%)', key: 'r', wave: 20, cost: 900, cooldown: 150, radius: 3.5 },
 ];
 export const FROST_SECONDS = 4, FROST_SLOW = 0.5;
-/** Share of the maximum health, how many creeps it hits, and the time until it lands. */
+export const WARDBANE_SECONDS = 6, WARDBANE_LIMIT = 10;
+export const BANISH_TILES = 10, BANISH_LIMIT = 8;
+/** Share of the maximum health, how many creeps it hits, and the time until it lands. The ward does not weaken it. */
 export const CATACLYSM_SHARE = 0.6, CATACLYSM_BOSS_SHARE = 0.05, CATACLYSM_LIMIT = 12, CATACLYSM_DELAY = 0.7;
+
+/** Each player may study one book, which improves all their towers. Values per level. */
+export type Book = 'speed' | 'range';
+export const BOOKS: Record<Book, { name: string; bonus: number[] }> = {
+  speed: { name: 'Book of Haste', bonus: [0.06, 0.12, 0.2] },
+  range: { name: 'Book of Far Sight', bonus: [0.3, 0.6, 1] }, // tiles
+};
+export const BOOK_COST = [120, 240, 480];
+/** What a book adds; `level` 0 means none. */
+export const bookBonus = (book: { kind: Book; level: number } | null, kind: Book): number =>
+  book?.kind === kind ? BOOKS[kind].bonus[book.level - 1] : 0;
 
 export type TargetMode = 'exit' | 'strong' | 'near';
 export const TARGET_MODES: readonly TargetMode[] = ['exit', 'strong', 'near'];

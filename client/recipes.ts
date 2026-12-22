@@ -5,7 +5,7 @@ import { Mix } from './mixer.ts';
 /** A struck bell: partials that do not fit together exactly, the high ones fade first. */
 function bell(m: Mix, pitch: number, at: number, gain: number, seconds = 1.3, pan = 0): void {
   for (const [ratio, share, length] of [[1, 1, 1], [2.01, 0.5, 0.7], [3.02, 0.22, 0.45], [4.23, 0.16, 0.3], [6.8, 0.07, 0.15]]) {
-    m.tone(pitch * ratio, seconds * length, { at, gain: gain * share, pan, room: 0.5, attack: 0.002 });
+    if (pitch * ratio < 18000) m.tone(pitch * ratio, seconds * length, { at, gain: gain * share, pan, room: 0.5, attack: 0.002 });
   }
 }
 const boom = (m: Mix, at: number, from: number, to: number, seconds: number, gain: number) => m.tone([[0, from], [seconds * 0.6, to]], seconds, { at, gain, room: 0.15 });
@@ -238,14 +238,49 @@ export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
   ...Object.entries(DEATHS).map(([kind, build]): [string, number, () => Mix] => [`death${kind}`, 0.08, make(1, 0.5, build)]),
   [`death${GOLEM}`, 0.24, bossFalls],
-  ['frost', 0.16, make(1.8, 1.2, (m) => { m.clip('ice', { gain: 0.9, speed: 0.75, room: 0.3 }); crackle(m, 40, 0, 0.7, 3000, 9000, 0.7, 3, 0.3); m.noise('highpass', [[0, 2500]], [[0, 0], [0.08, 0.35], [1.2, 0]], { room: 0.4 }); bell(m, 1760, 0.05, 0.12, 1); })],
+  ['learn', 0.12, make(1.8, 1.2, (m) => { m.noise('bandpass', [[0, 900], [0.3, 2600]], [[0, 0], [0.06, 0.35], [0.3, 0]], { q: 1.2 }); [659, 784, 988, 1319].forEach((p, i) => bell(m, p, 0.14 + i * 0.09, 0.16, 1, i * 0.3 - 0.45)); })],
+  ['spell0', 0.16, make(1.8, 1.2, (m) => { m.clip('ice', { gain: 0.9, speed: 0.75, room: 0.3 }); crackle(m, 40, 0, 0.7, 3000, 9000, 0.7, 3, 0.3); m.noise('highpass', [[0, 2500]], [[0, 0], [0.08, 0.35], [1.2, 0]], { room: 0.4 }); bell(m, 1760, 0.05, 0.12, 1); })],
+  ['spell1', 0.15, make(2, 1.6, (m) => { m.clip('glass', { gain: 0.7, speed: 0.9, room: 0.4 }); [523, 784, 1047].forEach((p) => bell(m, p, 0.02, 0.16, 1.6)); m.noise('highpass', [[0, 3500]], [[0, 0.3], [0.8, 0]], { room: 0.4 }); })],
+  ['ward-breaks', 0.09, make(0.9, 0.5, (m) => { m.clip('glass', { gain: 0.9, speed: 1.35, room: 0.25 }); crackle(m, 10, 0.02, 0.35, 4000, 9000, 0.6, 3, 0.2); })],
+  ['ward-returns', 0.08, make(1.1, 0.7, (m) => { m.noise('bandpass', [[0, 700], [0.45, 4200]], [[0, 0], [0.42, 0.6], [0.5, 0]], { q: 2.5, room: 0.3 }); [784, 1175].forEach((p, i) => bell(m, p, 0.4 + i * 0.05, 0.14, 0.7)); })],
+  ['spell2', 0.16, make(1.6, 1, (m) => { m.noise('bandpass', [[0, 3200], [0.7, 350]], [[0, 0], [0.08, 0.9], [0.8, 0]], { q: 1.4, room: 0.3, pan: [[0, 0.7], [0.7, -0.7]] }); boom(m, 0.05, 130, 50, 0.6, 0.6); bell(m, 392, 0.1, 0.15, 1.1); })],
   ['meteor-falls', 0.14, make(1.2, 0.8, (m) => { m.noise('lowpass', [[0, 300], [0.85, 3200], [1, 500]], [[0, 0], [0.8, 0.8], [1, 0]]); m.clip('fire-whoosh', { at: 0.15, gain: 4, speed: 0.6 }); })],
-  ['meteor', 0.28, make(3.4, 2.4, (m) => {
+  ['power-rises', 0.12, make(1.2, 0.8, (m) => { m.noise('lowpass', [[0, 150], [0.85, 1400], [1, 200]], [[0, 0], [0.8, 0.8], [1, 0]], { room: 0.3 }); m.tone(49, 1, { type: 'sawtooth', gain: 0.35, attack: 0.7, lowpass: [[0, 100], [0.9, 500]] }); })],
+  ['cataclysm0', 0.28, make(3.4, 2.4, (m) => {
     boom(m, 0, 110, 28, 1.6, 1.2);
     m.clip('fire-burst', { gain: 3, speed: 0.6, room: 0.4 });
     m.clip('thunder', { from: 0.6, seconds: 2.4, gain: 1.4, fadeOut: 1.4, room: 0.4 });
     m.clip('rubble', { at: 0.2, gain: 0.9, speed: 0.75, room: 0.4 });
     m.clip('fire-long', { at: 0.3, gain: 3, seconds: 2, fadeOut: 1.2, highpass: 400 });
+  })],
+  ['cataclysm1', 0.26, make(3, 2, (m) => {
+    boom(m, 0, 90, 34, 1, 0.8);
+    m.noise('lowpass', [[0, 500], [0.3, 3500], [2.4, 300]], [[0, 0], [0.15, 0.9], [0.9, 0.5], [2.6, 0]], { room: 0.3, pan: [[0, -0.3], [2, 0.4]] });
+    for (const [at, speed, pan] of [[0, 0.6, 0], [0.25, 0.75, -0.5], [0.5, 0.68, 0.5]]) m.clip('splash', { at, speed, pan, gain: 1.2, room: 0.4 });
+  })],
+  ['cataclysm2', 0.28, make(3.4, 2, (m) => {
+    for (const at of [0, 0.35, 0.8]) boom(m, at, 85, 26, 1.3, 1 - at * 0.5);
+    m.clip('rubble', { gain: 1.3, speed: 0.6, room: 0.4 });
+    m.clip('stone', { from: 0.18, gain: 1.5, speed: 0.5, room: 0.3 });
+    m.clip('rubble', { at: 1.7, gain: 0.7, speed: 0.8, pan: 0.4, room: 0.4 });
+    m.noise('lowpass', [[0, 160], [2.6, 60]], [[0, 0.9], [1.6, 0.5], [2.8, 0]]);
+  })],
+  ['cataclysm3', 0.24, make(3.2, 1.8, (m) => {
+    m.noise('bandpass', [[0, 500], [0.5, 1500], [1.1, 700], [1.7, 1400], [2.8, 350]], [[0, 0], [0.15, 1], [1.9, 0.7], [2.9, 0]], { q: 2.2, room: 0.3, pan: [[0, -0.7], [0.7, 0.7], [1.4, -0.7], [2.2, 0.6]] });
+    m.noise('lowpass', [[0, 300]], [[0, 0], [0.2, 0.7], [2.8, 0]]);
+    m.clip('air', { gain: 1, speed: 0.6, room: 0.3 });
+  })],
+  ['cataclysm4', 0.24, make(3.2, 2.6, (m) => {
+    boom(m, 0, 120, 45, 0.9, 0.6);
+    for (const [p, at] of [[262, 0], [392, 0], [523, 0.03], [659, 0.06], [1047, 0.1], [1319, 0.16]]) bell(m, p, at, 0.2, 2.6);
+    horn(m, 131, 0, 1.8, 0.25, 2400);
+    m.noise('highpass', [[0, 5000]], [[0, 0.4], [1.8, 0]], { room: 0.5 });
+  })],
+  ['cataclysm5', 0.28, make(3.2, 2.4, (m) => {
+    m.tone([[0, 38], [1.1, 30]], 1.6, { type: 'sawtooth', gain: 0.6, attack: 0.1, lowpass: [[0, 200], [0.9, 700], [1.5, 100]], room: 0.4 });
+    m.noise('lowpass', [[0, 200], [0.95, 2600], [1, 150]], [[0, 0], [0.95, 0.9], [1.05, 0]], { room: 0.3 });
+    boom(m, 1.05, 95, 24, 1.8, 1.2);
+    m.clip('thunder', { at: 1.05, from: 0.6, seconds: 2, gain: 1, speed: 0.7, fadeOut: 1.4, room: 0.5 });
   })],
   ['drums', 0.17, bossDrums],
   ['boss', 0.3, bossArrives],

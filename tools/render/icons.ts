@@ -153,9 +153,45 @@ const SYMBOLS: Record<string, () => THREE.Group> = {
     }
     return g;
   },
+  wardbane() { // a bubble that bursts
+    const g = new THREE.Group(), shell = shiny(0xb48cff, { emissiveIntensity: 0.35 });
+    for (let i = 0; i < 7; i++) {
+      const a = (i * TURN) / 7, piece = part(g, new THREE.TorusGeometry(0.6, 0.1, 8, 10, 0.66), shell, Math.cos(a + 0.33) * 0.13, Math.sin(a + 0.33) * 0.13);
+      piece.rotation.z = a + (i % 2 ? 0.06 : -0.06);
+    }
+    part(g, star(4, 0.62, 0.17), shiny(0xfff3b0, { emissiveIntensity: 0.6 }), 0, 0, 0.02);
+    return g;
+  },
+  banish() { // an arrow that turns back
+    const g = new THREE.Group(), m = shiny(0x4be3b4, { emissiveIntensity: 0.3 }), points: THREE.Vector3[] = [];
+    for (let i = 0; i <= 40; i++) { const a = -0.9 + (i / 40) * 5.1, r = 0.3 + 0.36 * (i / 40); points.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+    part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, 0.105, 10), m);
+    const end = points[40], tip = part(g, new THREE.ConeGeometry(0.29, 0.46, 20), m, end.x + 0.1, end.y - 0.16);
+    tip.rotation.z = Math.PI + 0.55;
+    return g;
+  },
+  speed() { return book(0xc8442e, (g) => { part(g, cutout((s) => s.moveTo(0.12, 0.46).lineTo(-0.26, -0.04).lineTo(-0.02, -0.04).lineTo(-0.12, -0.46).lineTo(0.26, 0.08).lineTo(0.02, 0.08).lineTo(0.12, 0.46), 0.05), shiny(0xffe066), 0.06, 0, 0.2); }); },
+  range() { return book(0x2f6fc4, (g) => {
+    part(g, cutout((s) => s.moveTo(-0.42, 0).quadraticCurveTo(0, 0.42, 0.42, 0).quadraticCurveTo(0, -0.42, -0.42, 0), 0.05), shiny(0xf4f0e0), 0.06, 0, 0.2);
+    part(g, ball(0.15).scale(1, 1, 0.5), shiny(0x35c8ff), 0.06, 0, 0.32);
+    part(g, ball(0.07).scale(1, 1, 0.5), DARK, 0.06, 0, 0.4);
+  }); },
   star() { const g = new THREE.Group(); part(g, star(5, 0.86, 0.38), GOLD, 0, -0.06, -0.1); return g; },
 };
 const WHITE = matte(0xf4f7ff, { flatShading: false });
+
+function book(color: number, cover: (g: THREE.Group) => void): THREE.Group {
+  const g = new THREE.Group(), leather = matte(color, { flatShading: false });
+  part(g, new THREE.BoxGeometry(1.2, 1.5, 0.3), matte(0xf3e7c8), 0.05, 0, 0);
+  for (const z of [-0.17, 0.17]) part(g, new THREE.BoxGeometry(1.32, 1.64, 0.08), leather, 0.02, 0, z);
+  part(g, new THREE.CylinderGeometry(0.21, 0.21, 1.64, 16), leather, -0.62, 0, 0);
+  for (const y of [-0.5, 0.5]) part(g, new THREE.CylinderGeometry(0.225, 0.225, 0.1, 16), GOLD, -0.62, y, 0);
+  for (const x of [-0.42, 0.6]) for (const y of [-0.74, 0.74]) part(g, new THREE.BoxGeometry(0.2, 0.2, 0.1), GOLD, x, y * 0.95, 0.18);
+  cover(g);
+  g.rotation.set(0.12, 0.42, -0.08);
+  g.scale.setScalar(0.92);
+  return g;
+}
 
 function lit(object: THREE.Object3D): THREE.Scene {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff0d0, 2.6), side = new THREE.DirectionalLight(0x9a8cff, 1);

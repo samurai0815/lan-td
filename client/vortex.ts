@@ -1,7 +1,7 @@
 // The vortex in the centre, where the way in becomes the way out.
 import { Container, Mesh, MeshGeometry, Shader, Sprite, Texture } from 'pixi.js';
 import type { Art } from './art.ts';
-import { FRAGMENT, VERTEX } from './vortex-shader.ts';
+import { FRAGMENT, PRECISE, VERTEX } from './vortex-shader.ts';
 import { CIRCLE_H, CIRCLE_W } from './view.ts';
 
 /** Radius of the pit in tiles; matches the ring of stones in the ground picture. */
@@ -40,7 +40,7 @@ export class Vortex {
   constructor(things: Container, lights: Container, private readonly art: Art) {
     const w = RADIUS * CIRCLE_W, h = RADIUS * CIRCLE_H;
     this.shader = Shader.from({
-      gl: { vertex: VERTEX, fragment: FRAGMENT },
+      gl: { vertex: VERTEX, fragment: FRAGMENT, ...PRECISE },
       resources: { vortex: { uTime: { value: 0, type: 'f32' }, uFlash: { value: 0, type: 'f32' } } },
     });
     this.pit = new Mesh({

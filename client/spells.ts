@@ -1,14 +1,20 @@
-// How spells look: ice that grows out of the ground, and a meteor.
-import { Container, Graphics, Sprite, type Text } from 'pixi.js';
-import { CATACLYSM, CATACLYSM_DELAY, FROST_SECONDS, SPELLS } from '../shared/data.ts';
+// How spells look. The cataclysm is in cataclysm.ts.
+import { Container, Graphics, Mesh, Sprite, type Text } from 'pixi.js';
+import { BANISH, CATACLYSM, CATACLYSM_DELAY, WARDBANE, FROST, FROST_SECONDS, SPELLS } from '../shared/data.ts';
 import type { Art } from './art.ts';
+import { cataclysm } from './cataclysm.ts';
 import type { Effects } from './effects.ts';
 import { CIRCLE_H, CIRCLE_W, screenX, screenY } from './view.ts';
 
-export const SPELL_COLOR = [0x8fdcff, 0xff7a2a];
+export const SPELL_COLOR = [0x8fdcff, 0xd6b0ff, 0x5ff0c0, 0xff7a2a];
 
 /** Draws one frame; false when it is over. */
 type Show = (now: number) => boolean;
+
+function remove(p: Container): void {
+  if (p instanceof Mesh) { p.geometry.destroy(true); p.shader?.destroy(); }
+  p.destroy({ children: true });
+}
 
 export class Spells {
   /** Lies flat, below towers and creeps. */
@@ -20,7 +26,7 @@ export class Spells {
   constructor(private readonly things: Container, private readonly art: Art, private readonly effects: Effects) {}
 
   /** `start` is when the cast happens on the screen; `landed` is called when it hits the ground. */
-  cast(spell: number, tileX: number, tileY: number, start: number, by: Text, landed: () => void): void {
+  cast(spell: number, element: number, tileX: number, tileY: number, start: number, by: Text, landed: () => void): void {
     const x = screenX(tileX, tileY), y = screenY(tileX, tileY);
     this.air.addChild(by);
     this.shows.push({ parts: [by], show: (now) => {
@@ -29,24 +35,27 @@ export class Spells {
       by.alpha = Math.min(1, 3 * (1 - f));
       return f < 1;
     } });
-    if (spell === CATACLYSM) this.meteor(x, y, start + CATACLYSM_DELAY * 1000, landed); else this.frost(x, y, tileX + tileY, start, landed);
+    const depth = tileX + tileY, { ground, air, things, art, effects } = this;
+    if (spell === CATACLYSM) this.shows.push(cataclysm({ ground, air, things, art, effects }, element, x, y, depth, start + CATACLYSM_DELAY * 1000, landed));
+    else if (spell === FROST) this.frost(x, y, depth, start, landed);
+    else this.sign(spell, x, y, start, landed);
   }
 
   clear(): void {
-    for (const { parts } of this.shows) for (const p of parts) p.destroy();
+    for (const { parts } of this.shows) parts.forEach(remove);
     this.shows = [];
   }
 
   update(now: number): void {
     this.shows = this.shows.filter(({ show, parts }) => {
       if (show(now)) return true;
-      for (const p of parts) p.destroy();
+      parts.forEach(remove);
       return false;
     });
   }
 
   private frost(x: number, y: number, depth: number, start: number, landed: () => void): void {
-    const { radius } = SPELLS[0], end = start + FROST_SECONDS * 1000, color = SPELL_COLOR[0];
+    const { radius } = SPELLS[FROST], end = start + FROST_SECONDS * 1000, color = SPELL_COLOR[FROST];
     const sheet = new Graphics(), edge = Array.from({ length: 40 }, (_, i) => {
       const a = (i / 40) * Math.PI * 2, r = radius * (0.92 + 0.13 * Math.random());
       return [Math.cos(a) * r * CIRCLE_W, Math.sin(a) * r * CIRCLE_H];
@@ -93,51 +102,43 @@ export class Spells {
     } });
   }
 
-  private meteor(x: number, y: number, impact: number, landed: () => void): void {
-    const { radius } = SPELLS[CATACLYSM], from = performance.now(), color = SPELL_COLOR[CATACLYSM];
-    const mark = new Graphics(), scorch = new Graphics(), rock = new Sprite(this.art.meteor[0]);
-    for (let i = 8; i > 0; i--) scorch.ellipse(0, 0, (i / 8) * radius * 0.75 * CIRCLE_W, (i / 8) * radius * 0.75 * CIRCLE_H).fill({ color: 0x1a0d08, alpha: 0.13 });
-    scorch.visible = false;
-    mark.position.set(x, y);
-    scorch.position.set(x, y);
-    this.ground.addChild(scorch, mark);
-    this.air.addChild(rock);
-    let down = false;
-    this.shows.push({ parts: [mark, scorch, rock], show: (now) => {
-      const f = Math.min(1, (now - from) / (impact - from));
-      if (f < 1) {
-        const fall = f * f, rx = x - 330 * (1 - fall), ry = y - 24 - 620 * (1 - fall);
-        mark.clear().ellipse(0, 0, radius * CIRCLE_W, radius * CIRCLE_H).fill({ color, alpha: 0.1 + 0.2 * f }).stroke({ width: 3, color: 0xffb060, alpha: 0.9 })
-          .ellipse(0, 0, radius * (1 - f) * CIRCLE_W, radius * (1 - f) * CIRCLE_H).stroke({ width: 2, color: 0xffe0a0, alpha: 0.8 });
-        rock.position.set(rx, ry);
-        rock.scale.set(1.25);
-        rock.texture = this.art.meteor[Math.floor(now / 55) % this.art.meteor.length];
-        this.effects.flame(rx - 14, ry - 26, 3.4, now);
-        this.effects.flame(rx - 22, ry - 42, 2.4, now);
-        return true;
+  /** Wardbane and Banish: a sign on the ground that turns. */
+  private sign(spell: number, x: number, y: number, start: number, landed: () => void): void {
+    const { radius } = SPELLS[spell], color = SPELL_COLOR[spell], place = new Container(), g = new Graphics(), life = spell === WARDBANE ? 1300 : 1000;
+    if (spell === BANISH) {
+      for (let arm = 0; arm < 4; arm++) { // a whirl that runs backwards
+        const points: number[] = [];
+        for (let i = 0; i <= 24; i++) { const a = (arm / 4) * Math.PI * 2 + i * 0.14, r = 12 + i * 3.6; points.push(Math.cos(a) * r, Math.sin(a) * r); }
+        g.poly(points, false).stroke({ width: 11, color, alpha: 0.35, cap: 'round' }).poly(points, false).stroke({ width: 4, color: 0xd8fff0, alpha: 0.9, cap: 'round' });
       }
-      if (!down) {
-        down = true;
+    } else {
+      g.circle(0, 0, 100).stroke({ width: 5, color }).circle(0, 0, 80).stroke({ width: 2, color: 0xffffff, alpha: 0.8 });
+      for (const turn of [0, Math.PI / 3]) g.poly([0, 1, 2].flatMap((i) => [Math.cos(turn + (i * Math.PI * 2) / 3) * 80, Math.sin(turn + (i * Math.PI * 2) / 3) * 80])).stroke({ width: 3, color: 0xfff0c0, alpha: 0.9 });
+    }
+    place.addChild(g);
+    place.position.set(x, y);
+    place.visible = false;
+    this.ground.addChild(place);
+    let begun = false;
+    this.shows.push({ parts: [place], show: (now) => {
+      const f = (now - start) / life;
+      if (f < 0) return true;
+      if (!begun) {
+        begun = place.visible = true;
         landed();
-        rock.visible = mark.visible = false;
-        scorch.visible = true;
-        this.effects.glow(x, y - 24, 0xffffff, 7, now, 220);
-        this.effects.glow(x, y - 20, 0xff8a2a, 13, now, 520);
-        for (const [size, life] of [[1.15, 380], [0.8, 520], [0.45, 700]]) this.effects.ring(x, y, radius * size, color, now, life);
-        this.effects.spark(x, y - 10, 0xffc060, 50, now, 230);
-        this.effects.spark(x, y - 10, 0xff5a1a, 40, now, 130);
-        for (let i = 0; i < 26; i++) { // a wall of fire that runs outwards
-          const a = (i / 26) * Math.PI * 2, r = radius * (0.35 + 0.6 * Math.random());
-          this.effects.flame(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H - 8, 1.8 + Math.random(), now);
-        }
+        this.effects.glow(x, y, color, 7, now, 380);
+        this.effects.ring(x, y, radius * 1.1, color, now, 420);
+        this.effects.spark(x, y - 14, spell === WARDBANE ? 0xffeebb : 0xb8ffe4, 36, now, 150);
       }
-      const age = now - impact;
-      if (age < 1800 && Math.random() < 0.8 - age / 2400) { // still burning
-        const a = Math.random() * Math.PI * 2, r = radius * 0.7 * Math.sqrt(Math.random());
-        this.effects.flame(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H - 5, 0.9 * (1.2 - age / 1800), now);
+      const grow = Math.min(1, 0.4 + f * 4) * (radius / 100);
+      place.scale.set(grow * CIRCLE_W, grow * CIRCLE_H);
+      place.alpha = Math.min(1, 2 * (1 - f));
+      g.rotation = (spell === BANISH ? -7 : 1.5) * f;
+      if (Math.random() < 0.5) {
+        const a = Math.random() * Math.PI * 2, r = radius * Math.sqrt(Math.random());
+        this.effects.ember(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H, color, now);
       }
-      scorch.alpha = Math.min(1, (4500 - age) / 2000);
-      return age < 4500;
+      return f < 1;
     } });
   }
 }

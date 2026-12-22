@@ -1,4 +1,4 @@
-import type { Difficulty, TargetMode } from './data.ts';
+import type { Book, Difficulty, TargetMode } from './data.ts';
 import type { MapSize } from './map.ts';
 
 export type Phase = 'waiting' | 'running' | 'won' | 'lost';
@@ -28,6 +28,8 @@ export type ClientMessage =
   | { t: 'mode'; id: number; mode: TargetMode }
   | { t: 'gift'; to: number; amount: number }
   | { t: 'learn'; spell: number }
+  /** The next level of a book. */
+  | { t: 'study'; book: Book }
   /** Tile coordinates, not rounded. */
   | { t: 'cast'; spell: number; x: number; y: number }
   // Only in the sandbox, for everyone.
@@ -46,6 +48,7 @@ export interface PlayerView {
   score: number;
   /** Per spell: seconds until it can be cast, or -1 if not learned. */
   spells: number[];
+  book: { kind: Book; level: number } | null;
 }
 
 export type ServerMessage =
@@ -57,8 +60,8 @@ export type ServerMessage =
   | { t: 'sold'; id: number }
   /** Sandbox: this wave was sent. */
   | { t: 'wave'; wave: number }
-  /** Happens at this server tick. */
-  | { t: 'cast'; spell: number; player: number; x: number; y: number; tick: number }
+  /** Happens at this server tick. The element decides how a cataclysm looks. */
+  | { t: 'cast'; spell: number; element: number; player: number; x: number; y: number; tick: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
       host: number; paused: boolean; difficulty: Difficulty; cottage: boolean;
@@ -68,21 +71,23 @@ export type ServerMessage =
 
 // Creeps are sent as binary snapshots, because there are hundreds of them:
 //   u32 tick, u16 creepCount, u16 shotCount
-//   per creep: u16 id, u8 look (bits 0-2 kind, 3-5 element, 6 weakened, 7 slowed), u16 distance * 32, u8 health (1..255)
+//   per creep: u16 id, u8 look (bits 0-2 kind, 3-5 element, 6 weakened, 7 slowed), u16 distance * DIST_SCALE (highest bit: warded), u8 health (1..255)
 //   per shot:  u16 tower id, u16 creep id
 const HEADER = 8, CREEP = 6, SHOT = 4;
-export const DIST_SCALE = 32;
+/** The longest track must stay below 0x8000, because the highest bit is taken. */
+export const DIST_SCALE = 30;
 
 export interface SnapshotSource {
   tick: number;
+  map: { centre: number };
   creeps: { 
     id: number; kind: number; element: number; dist: number; hp: number; maxHp: number;
-    slowUntil: number; weakenUntil: number;
+    slowUntil: number; weakenUntil: number; bareUntil: number;
   }[];
 }
 
 export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffer {
-  const { creeps, tick } = src;
+  const { creeps, tick, map } = src;
   const buf = new ArrayBuffer(HEADER + creeps.length * CREEP + (shots.length / 2) * SHOT);
   const v = new DataView(buf);
   v.setUint32(0, tick);
@@ -92,7 +97,7 @@ export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffe
   for (const c of creeps) {
     v.setUint16(o, c.id);
     v.setUint8(o + 2, c.kind | (c.element << 3) | (c.weakenUntil > tick ? 0x40 : 0) | (c.slowUntil > tick ? 0x80 : 0));
-    v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE));
+    v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE) | (c.dist < map.centre && c.bareUntil <= tick ? 0x8000 : 0));
     v.setUint8(o + 5, Math.max(1, Math.round((c.hp / c.maxHp) * 255)));
     o += CREEP;
   }
@@ -108,6 +113,7 @@ export interface Snapshot {
   element: Uint8Array;
   weakened: Uint8Array;
   slowed: Uint8Array;
+  warded: Uint8Array;
   dist: Float32Array;
   health: Float32Array; // 0..1
   /** Creep id -> index into the arrays above. */
@@ -122,7 +128,7 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot {
   const s: Snapshot = {
     tick: v.getUint32(0), count,
     id: new Uint16Array(count), kind: new Uint8Array(count), element: new Uint8Array(count),
-    weakened: new Uint8Array(count), slowed: new Uint8Array(count),
+    weakened: new Uint8Array(count), slowed: new Uint8Array(count), warded: new Uint8Array(count),
     dist: new Float32Array(count), health: new Float32Array(count),
     index: new Map(), shots: new Uint16Array(shotCount * 2),
   };
@@ -134,7 +140,8 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot {
     s.element[i] = (k >> 3) & 7;
     s.weakened[i] = (k >> 6) & 1;
     s.slowed[i] = k >> 7;
-    s.dist[i] = v.getUint16(o + 3) / DIST_SCALE;
+    s.dist[i] = (v.getUint16(o + 3) & 0x7fff) / DIST_SCALE;
+    s.warded[i] = v.getUint16(o + 3) >> 15;
     s.health[i] = v.getUint8(o + 5) / 255;
     s.index.set(s.id[i], i);
   }

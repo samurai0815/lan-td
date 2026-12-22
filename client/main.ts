@@ -1,14 +1,14 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, beats, CATACLYSM, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
-  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Difficulty, type TargetMode,
+  available, BANISH, beats, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CREEPS, DIFFICULTY, EARTH, ELEMENTS, FIRE, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
+  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
 import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
 } from '../shared/protocol.ts';
 import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
-import { Effects, type Target } from './effects.ts';
+import { Effects, MEND_MS, type Target } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
@@ -16,6 +16,7 @@ import {
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
+import { Cottage } from './cottage.ts';
 import { Gates } from './gates.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
 import { creepIcon, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
@@ -39,11 +40,12 @@ const marks = new Graphics(), things = new Container({ sortableChildren: true })
 const lights = new Container();
 lights.blendMode = 'add';
 const vortex = new Vortex(things, lights, art);
-const gates = new Gates(things, lights, art), terrain = new Terrain(gates, vortex), effects = new Effects(art);
+const effects = new Effects(art), gates = new Gates(things, lights, art), cottage = new Cottage(lights, art, effects);
+const terrain = new Terrain(gates, cottage, vortex);
 const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
-world.addChild(terrain.layer, spells.ground, marks, things, lights, effects.layer, healthBars, spells.air, names);
+world.addChild(terrain.layer, spells.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -304,6 +306,8 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
   if (hit.kind === GOLEM) { playDrums(2.7); bossEntrance(2.7); } else play(`death${hit.kind}`, { pan: side(hit.sprite.x) });
 }
 
+const overCottage = (px: number, py: number): boolean => cottage.contains((px - world.x) / world.scale.x, (py - world.y) / world.scale.y);
+
 function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = casting = -1; updateBar(); return; }
   if (button !== 0 || !state || !map) return;
@@ -320,6 +324,7 @@ function click(button: number, px: number, py: number): void {
     if (at.x >= 0 && at.x < map.dim && plot >= 0) send({ t: 'plot', plot });
     return;
   }
+  if (building < 0 && hasCottage() && overCottage(px, py)) { shopOpen = !shopOpen; updateBar(); return; }
   const tower = building >= 0 ? towerAt(at.x, at.y) : towerUnder(px, py);
   if (showcase) listen(tower, px, py);
   if (tower) { selected = tower.id; building = -1; }
@@ -381,13 +386,13 @@ function nextMode(): void {
   if (t) send({ t: 'mode', id: t.id, mode: TARGET_MODES[(TARGET_MODES.indexOf(t.mode) + 1) % TARGET_MODES.length] });
 }
 
-function describe(kind: number, level: number): string {
+function describe(kind: number, level: number, owner = me): string {
   const k = TOWERS[kind], damage = k.damage * LEVEL_DAMAGE[level], effect = k.slow ?? k.weaken ?? k.aura?.bonus;
   return [
-    k.damage && `${damage.toFixed(damage < 20 ? 1 : 0)} damage every ${k.cooldown} s`,
+    k.damage && `${damage.toFixed(damage < 20 ? 1 : 0)} damage every ${+(k.cooldown / (1 + bookOf(owner, 'speed'))).toFixed(2)} s`,
     effect && `effect ${Math.round(effect[level] * 100)}%`,
     k.stun && `${k.stun[level]} s stun`,
-    `range ${k.range}`,
+    `range ${+(k.range + bookOf(owner, 'range')).toFixed(1)}`,
   ].filter(Boolean).join(', ');
 }
 
@@ -401,23 +406,26 @@ function aim(spell: number): void {
 }
 
 let spellContent = '';
+/** Something in the cottage can be bought now. */
+let news = false;
 /** The spells a player has, and the shop. */
 function updateSpells(): void {
   if (!state) return;
-  const open = hasCottage(), { spells: waits, gold } = state.players[me], { wave } = state;
+  const open = hasCottage(), { spells: waits, gold, book } = state.players[me], { wave } = state;
   $('spells').hidden = !open;
   shopOpen &&= open;
   $('shop').hidden = !shopOpen;
-  document.body.style.cursor = casting >= 0 ? 'crosshair' : '';
   const canLearn = SPELLS.map((s, i) => waits[i] === -1 && wave >= s.wave && gold >= s.cost);
-  const content = JSON.stringify([open, shopOpen, waits, casting, canLearn, SPELLS.map((s) => wave >= s.wave)]);
+  const canStudy = (Object.keys(BOOKS) as Book[]).map((b) => (!book || book.kind === b || sandbox) && gold >= (BOOK_COST[book?.kind === b ? book.level : 0] ?? Infinity));
+  news = open && (canLearn.includes(true) || (!!book && canStudy.includes(true)));
+  const content = JSON.stringify([open, shopOpen, waits, casting, canLearn, book, canStudy, news, SPELLS.map((s) => wave >= s.wave)]);
   if (content === spellContent) return;
   spellContent = content;
   // The countdown rebuilds the buttons every second, so they react to pressing, not to a complete click.
   const pressed = (b: HTMLButtonElement, action: () => void) => { b.onclick = null; b.onpointerdown = () => { action(); updateBar(); }; return b; };
-  const cottage = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
-  if (canLearn.includes(true)) cottage.classList.add('news');
-  $('spells').replaceChildren(cottage, ...SPELLS.flatMap((s, i) => {
+  const house = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
+  if (news) house.classList.add('news');
+  $('spells').replaceChildren(house, ...SPELLS.flatMap((s, i) => {
     if (waits[i] === -1) return [];
     const b = pressed(button([key(s.key.toUpperCase()), icon(SPELL_ICON[i], `${s.name}: ${s.text}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
     if (waits[i]) b.append(el('b', '', String(waits[i])));
@@ -427,14 +435,25 @@ function updateSpells(): void {
     el('h2', 'golden', "Wizard's cottage"),
     ...SPELLS.map((s, i) => {
       const buy = waits[i] !== -1 ? el('span', 'dim', 'Learned') : wave < s.wave ? el('span', 'dim', `From wave ${s.wave}`)
-        : pressed(button(['Learn ', price(s.cost)], () => {}, false, !canLearn[i]), () => { send({ t: 'learn', spell: i }); play('gift'); });
+        : pressed(button(['Learn ', price(s.cost)], () => {}, false, !canLearn[i]), () => { send({ t: 'learn', spell: i }); play('learn'); });
       return row(icon(SPELL_ICON[i]), el('div', '', el('h3', '', s.name, ' ', key(s.key.toUpperCase())), el('span', '', `${s.text}. Every ${s.cooldown} s.`)), buy);
     }),
-    el('p', 'dim', sandbox ? 'In the sandbox you know all spells, and there is no waiting.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
+    el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. Choose well: you cannot change it.'),
+    row(...(Object.keys(BOOKS) as Book[]).map((b, i) => {
+      const { name, bonus } = BOOKS[b], level = book?.kind === b ? book.level : 0, cost = BOOK_COST[level];
+      const other = !!book && !level && !sandbox;
+      const values = bonus.map((v, l) => el('span', l < level ? 'has' : '', b === 'speed' ? `${Math.round(v * 100)}%` : String(v)));
+      return el('div', other ? 'book off' : 'book', icon(b), el('div', '', el('h3', '', name),
+        el('div', 'values', b === 'speed' ? 'Attack speed +' : 'Range +', ...values.flatMap((v, l) => (l ? [' / ', v] : [v])))),
+      cost === undefined ? el('span', 'dim', 'Mastered') : other ? el('span', 'dim', 'Not yours') : pressed(button([level ? 'Level ' + (level + 1) + ' ' : 'Study ', price(cost)], () => {}, false, !canStudy[i]), () => { send({ t: 'study', book: b }); play('learn'); }));
+    })),
+    el('p', 'dim', sandbox ? 'In the sandbox you know all spells, and there is no waiting. Each Cataclysm shows the next element.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
     pressed(button('Close', () => {}), () => { shopOpen = false; }),
   );
 }
-const SPELL_ICON = ['frost', 'cataclysm'] as const;
+const SPELL_ICON = ['frost', 'wardbane', 'banish', 'cataclysm'] as const;
+/** What the player's book adds, for everything shown about towers. */
+const bookOf = (owner: number, kind: Book): number => bookBonus(state?.players[owner]?.book ?? null, kind);
 
 let barContent = '';
 function updateBar(): void {
@@ -445,17 +464,17 @@ function updateBar(): void {
   const t = towers.get(selected), next = t && levelCost(t.kind)[t.level + 1];
   const use = !!t && mayUse(t);
   // Rebuild only on real changes; replacing a button mid-click would swallow the click.
-  const content = JSON.stringify([state.phase, elements, picks, canChange, building, t, use, sandbox || (next && gold >= next), kinds.map((k) => [k, gold >= levelCost(k)[0]])]);
+  const content = JSON.stringify([state.phase, elements, picks, canChange, building, t, use, state.players.map((p) => p.book), sandbox || (next && gold >= next), kinds.map((k) => [k, gold >= levelCost(k)[0]])]);
   if (content === barContent) return;
   barContent = content;
 
   const rows: HTMLElement[] = [], tools: HTMLElement[] = [];
   /** Picture, name and facts of a tower, and what can be done with it. */
-  const chosen = (kind: number, level: number, after: Item, actions: HTMLElement[] = []) => {
+  const chosen = (kind: number, level: number, after: Item, actions: HTMLElement[] = [], owner = me) => {
     const stars = Array.from({ length: level + 1 }, () => icon('star'));
     tools.push(el('div', 'chosen', towerIcon(kind, level), el('div', '',
       el('h3', '', `${TOWERS[kind].name} `, ...stars, ' ', after),
-      el('div', 'facts', TOWERS[kind].text, el('br', ''), describe(kind, level)),
+      el('div', 'facts', TOWERS[kind].text, el('br', ''), describe(kind, level, owner)),
       ...(actions.length ? [el('div', 'actions', ...actions)] : []))));
   };
   if (t) {
@@ -468,7 +487,7 @@ function updateBar(): void {
         actions.push(button([key('S'), ' Sell ', price(Math.floor(worth))], () => send({ t: 'sell', id: t.id })));
       }
     }
-    chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions);
+    chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions, t.owner);
   } else if (building >= 0) chosen(building, 0, '');
   if (showcase) {
     rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: the golem is the boss.'));
@@ -570,11 +589,11 @@ function confirmButton(label: string, onClick: () => void): HTMLButtonElement {
 function showCast(m: Extract<ServerMessage, { t: 'cast' }>): void {
   const now = performance.now(), shown = clockOffset + (m.tick + DELAY_TICKS) * TICK_MS, start = Number.isFinite(shown) ? shown - 50 : now; // health bars are up to one snapshot ahead
   const x = screenX(m.x, m.y), pan = side(x), big = m.spell === CATACLYSM;
-  if (big) play('meteor-falls', { pan });
+  if (big) play(m.element === FIRE ? 'meteor-falls' : 'power-rises', { pan });
   const name = nameTag(state?.players[m.player]?.name ?? '', 0, 0, 20);
-  spells.cast(m.spell, m.x, m.y, start, name, () => {
-    play(big ? 'meteor' : 'frost', { pan });
-    if (big) shake(700);
+  spells.cast(m.spell, m.element, m.x, m.y, start, name, () => {
+    play(big ? `cataclysm${m.element}` : `spell${m.spell}`, { pan });
+    if (big) shake(m.element === EARTH ? 1300 : 700);
   });
 }
 
@@ -743,7 +762,7 @@ function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
 }
-interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text;
+interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
   speed: number; hitAt: number;
 }
@@ -808,27 +827,39 @@ function drawCreeps(m: GameMap, now: number): void {
     const look = CREEP_LOOKS[kind];
     let c = creeps.get(id);
     if (!c) {
-      const bubble = new Sprite(art.bubble), size = (look.tall + 6) / BUBBLE_TALL;
+      const bubble = new Sprite(art.bubble), size = (look.tall + 6) / BUBBLE_TALL, wide = kind === WOLF ? size * 1.5 : size; // the wolf is longer than high
       bubble.anchor.set(0.5);
-      bubble.scale.set(kind === WOLF ? size * 1.5 : size, size); // the wolf is longer than high
       bubble.y = -look.tall / 2;
-      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity };
       c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
       if (dist < 1.5) throughGate(gates.entrance, kind, now);
     }
-    const s = c.sprite, warded = dist < m.centre;
+    const s = c.sprite, warded = !!to.warded[i];
     walkTo(m, id, c, dist);
     s.alpha = Math.min(1, dist / GATE_FADE, (m.cellX.length - 1 - dist) / GATE_FADE);
     if (j !== undefined && to !== from) c.speed = (to.dist[i] - from.dist[j]) / ((to.tick - from.tick) * TICK_MS);
     const { x, y: ground } = c;
-    c.bubble.visible = warded;
+    if (warded !== c.warded) {
+      c.warded = warded;
+      c.wardAt = now;
+      const broken = !warded && dist < m.centre; // by a spell, not by the portal
+      if (broken) effects.shatter(c, look.tall, now);
+      else if (warded) effects.mend(c, look.tall, now);
+      if ((broken || warded) && onScreen(x, ground)) play(broken ? 'ward-breaks' : 'ward-returns', { pan: side(x), gap: 90, vary: 0.2 });
+    }
+    // It swells and bursts, or grows from nothing.
+    const changed = Math.min(1, (now - c.wardAt) / (warded ? MEND_MS : 160)), swell = warded ? 1.35 - 0.35 * changed : 1 + 0.45 * changed;
+    c.bubble.visible = warded || changed < 1;
+    c.bubble.alpha = warded ? changed : 1 - changed;
+    c.bubble.scale.set(c.bubbleWide * swell, c.bubbleTall * swell);
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
-    if (c.dist < m.centre && !warded) { // the vortex takes the ward
+    if (c.dist < m.centre && dist >= m.centre) { // the vortex takes the ward
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
     }
+    if (dist < c.dist - 0.2) effects.spark(x, ground - c.lift, SPELL_COLOR[BANISH], 3, now); // thrown back
     c.dist = dist;
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
@@ -889,7 +920,7 @@ function drawCursor(m: GameMap): void {
     return;
   }
   const t = towers.get(selected);
-  if (t) rangeRing(t.x, t.y, TOWERS[t.kind].range, 0xffd479);
+  if (t) rangeRing(t.x, t.y, TOWERS[t.kind].range + bookOf(t.owner, 'range'), 0xffd479);
   if (building < 0 || !hover || !state) return;
   const { x, y } = hover, i = y * m.dim + x;
   const inside = x >= 0 && y >= 0 && x < m.dim && y < m.dim;
@@ -898,7 +929,7 @@ function drawCursor(m: GameMap): void {
   const ok = m.tile[i] === BUILD && !towerAt(x, y) && (owner === -1 || owner === me);
   const color = ok ? 0x7dff8a : 0xff5050;
   diamond(marks, x, y).fill({ color, alpha: 0.4 });
-  if (ok) rangeRing(x, y, TOWERS[building].range, color);
+  if (ok) rangeRing(x, y, TOWERS[building].range + bookOf(me, 'range'), color);
 }
 
 let frames = 0, work = 0, worst = 0, lastFrame = performance.now(), perfSince = lastFrame;
@@ -909,6 +940,8 @@ app.ticker.add(() => {
     if (snapshots.length) drawCreeps(map, now);
     vortex.animate(now);
     gates.animate(now);
+    cottage.animate(now, hasCottage(), news);
+    canvas.style.cursor = casting >= 0 ? 'crosshair' : building < 0 && hasCottage() && overCottage(mouse.x, mouse.y) ? 'pointer' : '';
     if (Math.random() < 0.12) {
       const gate = Math.random() < 0.5 ? gates.entrance : gates.exit, z = Math.random() * 1.6 - 0.8;
       effects.ember(gate.x - z * HALF_W, gate.y + z * HALF_H - Math.random() * 60, gate.color, now);

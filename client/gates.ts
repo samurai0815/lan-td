@@ -2,7 +2,7 @@
 import { Container, Mesh, MeshGeometry, Shader, Sprite } from 'pixi.js';
 import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
-import { VERTEX } from './vortex-shader.ts';
+import { PRECISE, VERTEX } from './vortex-shader.ts';
 import { HALF_H, HALF_W, screenX, screenY } from './view.ts';
 
 /** The veil: half its width in tiles, its height in pixels. */
@@ -13,7 +13,7 @@ const FRAGMENT = `
 in vec2 vUV;
 out vec4 finalColor;
 uniform float uTime, uFlash;
-uniform vec3 uColor;
+uniform vec3 uTint;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -36,7 +36,7 @@ void main() {
   light += (0.55 + 0.12 * sin(uTime * 2.0)) * exp(-r * r * 9.0);
   // Waves run outwards when something goes through
   light += uFlash * (0.6 * exp(-r * r * 1.6) + 0.45 * pow(0.5 + 0.5 * cos(r * 13.0 - uTime * 14.0), 3.0));
-  vec3 color = uColor * min(light, 1.0) + vec3(1.0, 0.92, 0.85) * max(0.0, light - 0.8) * 0.8;
+  vec3 color = uTint * min(light, 1.0) + vec3(1.0, 0.92, 0.85) * max(0.0, light - 0.8) * 0.8;
   float alpha = smoothstep(0.0, 0.03, rim) * min(1.0, 0.85 + 0.15 * light);
   finalColor = vec4(min(color, 1.0) * alpha, alpha);
 }`;
@@ -54,10 +54,10 @@ class Gate {
 
   constructor(things: Container, lights: Container, art: Art, textures: Art['gates']['entrance'], readonly color: number) {
     this.shader = Shader.from({
-      gl: { vertex: VERTEX, fragment: FRAGMENT },
+      gl: { vertex: VERTEX, fragment: FRAGMENT, ...PRECISE },
       resources: { gate: {
         uTime: { value: 0, type: 'f32' }, uFlash: { value: 0, type: 'f32' },
-        uColor: { value: new Float32Array([color >> 16, (color >> 8) & 255, color & 255].map((v) => v / 255)), type: 'vec3<f32>' },
+        uTint: { value: new Float32Array([color >> 16, (color >> 8) & 255, color & 255].map((v) => v / 255)), type: 'vec3<f32>' },
       } },
     });
     const w = HALF * HALF_W, h = HALF * HALF_H;

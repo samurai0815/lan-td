@@ -131,9 +131,18 @@
   #shop h2 { margin: 0 0 8px; text-align: center; font-size: 28px; }
   #shop > div { display: grid; grid-template-columns: 72px 1fr 130px; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid #6d5a9466; }
   #shop > div > .icon { width: 72px; height: 72px; }
-  #shop > div > :last-child { text-align: center; }
+  #shop > div > :last-child:not(.book) { text-align: center; }
   #shop h3 { margin: 0; color: var(--gold); font-size: 20px; }
   #shop p { margin: 8px 0; text-align: center; }
+  #shop .books { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid #6d5a9466; font-size: 16px; }
+  #shop .books + div { grid-template-columns: 1fr 1fr; border: 0; }
+  #shop .book { display: grid; grid-template-columns: 60px 1fr; gap: 4px 10px; align-items: center; text-align: left; }
+  #shop .book > .icon { width: 60px; height: 60px; }
+  #shop .book > :last-child { grid-column: 1 / 3; text-align: center; }
+  #shop .book h3 { font-size: 17px; }
+  #shop .book.off { opacity: .45; }
+  #shop .values span { color: var(--dim); }
+  #shop .values .has { color: var(--gold); font-weight: 700; }
   #shop > button { display: block; margin: 0 auto; }
 
   #banner { position: fixed; top: 19%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; align-items: center; font-size: 44px; font-weight: 800; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #000a); }

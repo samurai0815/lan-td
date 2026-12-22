@@ -18,6 +18,7 @@
 | Click a player in the list | give 50 gold |
 | Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
 | Space | switch between your own plot and the whole map |
+| B, then Q W E R | wizard's cottage, and its spells (if switched on) |
 | F | show frame rate and server load |
 
 Your plot is yellow. Green plots are unclaimed and open to everyone.
@@ -156,6 +157,35 @@ For 8 players on normal difficulty. The number of monsters grows with the player
 
 <!-- income -->
 Over all 25 waves that is about **6,600 gold per player**, including the 200 you start with, if nothing escapes. Enough for about five fully upgraded towers with two elements.
+<!-- end -->
+
+## The wizard's cottage
+
+An extra that the host switches on in the lobby. Click the house between the trees, or press B, to buy spells with
+your gold. A spell is yours for the rest of the game: press its key, then click anywhere on the map.
+
+<!-- spells -->
+| Spell | Key | From wave | Price | Again after | What it does |
+| --- | --- | ---: | ---: | ---: | --- |
+| **Frost** | Q | 3 | 60 | 40 s | Ice that slows everything on it by half for 4 seconds |
+| **Wardbane** | W | 9 | 180 | 60 s | Breaks the ward of up to 10 monsters. For 6 seconds, towers do full damage to them |
+| **Banish** | E | 15 | 400 | 75 s | Throws up to 8 monsters 10 tiles back, but no golems |
+| **Cataclysm** | R | 20 | 900 | 150 s | The power of your first element takes 60% of the health of up to 12 monsters (golems 5%) |
+<!-- end -->
+
+- **The ward does not weaken spells.** Cataclysm does the same damage on the way in and on the way out.
+- **Wardbane** is best where many towers can shoot at the same time, so tell the others before you cast it.
+- **Banish** saves lives just before the exit. It never throws anyone back through the vortex.
+- **Cataclysm** looks different for every player: it takes the power of the first element you picked.
+
+You can also study **one** book. It improves all your towers, and you cannot change your mind later.
+
+<!-- books -->
+| Book | Level 1 | Level 2 | Level 3 |
+| --- | ---: | ---: | ---: |
+| **Book of Haste**: attack speed | +6% | +12% | +20% |
+| **Book of Far Sight**: range in tiles | +0.3 | +0.6 | +1 |
+| Price | 120 | 240 | 480 |
 <!-- end -->
 
 ## Gold

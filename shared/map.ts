@@ -28,6 +28,8 @@ export interface GameMap {
   tile: Uint8Array;
   /** Per tile: plot number (0 = outermost), or -1. */
   plot: Int8Array;
+  /** Where the wizard lives, between the trees at the back. */
+  cottage: { x: number; y: number };
 }
 
 type Point = [number, number];
@@ -92,7 +94,7 @@ export function createMap(size: MapSize): GameMap {
   build.sort((a, b) => depth[a] - depth[b] || a - b);
   build.forEach((t, n) => { plot[t] = Math.floor((n * size) / build.length); });
 
-  return { size, dim, cellX: Int16Array.from(xs), cellY: Int16Array.from(ys), centre, tile, plot };
+  return { size, dim, cellX: Int16Array.from(xs), cellY: Int16Array.from(ys), centre, tile, plot, cottage: { x: 0.45, y: Math.round(dim * 0.42) } };
 }
 
 /** World position (tile centres are integers) at a distance along the track. */

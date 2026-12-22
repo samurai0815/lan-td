@@ -130,6 +130,17 @@ export function meteor(): THREE.Object3D {
   return g;
 }
 
+/** Sharp rocks that break out of the ground. */
+export function spikes(kind: number): THREE.Object3D {
+  const g = new THREE.Group(), m = [matte(0x8a6a48), matte(0x6f5439), matte(0x9c7d58)];
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.1 + kind * 1.3, r = i ? 0.24 : 0, h = i ? 0.7 + ((i * 7 + kind * 3) % 5) * 0.09 : 1.55 + (kind % 2) * 0.25;
+    const s = part(g, rough(new THREE.ConeGeometry(i ? 0.17 : 0.25, h, 5, 3), 0.05, i + kind * 5), m[(i + kind) % 3], Math.cos(a) * r, h * 0.42, Math.sin(a) * r);
+    s.rotation.set(Math.sin(a) * r * 1.5, a, -Math.cos(a) * r * 1.5);
+  }
+  return g;
+}
+
 /** Stones with runes around the vortex in the centre, on a flat step. */
 export function portalRing(): THREE.Object3D {
   const g = new THREE.Group(), rune = glow(0xb98cff);

@@ -1,7 +1,8 @@
 // Balance reports from simulated games. Usage: npm run balance -- <report> [--games n]
 import { parseArgs } from 'node:util';
-import { DIFFICULTY, ELEMENTS, PLAYER_SCALING, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { BOOKS, DIFFICULTY, ELEMENTS, PLAYER_SCALING, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
+import { WARES } from './bot.ts';
 import { runAll, stopPool } from './pool.ts';
 import type { Job, Result } from './run.ts';
 
@@ -12,11 +13,13 @@ const { values, positionals } = parseArgs({
     rounds: { type: 'string', default: '4' },
     size: { type: 'string' },
     health: { type: 'string', default: '1' },
+    cottage: { type: 'boolean', default: false },
   },
 });
 const games = Number(values.games), healthFactor = Number(values.health);
 const GROUPS: [MapSize, number][] = [[4, 4], [8, 8], [12, 10], [12, 12], [16, 16]];
 const TARGET = 0.45;
+const wares = values.cottage ? WARES : undefined;
 
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const pct = (x: number) => `${Math.round(x * 100)}%`.padStart(4);
@@ -31,7 +34,7 @@ async function runBatches(batches: Job[][]): Promise<Result[][]> {
 const reports: Record<string, () => Promise<void>> = {
   /** Chance to win by group size, and how the plots compare. */
   async groups() {
-    const results = await runBatches(GROUPS.map(([size, players]) => batch(games, { size, players, healthFactor })));
+    const results = await runBatches(GROUPS.map(([size, players]) => batch(games, { size, players, healthFactor, wares })));
     GROUPS.forEach(([size, players], g) => {
       const r = results[g];
       console.log(`\n${players} players on map ${size}: ${pct(winRate(r))} won, ${mean(r.map((x) => x.minutes)).toFixed(0)} min, `
@@ -47,6 +50,7 @@ const reports: Record<string, () => Promise<void>> = {
       const plots: number[][] = Array.from({ length: size }, () => []);
       for (const x of r) for (const [p, share] of x.plots) plots[p].push(share);
       console.log('  contribution by plot, outside to inside: ' + plots.map((p) => (p.length ? pct(mean(p)) : '   -')).join(' '));
+      if (wares) console.log(`  spells did ${pct(mean(r.map((x) => x.magic)))} of the damage; casts per player: ` + SPELLS.map((s, i) => `${s.name} ${mean(r.map((x) => x.casts[i])).toFixed(1)}`).join(', '));
       console.log(`  best player ${pct(mean(r.map((x) => x.spread[0])))}, weakest ${pct(mean(r.map((x) => x.spread[1])))} of the average`);
     });
   },
@@ -104,6 +108,18 @@ const reports: Record<string, () => Promise<void>> = {
     ownerEffect(r).forEach((slope, e) => console.log(`${ELEMENTS[e].name.padEnd(8)}${(slope * 100).toFixed(1).padStart(6)} points`));
   },
 
+  /** What each thing in the cottage is worth: chance to win when the bots buy only this, all else equal. */
+  async wares() {
+    const groups = [[4, 4], [8, 8]] as const;
+    const list = [undefined, ...WARES.map((w) => [w]), WARES];
+    const results = await runBatches(list.flatMap((some) => groups.map(([size, players]) => batch(games, { size, players, wares: some, healthFactor }))));
+    console.log(''.padEnd(20) + groups.map(([, n]) => `${n}p`.padStart(6)).join(''));
+    list.forEach((some, w) => {
+      const [first] = some ?? [], name = !some ? 'no cottage' : some.length > 1 ? 'everything' : typeof first === 'number' ? SPELLS[first].name : BOOKS[first!].name;
+      console.log(name.padEnd(20) + groups.map((_, g) => pct(winRate(results[w * groups.length + g])).padStart(6)).join(''));
+    });
+  },
+
   /** What different contribution shares do to the gap between players. */
   async gold() {
     const shares = [0, 0.25, 0.5, 1];
@@ -126,7 +142,7 @@ const reports: Record<string, () => Promise<void>> = {
     const points = sizes.flatMap((size) => PLAYER_SCALING[size].map(([players]) => ({ size, players })));
     const factor = points.map(() => 1), width = [0.5, 0.2];
     for (const w of width) {
-      const jobs = points.map(({ size, players }, p) => batch(games, { size, players }, 5000).map((job, i) => ({
+      const jobs = points.map(({ size, players }, p) => batch(games, { size, players, wares }, 5000).map((job, i) => ({
         ...job, healthFactor: factor[p] * (1 - w + (2 * w * (i + 0.5)) / games),
       })));
       const results = await runBatches(jobs);
