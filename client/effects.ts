@@ -1,6 +1,6 @@
 // Short-lived effects: projectiles, beams, explosions, sparks. Nothing here affects the game.
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
-import { AIR, ELEMENTS, LIGHT, TOWERS } from '../shared/data.ts';
+import { AIR, ELEMENTS, FIRE, LIGHT, TOWERS } from '../shared/data.ts';
 import type { Art } from './art.ts';
 import { CIRCLE_H, CIRCLE_W } from './view.ts';
 
@@ -44,6 +44,7 @@ export class Effects {
     const splash = TOWERS[kind].splash ?? 0;
     const sprite = this.sprite(this.art.glow, color);
     sprite.scale.set(splash ? 0.8 : 0.5);
+    if (kind === FIRE) sprite.scale.set(1.1);
     this.shots.push({ sprite, x1, y1, x2, y2, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
   }
 
@@ -95,7 +96,9 @@ export class Effects {
         this.release(s.sprite);
         return false;
       }
-      s.sprite.position.set(s.x1 + (s.x2 - s.x1) * f, s.y1 + (s.y2 - s.y1) * f - s.arc * 4 * f * (1 - f));
+      const x = s.x1 + (s.x2 - s.x1) * f, y = s.y1 + (s.y2 - s.y1) * f - s.arc * 4 * f * (1 - f);
+      s.sprite.position.set(x, y);
+      if (s.kind === FIRE && this.particles.length < MAX_PARTICLES) this.particle(this.art.glow, x, y, 0, -14, Math.random() < 0.4 ? 0xffd060 : 0xff6a20, now, 260, 0.75, -0.6, 0);
       return true;
     });
     this.particles = this.particles.filter((p) => {

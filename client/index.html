@@ -7,6 +7,7 @@
   :root { color-scheme: dark; font: 15px/1.4 system-ui, sans-serif; color: #e8e2d4; }
   body { margin: 0; overflow: hidden; background: #0d1014; user-select: none; }
   canvas { display: block; }
+  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(4, 6, 14, .55)); }
   .panel { position: fixed; background: #171b22e6; border: 1px solid #3a4150; border-radius: 6px; padding: 8px 12px; }
   #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 22px; white-space: nowrap; }
   #top b { font-variant-numeric: tabular-nums; }

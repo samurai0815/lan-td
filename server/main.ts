@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
@@ -32,6 +32,9 @@ const files: Record<string, { type: string; body: string | Uint8Array }> = {
   '/': { type: 'text/html; charset=utf-8', body: await readFile(new URL('client/index.html', root)) },
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
+for (const name of await readdir(new URL('client/assets/', root))) {
+  files[`/assets/${name}`] = { type: 'image/webp', body: await readFile(new URL(`client/assets/${name}`, root)) };
+}
 const http = createServer((req, res) => {
   const file = files[(req.url ?? '/').split('?')[0]];
   if (!file) { res.writeHead(404).end(); return; }

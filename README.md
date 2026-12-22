@@ -1,8 +1,8 @@
 # LAN TD
 
 Co-op tower defence for LAN parties: 1-16 players, one double spiral, everything in the browser.
-Current state: **step 3, complete game**, ready for the first playtest. All graphics and sounds are
-made in code, so nothing has to be downloaded or licensed.
+Current state: **step 3, complete game**, ready for the first playtest. Sounds are made in
+code; the graphics come from code and free CC0 models.
 
 ## Start
 
@@ -64,6 +64,9 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
 - `shared/game.ts`: the rules, without network or graphics
 - `shared/protocol.ts`: messages between server and client
 - `server/main.ts`: lobby, network and clock
+- `tools/render/`: 3D scenes and models that `npm run bake` turns into the pictures in `client/assets`
+  (needs Chrome; `npm run bake -- creep` renders only the matching ones). The game itself needs only the pictures.
+  Models: KayKit Skeletons by Kay Lousberg, CC0.
 - `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 

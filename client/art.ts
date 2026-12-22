@@ -1,6 +1,7 @@
-// All pictures are drawn in code once and kept as textures.
-import { Graphics, Rectangle, type Renderer, type Texture } from 'pixi.js';
-import { AIR, CREEPS, DARK, EARTH, ELEMENTS, FIRE, GOLEM, IMP, KNIGHT, LEVEL_DAMAGE, LIGHT, SHAMAN, TOWERS, WATER, WOLF } from '../shared/data.ts';
+// Pictures: rendered from 3D models (see tools/render) or drawn in code once and kept as textures.
+import { Assets, Graphics, Rectangle, Texture, type Renderer } from 'pixi.js';
+import { AIR, CREEPS, DARK, EARTH, ELEMENTS, FIRE, GHOUL, GOLEM, IMP, KNIGHT, LEVEL_DAMAGE, LIGHT, SHAMAN, TOWERS, WATER, WOLF } from '../shared/data.ts';
+import { CREEP, DIRECTIONS, GATE, SCALE, TOWER } from './sheets.ts';
 import { shade, UNIT } from './view.ts';
 
 /** All upright sprites use the same frame; its anchor is the point where they touch the ground. */
@@ -24,9 +25,46 @@ export interface Art {
   /** White dot with a soft edge, to be tinted. */
   glow: Texture;
   shard: Texture;
+  /** Ward around a rendered creep. */
+  bubble: Texture;
+  rendered: Rendered;
 }
 
-export function createArt(renderer: Renderer): Art {
+/** Pictures rendered from 3D models. Kinds that are missing here still use the drawn ones. */
+export interface Rendered {
+  /** [kind][element][direction][frame] */
+  walk: (Texture[][][] | undefined)[];
+  death: (Texture[][][] | undefined)[];
+  /** [kind][level][frame] */
+  towers: (Texture[][] | undefined)[];
+  /** By map size. */
+  ground: Record<number, Texture | undefined>;
+  gates: { entrance: Texture; exit: Texture };
+}
+
+async function loadRendered(): Promise<Rendered> {
+  const load = (name: string) => Assets.load<Texture>(`/assets/${name}.webp`);
+  const cut = (sheet: Texture, frame: { width: number; height: number }, row: number, from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => new Texture({
+      source: sheet.source,
+      frame: new Rectangle((from + i) * frame.width * SCALE, row * frame.height * SCALE, frame.width * SCALE, frame.height * SCALE),
+      orig: new Rectangle(0, 0, frame.width, frame.height),
+    }));
+  const [ground, entrance, exit, fire, ...ghouls] = await Promise.all([
+    load('ground-4'), load('gate-in'), load('gate-out'), load(`tower-${FIRE}`), ...ELEMENTS.map((_, e) => load(`creep-${GHOUL}-${e}`)),
+  ]);
+  for (const t of [ground, fire, ...ghouls]) t.source.autoGenerateMipmaps = true; // smooth when zoomed out
+  return {
+    walk: [ghouls.map((s) => DIRECTIONS.map((_, d) => cut(s, CREEP, d, 0, CREEP.walk)))],
+    death: [ghouls.map((s) => DIRECTIONS.map((_, d) => cut(s, CREEP, d, CREEP.walk, CREEP.death)))],
+    towers: [LEVEL_DAMAGE.map((_, level) => cut(fire, TOWER, level, 0, TOWER.frames))],
+    ground: { 4: ground },
+    gates: { entrance: cut(entrance, GATE, 0, 0, 1)[0], exit: cut(exit, GATE, 0, 0, 1)[0] },
+  };
+}
+
+export async function createArt(renderer: Renderer): Promise<Art> {
+  const rendered = await loadRendered();
   const bake = (draw: (g: Graphics) => void, frame = FRAME): Texture => {
     const g = new Graphics();
     draw(g);
@@ -44,6 +82,12 @@ export function createArt(renderer: Renderer): Art {
       g.circle(0, 0, 4).fill(0xffffff);
     }, new Rectangle(-16, -16, 32, 32)),
     shard: bake((g) => g.poly([0, -4, 3, 0, 0, 4, -3, 0]).fill(0xffffff), new Rectangle(-4, -5, 8, 10)),
+    bubble: bake((g) => {
+      for (let i = 0; i < 9; i++) g.ellipse(0, 0, 19 - i, 24 - i).stroke({ width: 1.5, color: 0xa98cff, alpha: 0.3 * (1 - i / 9) ** 2 });
+      g.ellipse(0, 18, 15, 6).stroke({ width: 1.5, color: 0xd9ccff, alpha: 0.7 }); // rune ring on the ground
+      g.moveTo(-14, -14).quadraticCurveTo(-9, -22, 0, -23).stroke({ width: 1.8, color: 0xffffff, alpha: 0.5, cap: 'round' });
+    }, new Rectangle(-22, -28, 44, 56)),
+    rendered,
   };
 }
 

@@ -10,6 +10,7 @@ import {
 import { ANCHOR_Y, createArt, creepLift, crownHeight } from './art.ts';
 import { Effects } from './effects.ts';
 import { getVolume, play, setVolume, startSound, type Sound } from './sound.ts';
+import { CREEP, DIRECTIONS, TOWER } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
@@ -23,12 +24,15 @@ const app = new Application();
 await app.init({ resizeTo: window, background: 0x0b0e13, antialias: true, autoDensity: true, resolution: devicePixelRatio });
 document.body.prepend(app.canvas);
 
-const art = createArt(app.renderer);
+const art = await createArt(app.renderer);
 const world = new Container();
 // Towers, creeps and decoration share a layer, sorted from back to front.
 const marks = new Graphics(), things = new Container({ sortableChildren: true }), healthBars = new Graphics();
 const terrain = new Terrain(things, art), effects = new Effects(art);
-world.addChild(terrain.layer, marks, things, effects.layer, healthBars);
+// Glow of the towers; one additive layer, so that it stays one draw call
+const lights = new Container();
+lights.blendMode = 'add';
+world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars);
 app.stage.addChild(world);
 
 function stand(texture: Texture): Sprite {
@@ -108,6 +112,9 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   towers = new Map();
   for (const s of towerSprites.values()) s.destroy();
   towerSprites.clear();
+  for (const s of towerLights.values()) s.destroy();
+  towerLights.clear();
+  for (const c of corpses.splice(0)) c.sprite.destroy();
   for (const c of creeps.values()) c.sprite.destroy();
   creeps.clear();
   m.towers.forEach(setTower);
@@ -128,7 +135,7 @@ function addSnapshot(s: Snapshot): void {
 
 // ---- map and towers
 
-const towerSprites = new Map<number, Sprite>();
+const towerSprites = new Map<number, Sprite>(), towerLights = new Map<number, Sprite>();
 function setTower(t: TowerView): void {
   const before = towers.get(t.id);
   towers.set(t.id, t);
@@ -139,8 +146,17 @@ function setTower(t: TowerView): void {
     s.position.set(x, y);
     s.zIndex = t.x + t.y;
     towerSprites.set(t.id, s);
+    if (art.rendered.towers[t.kind]) {
+      s.anchor.set(TOWER.anchorX / TOWER.width, TOWER.anchorY / TOWER.height);
+      const light = new Sprite(art.glow);
+      light.anchor.set(0.5);
+      light.tint = ELEMENTS[TOWERS[t.kind].elements[0]].color;
+      lights.addChild(light);
+      towerLights.set(t.id, light);
+    }
   }
-  s.texture = art.towers[t.kind][t.level];
+  towerLights.get(t.id)?.position.set(x, y - crownHeight(t.level) - 6);
+  s.texture = art.rendered.towers[t.kind]?.[t.level][0] ?? art.towers[t.kind][t.level];
   if (!state) return; // part of the welcome message, not news
   const color = ELEMENTS[TOWERS[t.kind].elements[0]].color, now = performance.now();
   if (!before || before.level < t.level) {
@@ -157,6 +173,8 @@ function removeTower(id: number): void {
   towers.delete(id);
   towerSprites.get(id)?.destroy();
   towerSprites.delete(id);
+  towerLights.get(id)?.destroy();
+  towerLights.delete(id);
   if (selected === id) selected = -1;
 }
 
@@ -542,7 +560,27 @@ mini.addEventListener('pointermove', miniJump);
 // ---- frame
 
 const pos = { x: 0, y: 0 };
-interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number }
+/** Tiles a rendered creep walks during one loop of its animation. */
+const STRIDE = 1.1;
+const DEATH_MS = 420, FADE_MS = 500;
+interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble?: Sprite }
+/** Creeps that are falling over. */
+const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
+
+function animate(now: number): void {
+  for (const [id, light] of towerLights) {
+    const t = towers.get(id)!;
+    towerSprites.get(id)!.texture = art.rendered.towers[t.kind]![t.level][Math.floor(now / 85 + id * 3) % TOWER.frames];
+    light.scale.set(3.4 + t.level * 0.8 + 0.25 * Math.sin(now / 110 + id * 2));
+    light.alpha = 0.4;
+  }
+  for (let i = corpses.length - 1; i >= 0; i--) {
+    const { sprite, frames, born } = corpses[i], age = now - born;
+    sprite.texture = frames[Math.min(frames.length - 1, Math.floor((age / DEATH_MS) * frames.length))];
+    sprite.alpha = Math.min(1, 1 - (age - DEATH_MS) / FADE_MS);
+    if (age > DEATH_MS + FADE_MS) { sprite.destroy(); corpses.splice(i, 1); }
+  }
+}
 const creeps = new Map<number, ShownCreep>();
 const onScreen = (x: number, y: number): boolean => {
   const px = world.x + x * world.scale.x, py = world.y + y * world.scale.y;
@@ -562,25 +600,38 @@ function drawCreeps(m: GameMap, now: number): void {
     const dist = j === undefined ? to.dist[i] : from.dist[j] + (to.dist[i] - from.dist[j]) * f;
     let c = creeps.get(id);
     if (!c) {
-      c = { sprite: stand(art.creeps[kind][element][0]), kind, element, dist };
+      c = { sprite: stand(art.creeps[kind][element][0]), kind, element, dist, direction: 0 };
+      if (art.rendered.walk[kind]) {
+        c.sprite.anchor.set(CREEP.anchorX / CREEP.width, CREEP.anchorY / CREEP.height);
+        c.bubble = new Sprite(art.bubble);
+        c.bubble.anchor.set(0.5);
+        c.bubble.y = -21;
+        c.sprite.addChild(c.bubble);
+      }
       creeps.set(id, c);
     }
     const s = c.sprite, warded = dist < m.centre;
     positionAt(m, dist + 0.3, pos);
-    const ahead = pos.x - pos.y;
+    const ahead = pos.x - pos.y, aheadX = pos.x, aheadY = pos.y;
     positionAt(m, dist, pos);
     const x = screenX(pos.x, pos.y), ground = screenY(pos.x, pos.y);
-    if (ahead !== pos.x - pos.y) s.scale.x = ahead > pos.x - pos.y ? 1 : -1;
+    const walk = art.rendered.walk[kind]?.[element];
+    if (!walk && ahead !== pos.x - pos.y) s.scale.x = ahead > pos.x - pos.y ? 1 : -1;
     // Walkers hop with every step, imps hover.
-    const hop = kind === IMP ? 5 + Math.sin(now / 130 + id) * 2 : Math.abs(Math.sin(dist * (kind === GOLEM ? 2 : 3.2) + id)) * (kind === GOLEM ? 2 : 3.5);
+    const hop = walk ? 0 : kind === IMP ? 5 + Math.sin(now / 130 + id) * 2 : Math.abs(Math.sin(dist * (kind === GOLEM ? 2 : 3.2) + id)) * (kind === GOLEM ? 2 : 3.5);
     s.position.set(x, ground - hop);
     s.zIndex = pos.x + pos.y;
-    s.texture = art.creeps[kind][element][warded ? 1 : 0];
+    if (walk) {
+      const dx = aheadX - pos.x, dy = aheadY - pos.y;
+      if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
+      s.texture = walk[c.direction][Math.floor(((dist / STRIDE + id * 0.37) % 1) * CREEP.walk)];
+      c.bubble!.visible = warded;
+    } else s.texture = art.creeps[kind][element][warded ? 1 : 0];
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (c.dist < m.centre && !warded) effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350); // the portal takes the ward
     c.dist = dist;
     if (to.health[i] < 1) {
-      const r = CREEPS[kind].radius * UNIT, y = s.y - creepLift(kind) - r - 10, w = Math.max(r, 9);
+      const r = CREEPS[kind].radius * UNIT, y = walk ? s.y - 50 : s.y - creepLift(kind) - r - 10, w = Math.max(r, 9);
       healthBars.rect(x - w - 1, y - 1, 2 * w + 2, 5).fill({ color: 0x0b0e13, alpha: 0.8 });
       healthBars.rect(x - w, y, 2 * w * to.health[i], 3).fill(to.health[i] > 0.5 ? 0x67d154 : to.health[i] > 0.25 ? 0xe8b93c : 0xe05038);
     }
@@ -606,8 +657,16 @@ function drawCreeps(m: GameMap, now: number): void {
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
       play(boss ? 'bossDeath' : 'death', 60);
+      const frames = art.rendered.death[c.kind]?.[c.element][c.direction];
+      if (frames) {
+        const sprite = stand(frames[0]);
+        sprite.anchor.copyFrom(c.sprite.anchor);
+        sprite.position.copyFrom(c.sprite.position);
+        sprite.zIndex = c.sprite.zIndex;
+        corpses.push({ sprite, frames, born: now });
+      }
     }
-    c.sprite.destroy();
+    c.sprite.destroy({ children: true });
     creeps.delete(id);
   }
 }
@@ -642,6 +701,7 @@ app.ticker.add(() => {
       const c = map.centre, a = Math.random() * Math.PI * 2;
       effects.ember(screenX(map.cellX[c], map.cellY[c]) + Math.cos(a) * 34, screenY(map.cellX[c], map.cellY[c]) + Math.sin(a) * 17, 0xb98cff, now);
     }
+    animate(now);
     effects.update(now);
     drawCursor(map);
   }

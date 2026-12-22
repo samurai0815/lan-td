@@ -2,6 +2,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { BUILD, NONE, TRACK, type GameMap } from '../shared/map.ts';
 import { ANCHOR_Y, type Art } from './art.ts';
+import { GATE, GROUND, SCALE } from './sheets.ts';
 import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, shade } from './view.ts';
 
 const GRASS = 0x243a2f, SOIL = 0x262d38, OWN = 0x5a4d24, WAY_IN = 0x75584a, WAY_OUT = 0x4c5b78;
@@ -30,14 +31,24 @@ export class Terrain {
   private decoration: Sprite[] = [];
   private shown = '';
   private map!: GameMap;
+  /** The ground rendered in 3D, if there is one for this map size. */
+  private readonly picture = new Sprite();
 
   constructor(private readonly things: Container, private readonly art: Art) {
-    this.layer.addChild(this.ground, this.plots, this.tracks, this.portal, this.labels);
+    this.layer.addChild(this.picture, this.ground, this.plots, this.tracks, this.portal, this.labels);
   }
 
   setMap(map: GameMap): void {
     this.map = map;
     this.shown = '';
+    const picture = this.art.rendered.ground[map.size];
+    this.picture.visible = !!picture;
+    this.ground.visible = this.tracks.visible = !picture;
+    if (picture) {
+      this.picture.texture = picture;
+      this.picture.scale.set(1 / SCALE);
+      this.picture.position.set(-map.dim * HALF_W - GROUND.side, -GROUND.top - HALF_H);
+    }
     this.drawGround();
     this.drawTracks();
     this.decorate();
@@ -58,8 +69,11 @@ export class Terrain {
     for (let t = 0; t < map.tile.length; t++) {
       const x = t % map.dim, y = Math.floor(t / map.dim), p = map.plot[t];
       if (map.tile[t] !== BUILD) continue;
-      diamond(g, x, y, 0.6).fill(shade(colour(p), (noise(x, y) - 0.5) * 0.16));
-      if (noise(x, y, 1) > 0.8) { // tufts and pebbles
+      if (this.picture.visible) {
+        if (p === mine) diamond(g, x, y).fill({ color: 0xffc23a, alpha: 0.2 });
+        else if (lobby && !taken.has(p)) diamond(g, x, y).fill({ color: 0xffffff, alpha: 0.12 });
+      } else diamond(g, x, y, 0.6).fill(shade(colour(p), (noise(x, y) - 0.5) * 0.16));
+      if (!this.picture.visible && noise(x, y, 1) > 0.8) { // tufts and pebbles
         const u = screenX(x, y) + (noise(x, y, 2) - 0.5) * 26, v = screenY(x, y) + (noise(x, y, 3) - 0.5) * 11;
         g.ellipse(u, v, 2.6, 1.3).fill({ color: shade(colour(p), 0.22), alpha: 0.7 });
       }
@@ -172,6 +186,17 @@ export class Terrain {
     const { map, art } = this, last = map.cellX.length - 1, edge = map.dim - 2;
     for (const s of this.decoration) s.destroy();
     this.decoration = [];
+    if (this.picture.visible) { // everything else is part of the picture
+      for (const [gate, i] of [[art.rendered.gates.entrance, 0], [art.rendered.gates.exit, last]] as const) {
+        const s = new Sprite(gate), x = map.cellX[i], y = map.cellY[i];
+        s.anchor.set(GATE.anchorX / GATE.width, GATE.anchorY / GATE.height);
+        s.position.set(screenX(x, y), screenY(x, y));
+        s.zIndex = x + y;
+        this.things.addChild(s);
+        this.decoration.push(s);
+      }
+      return;
+    }
     const put = (texture: Sprite['texture'], x: number, y: number) => {
       const s = new Sprite(texture);
       s.anchor.set(0.5, ANCHOR_Y);

@@ -9,6 +9,7 @@
     "start": "tsx server/main.ts",
     "stress": "tsx server/main.ts --size 16 --stress 500",
     "loadtest": "tsx tools/loadtest.ts",
+    "bake": "tsx tools/render/bake.ts",
     "balance": "tsx sim/balance.ts",
     "test": "tsx --test --test-timeout=20000 test/*.test.ts",
     "check": "tsc"
@@ -21,7 +22,10 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
+    "puppeteer-core": "^24.43.1",
+    "three": "^0.188.0",
     "typescript": "^7.1.2"
   }
 }
