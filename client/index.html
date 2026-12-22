@@ -2,79 +2,161 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>LAN TD</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/assets/favicon.webp">
 <style>
-  :root { color-scheme: dark; font: 15px/1.4 system-ui, sans-serif; color: #e8e2d4; }
-  body { margin: 0; overflow: hidden; background: #0d1014; user-select: none; }
-  canvas { display: block; }
+  @font-face { font-family: Cinzel; src: url(/assets/Cinzel.ttf); font-weight: 400 900; }
+  @font-face { font-family: 'Alegreya Sans'; src: url(/assets/AlegreyaSans-Medium.ttf); font-weight: 400 600; }
+  @font-face { font-family: 'Alegreya Sans'; src: url(/assets/AlegreyaSans-ExtraBold.ttf); font-weight: 700 900; }
+  :root { color-scheme: dark; font: 17px/1.3 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; color: #efe7da; --gold: #ffd479; --dim: #a9a2bd; }
+  body { margin: 0; overflow: hidden; background: #0b0e13; user-select: none; }
+  body > canvas { display: block; }
   body::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(4, 6, 14, .55)); }
-  .panel { position: fixed; background: #171b22e6; border: 1px solid #3a4150; border-radius: 6px; padding: 8px 12px; }
-  #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 22px; white-space: nowrap; }
-  #top b { font-variant-numeric: tabular-nums; }
-  #left { position: fixed; top: 10px; left: 10px; display: grid; gap: 6px; justify-items: start; }
+  h1, h2, h3, #banner, #top b { font-family: Cinzel, serif; }
+
+  .panel { position: fixed; box-sizing: border-box; background: linear-gradient(#2b2444f5, #17132af5); border-radius: 7px; border: 20px solid transparent; border-image: url(/assets/frame.webp) 44 / 20px stretch; filter: drop-shadow(0 4px 10px #0009); }
+  .small.panel { border: 1px solid #8a6a2c; border-image: none; border-radius: 5px; padding: 5px 10px; }
+  .icon { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -.33em; background-repeat: no-repeat; flex: none; }
+  .symbol { background-image: url(/assets/icons.webp); }
+  .tower { background-image: url(/assets/icons-towers.webp); }
+  .creep { background-image: url(/assets/icons-creeps.webp); }
+
+  button, input { font: inherit; color: inherit; border-radius: 5px; padding: 5px 12px; }
+  input { background: #120f20; border: 1px solid #6d5a94; }
+  input:focus { outline: 2px solid var(--gold); }
+  button { cursor: pointer; background: linear-gradient(#51447c, #352b57); border: 1px solid #7d6ab0; box-shadow: inset 0 1px #ffffff2e, 0 2px 0 #120e22; text-shadow: 0 1px 2px #000a; }
+  button:hover:not(:disabled) { background: linear-gradient(#6655a0, #443772); border-color: var(--gold); }
+  button:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 4px #0008; }
+  button:disabled { cursor: default; color: #a9a2bd99; background: #2a2440; border-color: #453b63; }
+  button.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 12px #ffc95a80; color: #fff; }
+  button.main { background: linear-gradient(#f0b944, #a8691a); border-color: #ffe3a0; color: #fff; font: 700 1.1em Cinzel, serif; text-shadow: 0 1px 3px #4a2600; }
+  button.main:hover:not(:disabled) { background: linear-gradient(#ffd06a, #c27d22); }
+  button.main:disabled { background: #57472f; border-color: #7d6a48; }
+  kbd { font: 700 12px 'Alegreya Sans', sans-serif; min-width: 1em; text-align: center; display: inline-block; padding: 1px 4px; border-radius: 3px; background: #0d0a18cc; color: var(--gold); border: 1px solid #8a6a2c; }
+  .price { color: var(--gold); font-weight: 700; white-space: nowrap; }
+  .price .icon { margin-right: 3px; }
+
+  #top { top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; align-items: center; white-space: nowrap; }
+  #top > span { display: flex; gap: 7px; align-items: center; }
+  #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums tabular-nums; }
+  #top .icon { width: 28px; height: 28px; }
+  #top .creep { width: 44px; height: 44px; margin: -8px 0; border-radius: 6px; background-color: #0d0a1880; box-shadow: 0 0 0 1px #8a6a2c; }
+  #nextWhat { display: flex; gap: 7px; align-items: center; }
+  #nextWhat small, .dim { color: var(--dim); }
+
+  #left { position: fixed; top: 6px; left: 6px; display: grid; gap: 6px; justify-items: start; }
   #left .panel { position: static; }
-  #players { min-width: 250px; }
-  #host { display: flex; gap: 6px; }
-  #sound { font-size: 12px; color: #98a1b0; padding: 4px 8px; display: flex; gap: 8px; align-items: center; }
-  #volume { width: 90px; padding: 0; }
-  #players div { display: grid; grid-template-columns: 1fr 42px 40px 48px 34px; gap: 8px; align-items: center; cursor: pointer; }
-  #players div > :nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+  #players { min-width: 296px; }
+  #players div { display: grid; grid-template-columns: 1fr 66px 44px 48px 30px; gap: 8px; align-items: center; cursor: pointer; line-height: 23px; border-radius: 3px; }
+  #players div:hover:not(.me, .head) { background: #ffffff14; }
+  #players div > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #players div > :nth-child(n+3) { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
   #players div.me, #players div.head { cursor: default; }
-  #players .head { color: #98a1b0; font-size: 12px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
-  #players .kick { color: #e08070; cursor: pointer; }
+  #players .head { color: var(--dim); font-size: 14px; }
+  #players .icon { width: 20px; height: 20px; margin-right: 2px; vertical-align: -4px; }
+  #players .kick { color: #ff8d7a; cursor: pointer; }
   #players .off { opacity: .45; }
-  #players .me { color: #ffd479; }
-  #bar { bottom: 10px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; }
-  #bar > div { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
-  #bar .hint { color: #98a1b0; font-size: 13px; }
-  #bar .info { color: #b9c0cc; font-size: 13px; min-height: 18px; }
-  #pick { top: 64px; left: 50%; transform: translateX(-50%); text-align: center; }
-  #pick button { margin: 6px 3px 0; }
-  #pick small { display: block; color: #98a1b0; }
-  #mini { bottom: 10px; right: 10px; padding: 4px; }
-  #perf { bottom: 10px; left: 10px; font-size: 12px; color: #98a1b0; padding: 4px 8px; }
-  #lobby { top: 10px; right: 10px; width: 270px; }
-  #lobby h3 { margin: 0 0 6px; }
-  #lobby p { margin: 8px 0 4px; font-size: 13px; color: #b9c0cc; }
+  #players .me { color: var(--gold); font-weight: 700; }
+  #host { display: flex; gap: 6px; }
+  #sound { font-size: 15px; color: var(--dim); display: flex; gap: 8px; align-items: center; }
+  #volume { width: 100px; padding: 0; accent-color: #e0a93c; }
+
+  #bar { bottom: 6px; left: 0; right: 0; margin: auto; width: max-content; display: grid; gap: 6px; justify-items: center; }
+  #bar div { white-space: nowrap; }
+  #bar .tools { display: flex; gap: 6px 22px; align-items: center; }
+  #bar .cards, .chosen { display: flex; gap: 8px; align-items: center; }
+  .card { position: relative; width: 100px; padding: 4px 4px 5px; display: grid; justify-items: center; line-height: 1.2; }
+  .card .tower { width: 68px; height: 68px; }
+  .card b { font-weight: 700; }
+  .card kbd { position: absolute; top: 4px; left: 4px; }
+  .card .elements { position: absolute; top: 4px; right: 4px; display: grid; gap: 2px; }
+  .card .elements .icon { width: 20px; height: 20px; }
+  .card:disabled .tower { filter: grayscale(.8) brightness(.6); }
+  .card:disabled .price { color: #e0705c; }
+  #bar .tip { display: none; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: 230px; padding: 8px 12px; white-space: normal; text-align: left; pointer-events: none; z-index: 1; background: #17132afa; color: #efe7da; border: 1px solid #c4933a; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
+  #bar .card:hover .tip { display: block; }
+  #bar .tip span { display: block; color: #cfc8de; font-size: 15px; }
+  .chosen > .tower { width: 96px; height: 96px; margin: -6px 0; }
+  .chosen h3 { margin: 0; font-size: 19px; }
+  .chosen h3 .icon { width: 20px; height: 20px; vertical-align: -3px; }
+  .chosen .facts { color: #cfc8de; }
+  .chosen .actions { display: flex; gap: 8px; margin-top: 7px; }
+  #bar .hint { color: var(--dim); font-size: 15px; }
+  #bar .hint button { margin-right: 12px; }
+
+  #pick { top: 84px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #pick h3 { margin: 0 0 8px; font-size: 20px; }
+  #pick div { display: flex; gap: 8px; }
+  #pick button { width: 108px; padding: 8px 4px; display: grid; justify-items: center; gap: 2px; font-weight: 700; }
+  #pick button > .icon { width: 60px; height: 60px; }
+  #pick button:hover:not(:disabled) > .icon { transform: scale(1.1); filter: drop-shadow(0 0 8px #ffd479b0); }
+  #pick button:disabled > .icon { filter: grayscale(.9) brightness(.6); }
+  #pick small { color: var(--dim); font-weight: 500; }
+  #pick small .icon { width: 18px; height: 18px; }
+  #mini { bottom: 6px; right: 6px; }
+  #mini canvas { display: block; margin: -6px; }
+  #perf { bottom: 6px; left: 6px; font-size: 14px; color: var(--dim); }
+  #lobby { top: 6px; right: 6px; width: 330px; }
+  #lobby h3 { margin: 0 0 4px; font-size: 21px; color: var(--gold); }
+  #lobby p { margin: 9px 0 4px; font-size: 16px; color: #cfc8de; }
   #lobby > div { display: flex; gap: 6px; }
-  #lobby > button { margin-top: 12px; width: 100%; background: #5b4a1c; border-color: #d9b45a; font-weight: 600; }
-  #banner { position: fixed; top: 17%; left: 0; right: 0; text-align: center; font-size: 38px; font-weight: 700; text-shadow: 0 2px 10px #000, 0 0 3px #000; opacity: 0; pointer-events: none; }
+  #lobby > div button { flex: 1; text-transform: capitalize; }
+  #lobby > button { margin-top: 12px; width: 100%; }
+  #lobby .main { font-size: 20px; padding: 9px; }
+
+  #banner { position: fixed; top: 19%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; align-items: center; font-size: 44px; font-weight: 800; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #000a); }
+  #banner .creep { width: 92px; height: 92px; }
+  .golden { background: linear-gradient(#fff3c4 15%, #ffc94e 50%, #c87a1c 85%); background-clip: text; color: transparent; }
   #banner.run { animation: banner 3.2s ease-out; }
   @keyframes banner { 0% { opacity: 0; transform: scale(1.3); } 10%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   #hurt { position: fixed; inset: 0; box-shadow: inset 0 0 140px 30px #c01818; opacity: 0; pointer-events: none; }
   #hurt.run { animation: hurt .7s ease-out; }
   @keyframes hurt { 0% { opacity: .85; } 100% { opacity: 0; } }
-  #message { white-space: pre-line; font-size: 20px; pointer-events: none; }
-  #join, #message { top: 30%; left: 50%; transform: translate(-50%, -50%); padding: 20px 26px; text-align: center; }
-  button, input { font: inherit; color: inherit; background: #252b36; border: 1px solid #4a5365; border-radius: 4px; padding: 6px 12px; }
-  button { cursor: pointer; }
-  button:hover:not(:disabled) { background: #333b4a; }
-  button:disabled { opacity: .45; cursor: default; }
-  button.on { border-color: #ffd479; box-shadow: 0 0 0 1px #ffd479; }
+  #message { top: 32%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; text-align: center; pointer-events: none; z-index: 2; }
+  #message h2 { margin: 2px 12px; font-size: 32px; }
+  #message p { margin: 6px 12px; font-size: 19px; }
+  #message .icon { width: 92px; height: 92px; }
+  #message.lost h2 { background: linear-gradient(#ffd0c0 15%, #f0543c 55%, #8a1a1a 90%); background-clip: text; color: transparent; }
+
+  #title { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; background: #1b0f33; z-index: 1; }
+  #title .picture { position: absolute; inset: -2%; background: url(/assets/title.webp) center bottom / cover; animation: drift 40s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: scale(1); } to { transform: scale(1.06); } }
+  #title::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 50%, #0a0518b0); }
+  #title i { position: absolute; bottom: -10px; width: 5px; height: 5px; border-radius: 50%; background: #ffb45a; box-shadow: 0 0 8px 2px #ff8a3a; opacity: 0; animation: ember linear infinite; }
+  #title i:nth-of-type(3n) { background: #d6b0ff; box-shadow: 0 0 8px 2px #9a4dff; }
+  @keyframes ember { 10% { opacity: .9; } 70% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--drift), -75vh) scale(.3); } }
+  #title h1 { position: relative; z-index: 1; margin: 6.5vh 0 0; font-size: min(8.2vw, 14vh); font-weight: 900; line-height: 1.05; filter: drop-shadow(0 .04em 0 #4a1d05) drop-shadow(0 .06em .12em #000c) drop-shadow(0 0 .35em #7a2bff90); }
+  #title p { position: relative; z-index: 1; margin: .6vh 0 3vh; font: 600 min(2.1vw, 3.4vh) Cinzel, serif; color: #f3e6ff; text-shadow: 0 2px 6px #000, 0 0 16px #6a24ff; }
+  #join { position: relative; z-index: 1; display: flex; gap: 10px; }
+  #join input { width: 230px; font-size: 21px; }
+  #join button { font-size: 20px; min-width: 130px; }
+  /* The minimap keeps its size, because clicks on it are measured in pixels. */
+  @media (max-width: 1600px) { .panel:not(#mini, #left *), #left { zoom: .8; } }
+  @media (max-width: 1900px) { #bar .tools { flex-direction: column; } }
+  @media (min-width: 2400px) { .panel:not(#mini, #left *), #left { zoom: 1.25; } }
   [hidden] { display: none !important; }
 </style>
-<div id="top" class="panel" hidden>
-  <span>Wave <b id="wave"></b></span><span>Lives <b id="lives"></b></span>
-  <span>Gold <b id="gold"></b></span><span id="nextBox">Next in <b id="next"></b>: <b id="nextWhat"></b></span>
-</div>
+<div id="top" class="panel" hidden></div>
 <div id="hurt"></div>
 <div id="banner"></div>
 <div id="left" hidden>
   <div id="players" class="panel"></div>
-  <div id="host" class="panel" hidden></div>
-  <label id="sound" class="panel">Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+  <div id="host" class="small panel" hidden></div>
+  <label id="sound" class="small panel">Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label>
 </div>
 <div id="lobby" class="panel" hidden></div>
 <div id="pick" class="panel" hidden></div>
 <div id="bar" class="panel" hidden></div>
 <div id="mini" class="panel" hidden><canvas width="260" height="130"></canvas></div>
-<div id="perf" class="panel" hidden></div>
-<form id="join" class="panel">
-  <h2 style="margin-top:0">LAN Tower Defence</h2>
-  <input id="name" maxlength="16" placeholder="Your name" autofocus required>
-  <button>Join</button>
-</form>
+<div id="perf" class="small panel" hidden></div>
+<div id="title">
+  <div class="picture"></div>
+  <h1 class="golden">LAN Tower Defence</h1>
+  <p>Six elements. One spiral. Hold it together.</p>
+  <form id="join" class="panel">
+    <input id="name" maxlength="16" placeholder="Your name" autofocus required>
+    <button class="main" disabled>Loading…</button>
+  </form>
+</div>
 <div id="message" class="panel" hidden></div>
 <script type="module" src="/main.js"></script>
 </html>

@@ -97,7 +97,7 @@ export class Terrain {
       const at = this.plotCentre(p);
       const label = new Text({
         text: owner?.name ?? 'free',
-        style: { fontFamily: 'system-ui, sans-serif', fontSize: 30, fontWeight: '700', fill: owner ? (p === mine ? 0xffdf8a : 0xffffff) : 0x9fd6ae, stroke: { color: 0x0b0e13, width: 6 } },
+        style: { fontFamily: 'Cinzel', fontSize: 28, fontWeight: '700', fill: owner ? (p === mine ? 0xffdf8a : 0xffffff) : 0x9fd6ae, stroke: { color: 0x0b0e13, width: 6 } },
       });
       label.anchor.set(0.5);
       label.position.set(screenX(at.x, at.y), screenY(at.x, at.y));

@@ -1,0 +1,125 @@
+// The picture behind the title screen: the centre of the island at dusk, seen from close up.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FRAGMENT } from '../../client/vortex-shader.ts';
+import { DARK, EARTH, ELEMENTS, FIRE, GHOUL, GOLEM, IMP, KNIGHT, LIGHT, SHAMAN, WATER, WOLF } from '../../shared/data.ts';
+import { createMap } from '../../shared/map.ts';
+import { creature } from './figures.ts';
+import { island } from './ground.ts';
+import { towards } from './parts.ts';
+import { runeStone, tower } from './towers.ts';
+
+const W = 2560, H = 1440;
+
+/** Dusk with stars, brighter towards the horizon. */
+function sky(): THREE.Mesh {
+  return new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 dir; void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 dir;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float s = 0.0;
+        for (int k = 0; k < 8; k++) { vec3 o = vec3(k & 1, (k >> 1) & 1, (k >> 2) & 1); vec3 w = mix(1.0 - f, f, o); s += hash(i + o) * w.x * w.y * w.z; } return s; }
+      void main() {
+        vec3 d = normalize(dir);
+        float up = max(d.y, 0.0), clouds = noise(d * 4.0) * 0.5 + noise(d * 9.0) * 0.3 + noise(d * 21.0) * 0.2;
+        vec3 c = mix(vec3(0.62, 0.20, 0.30), vec3(0.17, 0.06, 0.34), smoothstep(0.0, 0.2, up));
+        c = mix(c, vec3(0.018, 0.015, 0.075), smoothstep(0.12, 0.55, up));
+        c += vec3(0.30, 0.10, 0.45) * smoothstep(0.45, 0.8, clouds) * smoothstep(0.7, 0.05, up);
+        vec3 cell = floor(d * 190.0);
+        float s = hash(cell);
+        c += vec3(0.8, 0.85, 1.0) * step(0.9975, s) * smoothstep(0.6, 0.0, length(fract(d * 190.0) - 0.5)) * smoothstep(0.05, 0.3, up) * 1.6;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+}
+
+export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<string> {
+  const map = createMap(4), scene = island(map), cx = map.cellX[map.centre], cz = map.cellY[map.centre];
+  /** Places as seen by the camera: to the right, and towards it. */
+  const at = (right: number, near: number, y = 0) => new THREE.Vector3(cx + (right + near) / Math.SQRT2, y, cz + (near - right) / Math.SQRT2);
+  // No crystals in front of the monsters
+  for (const o of [...scene.children]) {
+    const x = o.position.x - cx, z = o.position.z - cz;
+    if (o instanceof THREE.Group && x + z > 0.4 && Math.hypot(x, z) > 0.1) scene.remove(o);
+  }
+  scene.add(sky());
+  scene.fog = new THREE.FogExp2(0x4a2058, 0.022);
+  scene.add(new THREE.HemisphereLight(0x8f86ff, 0x4a3050, 1.5));
+  const sun = new THREE.DirectionalLight(0xffa868, 3.4);
+  sun.position.copy(at(-16, 5, 11));
+  sun.target.position.copy(at(0, 0));
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(8192);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.1, far: 60 });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  const back = new THREE.DirectionalLight(0x7a7cff, 1.8);
+  back.position.copy(at(10, -14, 9));
+  back.target.position.copy(at(0, 0));
+  scene.add(sun, sun.target, back, back.target);
+
+  for (const [kind, level, right, near] of [
+    [0, 2, -4.6, 3.6], [1, 2, 4.7, 3.7], [5, 2, -3.0, 0.6], [4, 2, 3.2, 0.5], [7, 2, -6.4, 0.2], [12, 2, 6.6, 0.3], [20, 2, -1.9, -3.2], [18, 2, 2.2, -3.2],
+  ]) {
+    towards.camera = 0.25;
+    const t = tower(kind, level, 0.1);
+    towards.camera = 1;
+    t.position.copy(at(right, near));
+    scene.add(t);
+  }
+  const horde: [number, number, number, number, number, number][] = [ // kind, element, right, near, turn, step
+    [GOLEM, DARK, 0.2, 1.7, 0.05, 0.12], [GHOUL, WATER, -1.7, 3.5, 0.2, 0.2], [KNIGHT, FIRE, 1.75, 3.3, -0.25, 0.1], [WOLF, EARTH, -0.65, 5.0, 0.3, 0.3],
+    [IMP, FIRE, 0.75, 5.0, -0.2, 0.4], [SHAMAN, LIGHT, 2.5, 1.9, -0.3, 0.6], [GHOUL, DARK, -2.3, 2.1, 0.3, 0.7],
+  ];
+  for (const [kind, element, right, near, turn, step] of horde) {
+    const c = await creature(kind);
+    c.color.set(ELEMENTS[element].color);
+    c.walk(step);
+    c.object.position.copy(at(right, near));
+    c.object.rotation.y = Math.PI / 4 + turn;
+    scene.add(c.object);
+  }
+
+  const front = new THREE.PointLight(0xffc890, 14, 9, 1.5);
+  front.position.copy(at(0.6, 5.2, 3));
+  scene.add(front);
+
+  // The vortex and its light
+  const vortex = new THREE.Mesh(new THREE.PlaneGeometry(2.04, 2.04).rotateX(-Math.PI / 2).rotateY(Math.PI / 4), new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, transparent: true, uniforms: { uTime: { value: 3 }, uFlash: { value: 0.3 } },
+    vertexShader: 'out vec2 vUV; void main() { vUV = vec2(uv.x, 1.0 - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: FRAGMENT,
+  }));
+  vortex.position.copy(at(0, 0, 0.13));
+  scene.add(vortex);
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 9).translate(0, 4.5, 0), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 at; void main() { float x = min(abs(at.x * 2.0 - 1.0), 1.0); gl_FragColor = vec4(vec3(0.42, 0.16, 1.0) * pow(1.0 - x, 1.6) * pow(max(1.0 - at.y, 0.0), 1.5) * smoothstep(0.0, 0.05, at.y) * 1.3, 1.0); }',
+  }));
+  beam.position.copy(at(0, 0));
+  beam.rotation.y = Math.PI / 4;
+  scene.add(beam);
+  for (let i = 0; i < 6; i++) {
+    const s = runeStone(), a = (i / 6) * Math.PI * 2 + 0.4;
+    s.position.copy(at(Math.cos(a) * 1.7, Math.sin(a) * 1.5, 1.5 + 0.4 * Math.sin(i * 2.1)));
+    s.rotation.y = i;
+    scene.add(s);
+  }
+
+  const cam = new THREE.PerspectiveCamera(36, W / H, 0.1, 400);
+  cam.position.copy(at(0, 13.2, 2.9));
+  cam.lookAt(at(0, 0, 2.6));
+  renderer.setPixelRatio(1);
+  renderer.setSize(W, H);
+  const target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 8 }), composer = new EffectComposer(renderer, target);
+  composer.addPass(new RenderPass(scene, cam));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.38, 0.6, 0.82));
+  composer.addPass(new OutputPass());
+  composer.render();
+  return renderer.domElement.toDataURL('image/webp', 0.9);
+}

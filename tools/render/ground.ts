@@ -190,9 +190,9 @@ function cliffs(map: GameMap, scene: THREE.Scene): void {
   scene.add(chunks.mesh(), moss.mesh());
 }
 
-export function groundPicture(renderer: THREE.WebGLRenderer, size: MapSize): string {
-  const map = createMap(size), scene = new THREE.Scene(), middle = (map.dim - 1) / 2, last = map.cellX.length - 1;
-  addLights(scene, map.dim * 0.8, new THREE.Vector3(middle, 0, middle));
+/** Everything on the island, without the sun. */
+export function island(map: GameMap): THREE.Scene {
+  const scene = new THREE.Scene(), last = map.cellX.length - 1;
   scene.add(meadow(map));
   paving(map, scene);
   plants(map, scene);
@@ -206,6 +206,12 @@ export function groundPicture(renderer: THREE.WebGLRenderer, size: MapSize): str
     light.position.set(map.cellX[i], 1, map.cellY[i]);
     scene.add(light);
   }
+  return scene;
+}
+
+export function groundPicture(renderer: THREE.WebGLRenderer, size: MapSize): string {
+  const map = createMap(size), scene = island(map), middle = (map.dim - 1) / 2;
+  addLights(scene, map.dim * 0.8, new THREE.Vector3(middle, 0, middle));
   const w = map.dim * 64 + 2 * GROUND.side, h = map.dim * 32 + GROUND.top + GROUND.bottom;
   renderer.setSize(w * SCALE, h * SCALE);
   renderer.render(scene, camera(-w / 2, -GROUND.top - 16, w, h));

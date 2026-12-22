@@ -1,6 +1,6 @@
 // What stands on top of each tower type. `t` runs from 0 to 1 and the motion must close the loop.
 import * as THREE from 'three';
-import { ball, drum, forward, glow, matte, part, ring, shiny, TURN } from './parts.ts';
+import { ball, drum, forward, glow, matte, part, ring, shiny, towards, TURN } from './parts.ts';
 import { rough } from './studio.ts';
 
 type Crown = (g: THREE.Object3D, t: number, level: number) => void;
@@ -24,7 +24,8 @@ export function flames(size: number, time: number, colors = [0xf23c0c, 0xff8a14,
         p.setXYZ(v, p.getX(v) * swell + Math.sin(t + phase + up * 3) * up * size * 0.1, p.getY(v) + h / 2, p.getZ(v) * swell + Math.cos(t + phase + up * 2) * up * size * 0.08);
       }
       const mesh = new THREE.Mesh(cone, m);
-      mesh.position.set(Math.cos(a) * spread * size + front, front * 0.82, Math.sin(a) * spread * size + front);
+      const near = front * towards.camera;
+      mesh.position.set(Math.cos(a) * spread * size + near, near * 0.82, Math.sin(a) * spread * size + near);
       g.add(mesh);
     }
   }

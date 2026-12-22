@@ -34,3 +34,6 @@ export const RUNE_STONE: Frame = { width: 28, height: 44, anchorX: 14, anchorY: 
 export const RUNE_FRAMES = 12;
 /** Free space around the diamond of the ground picture. */
 export const GROUND = { top: 80, side: 40, bottom: 130 };
+/** Pictures of the interface, in rows of ICON_COLUMNS; the elements come first. */
+export const ICONS = ['fire', 'water', 'earth', 'air', 'light', 'dark', 'heart', 'coin', 'hourglass', 'swords', 'arrow', 'target', 'crown', 'star'] as const;
+export const ICON_COLUMNS = 7;

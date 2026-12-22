@@ -69,6 +69,8 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
   (needs Chrome; `npm run bake -- creep` renders only the matching ones). The game itself needs only the pictures.
   Towers, golem and landscape are built in code; the other monsters are CC0 models by Kay Lousberg (KayKit)
   and Quaternius, see `tools/render/models/README.md`.
+  Icons, portraits, panel frame and title picture come from the same scenes. Fonts: Cinzel and Alegreya Sans
+  (SIL Open Font License, texts in `client/assets/OFL-*.txt`).
 - `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 

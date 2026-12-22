@@ -13,7 +13,8 @@ import { getVolume, play, setVolume, startSound, type Sound } from './sound.ts';
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
-import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
+import { creepIcon, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
+import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Draw this far in the past, so there is always a newer snapshot to move towards. */
@@ -40,7 +41,7 @@ world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars, 
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
-  const t = new Text({ text, resolution: 3, style: { fontFamily: 'system-ui, sans-serif', fontSize: size, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x0b0e13, width: 4 } } });
+  const t = new Text({ text, resolution: 3, style: { fontFamily: 'Alegreya Sans', fontSize: size + 1, fontWeight: '800', fill: 0xffffff, stroke: { color: 0x0b0e13, width: 4 } } });
   t.anchor.set(0.5);
   t.position.set(x, y);
   return t;
@@ -96,8 +97,8 @@ function connect(name: string): void {
   ws.onmessage = (e) => {
     if (e.data instanceof ArrayBuffer) { addSnapshot(decodeSnapshot(e.data)); return; }
     const m = JSON.parse(e.data) as ServerMessage;
-    if (m.t === 'full') { final = true; showMessage('All plots are taken.'); }
-    else if (m.t === 'kicked') { final = true; showMessage('The host removed you from this game.'); }
+    if (m.t === 'full') { final = true; showMessage('No room left', 'All plots are taken.'); }
+    else if (m.t === 'kicked') { final = true; showMessage('Removed', 'The host removed you from this game.'); }
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
@@ -105,13 +106,14 @@ function connect(name: string): void {
   };
   ws.onclose = () => {
     if (final) return;
-    showMessage('Connection lost, trying again...');
+    showMessage('Connection lost', 'Trying again...');
     setTimeout(() => connect(name), 1000);
   };
 }
 
 function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   me = m.you;
+  $('title').hidden = true;
   ({ waveElements, stress, test, showcase, addresses } = m);
   map = createMap(m.size);
   terrain.setMap(map);
@@ -301,33 +303,24 @@ addEventListener('keydown', (e) => {
 
 // ---- HUD
 
-function showMessage(text: string): void {
-  $('message').hidden = !text;
-  $('message').textContent = text;
+let message = '';
+function showMessage(title: string, text = '', result: 'won' | 'lost' | '' = ''): void {
+  if (message === title + text) return;
+  message = title + text;
+  const e = $('message');
+  e.hidden = !title;
+  e.className = `panel ${result}`;
+  e.replaceChildren(...(result === 'won' ? [icon('crown')] : []), el('h2', 'golden', title), ...(text ? [el('p', '', text)] : []));
 }
 
-function button(label: string, onClick: () => void, on = false, disabled = false): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.textContent = label;
-  b.className = on ? 'on' : '';
+function button(label: Item | Item[], onClick: () => void, on = false, disabled = false): HTMLButtonElement {
+  const b = el('button', on ? 'on' : '', ...[label].flat());
   b.disabled = disabled;
   b.onclick = () => { onClick(); b.blur(); updateBar(); };
   return b;
 }
 
 const MODE_NAME: Record<TargetMode, string> = { exit: 'closest to exit', strong: 'strongest', near: 'nearest' };
-const dots = (elements: number[]) => elements.map((e) => {
-  const d = document.createElement('span');
-  d.className = 'dot';
-  d.style.background = css(ELEMENTS[e].color);
-  d.title = ELEMENTS[e].name;
-  return d;
-});
-function row(...items: (HTMLElement | string)[]): HTMLElement {
-  const d = document.createElement('div');
-  d.append(...items);
-  return d;
-}
 
 const buildable = (): number[] =>
   TOWERS.map((_, k) => k).filter((k) => state && (stress || (state.phase === 'running' && available(k, state.players[me].elements))));
@@ -341,7 +334,6 @@ function nextMode(): void {
 function describe(kind: number, level: number): string {
   const k = TOWERS[kind], damage = k.damage * LEVEL_DAMAGE[level], effect = k.slow ?? k.weaken ?? k.aura?.bonus;
   return [
-    k.text,
     k.damage && `${damage.toFixed(damage < 20 ? 1 : 0)} damage every ${k.cooldown} s`,
     effect && `effect ${Math.round(effect[level] * 100)}%`,
     k.stun && `${k.stun[level]} s stun`,
@@ -361,38 +353,34 @@ function updateBar(): void {
   if (content === barContent) return;
   barContent = content;
 
-  const rows: HTMLElement[] = [];
+  const rows: HTMLElement[] = [], tools: HTMLElement[] = [];
+  /** Picture, name and facts of a tower, and what can be done with it. */
+  const chosen = (kind: number, level: number, after: Item, actions: HTMLElement[] = []) => {
+    const stars = Array.from({ length: level + 1 }, () => icon('star'));
+    tools.push(el('div', 'chosen', towerIcon(kind, level), el('div', '',
+      el('h3', '', `${TOWERS[kind].name} `, ...stars, ' ', after),
+      el('div', 'facts', TOWERS[kind].text, el('br', ''), describe(kind, level)),
+      ...(actions.length ? [el('div', 'actions', ...actions)] : []))));
+  };
   if (t) {
-    const info = document.createElement('div');
-    info.className = 'info';
-    info.textContent = `${TOWERS[t.kind].name} level ${t.level + 1} (${state.players[t.owner].name}): ${describe(t.kind, t.level)}`;
-    rows.push(info);
+    const actions: HTMLElement[] = [];
     if (use) {
-      const actions = row();
-      if (next) actions.append(button(`U Upgrade (${next})`, () => send({ t: 'upgrade', id: t.id }), false, gold < next));
-      if (!TOWERS[t.kind].aura) actions.append(button(`T Target: ${MODE_NAME[t.mode]}`, nextMode));
+      if (next) actions.push(button([key('U'), ' ', icon('arrow'), ' Upgrade ', price(next)], () => send({ t: 'upgrade', id: t.id }), false, gold < next));
+      if (!TOWERS[t.kind].aura) actions.push(button([key('T'), ' ', icon('target', 'Which creep it shoots first'), ` ${MODE_NAME[t.mode]}`], nextMode));
       if (t.owner === me) {
         const worth = levelCost(t.kind).slice(0, t.level + 1).reduce((a, b) => a + b, 0) * SELL_REFUND;
-        actions.append(button(`S Sell (+${Math.floor(worth)})`, () => send({ t: 'sell', id: t.id })));
+        actions.push(button([key('S'), ' Sell ', price(Math.floor(worth))], () => send({ t: 'sell', id: t.id })));
       }
-      rows.push(actions);
     }
-  } else if (building >= 0) {
-    const info = document.createElement('div');
-    info.className = 'info';
-    info.textContent = `${TOWERS[building].name}: ${describe(building, 0)}`;
-    rows.push(info);
-  }
-  if (showcase) {
-    const hint = row('N: names on or off. Click a tower for details. Pause to look at a still picture.');
-    hint.className = 'hint';
-    rows.push(hint);
-  } else if (kinds.length) {
-    rows.push(row(...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
-      const b = button(`${i + 1} ${TOWERS[k].name} (${levelCost(k)[0]})`, () => { building = building === k ? -1 : k; selected = -1; },
-        building === k, gold < levelCost(k)[0] && !stress);
-      b.prepend(...dots(TOWERS[k].elements));
-      b.title = describe(k, 0);
+    chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions);
+  } else if (building >= 0) chosen(building, 0, '');
+  if (showcase) rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower for details. Pause to look at a still picture.'));
+  else if (kinds.length) {
+    tools.push(el('div', 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
+      const cost = levelCost(k)[0], { name, text, elements } = TOWERS[k];
+      const b = button([key(String(i + 1)), towerIcon(k, 0), el('div', 'elements', ...elements.map(elementIcon)), el('b', '', name), price(cost),
+        el('div', 'tip', el('b', '', text), el('span', '', describe(k, 0)))], () => { building = building === k ? -1 : k; selected = -1; }, building === k, gold < cost && !stress);
+      b.classList.add('card');
       return b;
     })));
   }
@@ -403,6 +391,7 @@ function updateBar(): void {
     hint.className = 'hint';
     if (hint.childNodes.length) rows.push(hint);
   }
+  if (tools.length) rows.unshift(el('div', 'tools', ...tools));
   $('bar').replaceChildren(...rows);
   $('bar').hidden = !rows.length;
 }
@@ -417,14 +406,10 @@ function updatePick(): void {
   pickContent = content;
   $('pick').hidden = showcase || (picks <= 0 && !changingElement) || (state.phase !== 'waiting' && state.phase !== 'running');
   $('pick').replaceChildren(
-    changingElement ? 'Change your element (possible until your first tower)' : `Choose your ${['first', 'second', 'third'][elements.length]} element`,
+    el('h3', '', changingElement ? 'Change your element (possible until your first tower)' : `Choose your ${['first', 'second', 'third'][elements.length]} element`),
     row(...ELEMENTS.map((e, i) => {
-      const b = button(e.name, () => { send({ t: 'pick', element: i }); play('pick'); changingElement = false; }, false, elements.includes(i));
-      b.prepend(...dots([i]));
-      const small = document.createElement('small');
-      small.textContent = `beats ${ELEMENTS[beats(i)].name}`;
-      b.append(small);
-      return b;
+      const small = el('small', '', 'beats ', elementIcon(beats(i)));
+      return button([elementIcon(i), e.name, small], () => { send({ t: 'pick', element: i }); play('pick'); changingElement = false; }, false, elements.includes(i));
     })),
   );
 }
@@ -440,15 +425,17 @@ function updateLobby(): void {
   if (content === lobbyContent) return;
   lobbyContent = content;
 
-  const text = (s: string) => Object.assign(document.createElement('p'), { textContent: s });
+  const text = (s: string) => el('p', '', s);
+  const start = button('Start game', () => send({ t: 'start' }));
+  start.className = 'main';
   $('lobby').replaceChildren(
-    Object.assign(document.createElement('h3'), { textContent: `Lobby: ${present} player${present === 1 ? '' : 's'}` }),
+    el('h3', '', `Lobby: ${present} player${present === 1 ? '' : 's'}`),
     text('Choose an element, and click a free plot on the map to move there.'),
     text('Map for up to'),
     row(...MAP_SIZES.map((size) => button(String(size), () => send({ t: 'size', size }), size === map!.size, !isHost || size < present))),
     text('Difficulty'),
     row(...(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => button(d, () => send({ t: 'difficulty', difficulty: d }), d === difficulty, !isHost))),
-    isHost ? button('Start game', () => send({ t: 'start' })) : text(`${players[host]?.name} starts the game.`),
+    isHost ? start : text(`${players[host]?.name} starts the game.`),
     ...(test && isHost ? [button('Test mode: show all towers and monsters', () => send({ t: 'showcase' }))] : []),
     ...(addresses.length ? [text(`Others join at ${addresses.join(' or ')}`)] : []),
   );
@@ -478,17 +465,17 @@ function announce(before: NonNullable<typeof state>, now: NonNullable<typeof sta
   if (now.wave > before.wave) {
     const boss = waveKind(now.wave) === GOLEM;
     play(boss ? 'boss' : 'wave');
-    const text = `Wave ${now.wave}: ${ELEMENTS[waveElements[now.wave - 1]].name} ${CREEPS[waveKind(now.wave)].name}`;
-    restartAnimation($('banner'), text);
+    const kind = waveKind(now.wave), e = waveElements[now.wave - 1];
+    $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${now.wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`));
+    restartAnimation($('banner'));
   }
   if (now.phase === 'running' && now.lives < before.lives) {
     play('leak', 250);
-    restartAnimation($('hurt'), '');
+    restartAnimation($('hurt'));
   }
   if (now.phase !== before.phase && (now.phase === 'won' || now.phase === 'lost')) play(now.phase);
 }
-function restartAnimation(e: HTMLElement, text: string): void {
-  e.textContent = text;
+function restartAnimation(e: HTMLElement): void {
   e.classList.remove('run');
   void e.offsetWidth; // makes the browser notice the removal
   e.classList.add('run');
@@ -498,22 +485,28 @@ const GIFT = 50;
 let kickArmed = { player: -1, until: 0 };
 function updateHud(): void {
   if (!state || !map) return;
-  $('wave').textContent = `${state.wave}/${WAVES}`;
-  $('lives').textContent = String(state.lives);
-  $('gold').textContent = String(state.players[me].gold);
-  $('next').textContent = `${state.nextWaveIn}s`;
-  $('nextBox').hidden = state.nextWaveIn === 0;
-  if (state.wave < WAVES) {
-    const e = waveElements[state.wave], counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
-    $('nextWhat').replaceChildren(...dots([e]), `${CREEPS[waveKind(state.wave + 1)].name}, weak to `, ...dots([counter]), ELEMENTS[counter].name);
+  const fact = (picture: HTMLElement, text: string | number) => el('span', '', picture, el('b', '', String(text)));
+  const facts = [
+    fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`),
+    fact(icon('heart', 'Lives'), state.lives),
+    fact(icon('coin', 'Your gold'), state.players[me].gold),
+  ];
+  if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
+  if (state.wave < WAVES && !showcase) {
+    const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
+    const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), `${ELEMENTS[e].name} ${CREEPS[kind].name}`, el('small', '', 'weak to'), elementIcon(counter));
+    next.id = 'nextWhat';
+    facts.push(next);
   }
+  $('top').replaceChildren(...facts);
   const total = state.players.reduce((sum, p) => sum + p.score, 0) || 1;
   const head = row(...['Player', '', 'Share', 'Gold'].map((text) => Object.assign(document.createElement('span'), { textContent: text })));
   head.className = 'head';
   $('players').replaceChildren(head, ...state.players.map((p, i) => {
     const cells = [p.name, '', `${Math.round((p.score / total) * 100)}%`, String(p.gold)].map((text) =>
       Object.assign(document.createElement('span'), { textContent: text }));
-    cells[1].append(...dots(p.elements));
+    cells[1].append(...p.elements.map(elementIcon));
+    if (i === state!.host) cells[0].prepend(icon('crown', 'Host'));
     if (state!.host === me && i !== me && p.online) {
       const armed = kickArmed.player === i && kickArmed.until > performance.now();
       const kick = Object.assign(document.createElement('span'), { textContent: armed ? 'sure?' : '\u00d7', title: 'Remove this player', className: 'kick' });
@@ -534,7 +527,9 @@ function updateHud(): void {
   }));
   const best = state.players.reduce((a, b) => (b.score > a.score ? b : a));
   const end = `Best defender: ${best.name} with ${Math.round((best.score / total) * 100)}% of the damage.`;
-  showMessage(state.phase === 'won' ? `You held the spiral!\n${end}` : state.phase === 'lost' ? `Overrun in wave ${state.wave}.\n${end}` : state.paused && !showcase ? 'Paused' : '');
+  if (state.phase === 'won') showMessage('You held the spiral!', end, 'won');
+  else if (state.phase === 'lost') showMessage(`Overrun in wave ${state.wave}`, end, 'lost');
+  else showMessage(state.paused && !showcase ? 'Paused' : '');
   terrain.setPlayers(state.players, me, state.phase === 'waiting');
   updateBar();
   updatePick();
@@ -740,10 +735,19 @@ $('join').addEventListener('submit', (e) => {
   e.preventDefault();
   localStorage.setItem('lan-td-name', nameInput.value);
   $('join').hidden = true;
+  showMessage('Joining...');
   nameInput.blur();
   startSound();
   connect(nameInput.value);
 });
+const join = $('join').querySelector('button')!;
+join.textContent = 'Join';
+join.disabled = false;
+for (let i = 0; i < 26; i++) { // embers in front of the title picture
+  const e = document.createElement('i');
+  e.style.cssText = `left: ${Math.random() * 100}%; animation-duration: ${7 + Math.random() * 9}s; animation-delay: ${-Math.random() * 16}s; --drift: ${(Math.random() - 0.5) * 200}px`;
+  $('title').append(e);
+}
 const volume = $<HTMLInputElement>('volume');
 volume.value = String(getVolume());
 volume.addEventListener('input', () => setVolume(Number(volume.value)));

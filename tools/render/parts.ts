@@ -22,8 +22,11 @@ export const drum = (top: number, bottom: number, h: number, sides = 8): THREE.B
 export const ball = (r: number, detail = 12): THREE.BufferGeometry => new THREE.SphereGeometry(r, detail * 2, detail);
 /** Lies flat unless rotated. */
 export const ring = (r: number, thick: number): THREE.BufferGeometry => new THREE.TorusGeometry(r, thick, 8, 32).rotateX(Math.PI / 2);
+/** How far parts are moved towards the game's camera; other cameras would see the gap. */
+export const towards = { camera: 1 };
 /** Moves something towards the camera without moving it on screen, so that it is not hidden. */
 export function forward<T extends THREE.Object3D>(o: T, by: number): T {
+  by *= towards.camera;
   o.position.add(new THREE.Vector3(by, by * 0.8165, by));
   return o;
 }

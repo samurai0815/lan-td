@@ -33,8 +33,9 @@ const files: Record<string, { type: string; body: string | Uint8Array }> = {
   '/': { type: 'text/html; charset=utf-8', body: await readFile(new URL('client/index.html', root)) },
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
+const TYPES: Record<string, string> = { webp: 'image/webp', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
 for (const name of await readdir(new URL('client/assets/', root))) {
-  files[`/assets/${name}`] = { type: 'image/webp', body: await readFile(new URL(`client/assets/${name}`, root)) };
+  files[`/assets/${name}`] = { type: TYPES[name.split('.').at(-1)!], body: await readFile(new URL(`client/assets/${name}`, root)) };
 }
 const http = createServer((req, res) => {
   const file = files[(req.url ?? '/').split('?')[0]];

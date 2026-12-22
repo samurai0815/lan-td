@@ -45,6 +45,8 @@ function cut(sheet: Texture, f: Frame, row: number, from: number, count: number)
 }
 
 export async function createArt(renderer: Renderer): Promise<Art> {
+  // Text in the game is drawn once, so its fonts must be there before.
+  await Promise.all(['700 30px Cinzel', '800 15px "Alegreya Sans"'].map((font) => document.fonts.load(font)));
   const [towers, entrance, exit, stone, ...creeps] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', ...CREEP_LOOKS.map((_, k) => `creep-${k}`)].map(load));
   const creep = (from: number, count: number) => creeps.map((sheet, kind) =>
     ELEMENTS.map((_, e) => DIRECTIONS.map((_, d) => cut(sheet, CREEP_LOOKS[kind], e * DIRECTIONS.length + d, from, count))));
