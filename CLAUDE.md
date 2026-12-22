@@ -25,6 +25,8 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] Frost and Cataclysm, shop window, switch in the lobby, free in the sandbox. Is casting fun? If not, stop here.
   - [x] The cottage in the treeline, Wardbane, Banish, one book per player (attack speed or range), six looks for Cataclysm
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
+- [ ] New creeps (branch `creeps`, not released): a family per element, a boss per element, and a last boss without one.
+  Built, waiting for approval of looks and sounds.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -35,9 +37,10 @@ To watch in the playtest:
 
 - Groups of 8 and more rarely lose lives before wave 18 (bots). Too easy for too long?
 - Swamp and Water are strong; Hellfire, Plague, Dark, Tomb and Wildfire are weak per gold.
-- Abyss takes 1.2% of a golem's current health per hit on every level. Do many cheap ones beat the late bosses?
+- Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
 - First game without the cottage, second with it. Then decide what the party gets.
 - With the cottage, bots win more often in groups of 10 and more, because they cast at every chance. Do people, too?
+- Does the last boss feel like a finale? Bots win about every second game against it.
 - Are 45 seconds enough to build before the first wave?
 
 ## Decisions
@@ -54,9 +57,11 @@ To watch in the playtest:
 | Pictures rendered in advance from 3D models | looks good and still runs at 60 fps with 500 creeps |
 | Spells cost normal gold, everyone can buy the same | tower or spell is a real decision; no perks that earn gold, because the first buyer would run away |
 | The cottage can be switched off in the lobby | the game must work without it if it is no fun or breaks the balance |
-| Spells hit a limited number, and golems only a little | otherwise twelve players clicking together delete every boss |
+| Spells hit a limited number, and bosses only a little | otherwise twelve players clicking together delete every boss |
 | Spells ignore the ward | the same spell must do the same everywhere, or it feels broken |
 | Banish goes all the way back to the entrance, once per creep | held up only a little, the front of a wave gets denser and is harder to stop: win chance 5% instead of 45% |
+| Every element has its own creeps, but the roles are the same | the look tells the element, and nobody has to learn 30 sets of rules |
+| The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | Trees and landscape stay as they are | they are liked |
 
@@ -64,7 +69,9 @@ To watch in the playtest:
 
 Use these words in code, texts and discussions. Where players read another word, it is given in brackets.
 
-- **creep** (monster): walks the track. Kinds: ghoul, wolf, imp, knight, shaman, golem. The **golem** is the **boss**.
+- **creep** (monster): walks the track. Its **kind** is its role: **walker**, **runner** (fast), **swarm** (many), **armoured**,
+  **healer**, **boss**. Its element decides look, name and sound: a fire runner is a raptor. All kinds of one element are its **family**.
+- **last boss**: the Walking Citadel in wave 25, element **neutral**. Its **guards** are walkers of all elements.
 - **track**: the path. **Inbound** leads from the **entrance** (orange gate) to the centre, **outbound** back to the **exit** (blue gate).
 - **portal** (vortex): the centre, where inbound becomes outbound.
 - **ward**: absorbs most of the damage on the inbound track; the portal takes it away.

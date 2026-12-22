@@ -2,6 +2,14 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.10.0 (not released yet)
+- Every element has its own monsters: 30 different ones, from fire raptors to ghosts of light
+- Six bosses, one for each element: Infernal, Leviathan, Golem, Roc, Seraph and Reaper
+- A new last boss in wave 25 that no element is strong against. If it gets out, the game is lost
+- Every monster and every boss has its own sound
+- No more short freeze when a kind of monster appears for the first time
+- With the cottage, monsters are a bit tougher in every group size
+
 ## 0.9.0 (22 December 2026)
 - The wizard's cottage: a house between the trees that sells spells for gold. The host switches it on in the lobby
 - Four spells to cast anywhere on the map: Frost, Wardbane, Banish and Cataclysm

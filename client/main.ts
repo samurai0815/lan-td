@@ -1,25 +1,25 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, BANISH, beats, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CREEPS, DIFFICULTY, EARTH, ELEMENTS, FIRE, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
-  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Book, type Difficulty, type TargetMode,
+  available, BANISH, beats, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
+  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
 import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
 } from '../shared/protocol.ts';
-import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
+import { BUBBLE_TALL, createArt, creepLift, crownHeight, uploadCreeps } from './art.ts';
 import { Effects, MEND_MS, type Target } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
 } from './sound.ts';
-import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
+import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
 import { Gates } from './gates.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
-import { creepIcon, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
+import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -300,10 +300,10 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
     return;
   }
   const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
-  const hit = [...creeps.values()].filter(({ sprite: s, kind }) => Math.abs(x - s.x) < Math.max(12, CREEP_LOOKS[kind].tall * 0.45) && y < s.y + 8 && y > s.y - CREEP_LOOKS[kind].tall - 6)
+  const hit = [...creeps.values()].filter(({ sprite: s, look }) => Math.abs(x - s.x) < Math.max(12, look.tall * 0.45) && y < s.y + 8 && y > s.y - look.tall - 6)
     .sort((a, b) => b.sprite.y - a.sprite.y)[0];
   if (!hit) return;
-  if (hit.kind === GOLEM) { playDrums(2.7); bossEntrance(2.7); } else play(`death${hit.kind}`, { pan: side(hit.sprite.x) });
+  if (isBoss(hit.kind)) { playDrums(2.7); bossEntrance(hit.element, 2.7); } else play(`death${hit.kind}-${hit.element}`, { pan: side(hit.sprite.x) });
 }
 
 const overCottage = (px: number, py: number): boolean => cottage.contains((px - world.x) / world.scale.x, (py - world.y) / world.scale.y);
@@ -490,8 +490,8 @@ function updateBar(): void {
     chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions, t.owner);
   } else if (building >= 0) chosen(building, 0, '');
   if (showcase) {
-    rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: the golem is the boss.'));
-    const more = [['Wave', 'wave'], ['Life lost', 'leak'], ['Boss falls', `death${GOLEM}`], ['Victory', 'won'], ['Defeat', 'lost'], ['Sell', 'sell'], ['Gift', 'gift']];
+    rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: a boss announces itself.'));
+    const more = [['Wave', 'wave'], ['Life lost', 'leak'], ['Last boss falls', `death${FINAL_BOSS}-${NEUTRAL}`], ['Victory', 'won'], ['Defeat', 'lost'], ['Sell', 'sell'], ['Gift', 'gift']];
     rows.push(el('div', 'actions', ...more.map(([label, sound]) => button(label, () => play(sound)))));
   }
   else if (kinds.length) {
@@ -599,27 +599,27 @@ function showCast(m: Extract<ServerMessage, { t: 'cast' }>): void {
 
 let drumming = false;
 /** Horn, roar and a shaking screen, `delay` seconds from now. */
-function bossEntrance(delay = 0): void {
-  playBoss(delay);
+function bossEntrance(element: number, delay = 0): void {
+  playBoss(element, delay);
   shake(1400, (delay + ROAR_AT) * 1000);
 }
 
 /** With `drumSeconds` the drums before a boss are still to come. */
 function waveStarts(wave: number, drumSeconds = 0): void {
   const kind = waveKind(wave), e = waveElements[wave - 1];
-  if (kind !== GOLEM) play('wave');
+  if (!isBoss(kind)) play('wave');
   else {
     if (drumSeconds) { stopBoss(); playDrums(drumSeconds); }
-    bossEntrance(drumSeconds);
+    bossEntrance(e, drumSeconds);
   }
-  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`));
+  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${creepName(kind, e)}`), ...(ELEMENTS[e] ? [elementIcon(e)] : []));
   restartAnimation($('banner'));
 }
 
 /** Sounds and banners for what changed since the last state. */
 function announce(before: NonNullable<typeof state>, now: NonNullable<typeof state>): void {
   if (now.wave > before.wave && !sandbox) waveStarts(now.wave);
-  const bossNext = now.phase === 'running' && !now.paused && now.wave < WAVES && waveKind(now.wave + 1) === GOLEM && now.nextWaveIn > 0 && now.nextWaveIn <= DRUM_SECONDS;
+  const bossNext = now.phase === 'running' && !now.paused && now.wave < WAVES && isBoss(waveKind(now.wave + 1)) && now.nextWaveIn > 0 && now.nextWaveIn <= DRUM_SECONDS;
   if (bossNext && !drumming) playDrums(now.nextWaveIn);
   else if (!bossNext && drumming && now.wave === before.wave) stopBoss(); // paused or ended
   drumming = bossNext;
@@ -646,11 +646,12 @@ function updateSandbox(): void {
   };
   const { wave, element } = order, kind = waveKind(wave), e = waveElements[wave - 1];
   const step = (by: number) => change(`${by > 0 ? '+' : '\u2212'}${Math.abs(by)}`, { wave: Math.max(1, Math.min(WAVES, wave + by)) }, by > 0 ? wave === WAVES : wave === 1);
-  const sendWave = button(`Send wave ${wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`, () => send({ t: 'wave', wave }));
+  const sendWave = button(`Send wave ${wave}: ${creepName(kind, e)}`, () => send({ t: 'wave', wave }));
   sendWave.className = 'main';
-  const monsters = row(...CREEPS.map((c, kind) => button([creepIcon(kind, element), c.name], () => send({ t: 'spawn', kind, ...order }))));
+  const monsters = row(...CREEPS.map((_, kind) => button([creepIcon(kind, kind === FINAL_BOSS ? NEUTRAL : element), creepName(kind, kind === FINAL_BOSS ? NEUTRAL : element)], () => send({ t: 'spawn', kind, ...order }))));
   monsters.className = 'monsters';
   const steps = row(step(-5), step(-1), `Wave ${wave}`, step(1), step(5));
+  steps.className = 'steps';
   for (const b of steps.querySelectorAll('button')) b.classList.remove('on');
   $('sandbox').replaceChildren(
     el('h3', '', 'Sandbox'),
@@ -677,7 +678,7 @@ function updateHud(): void {
   if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
   if (state.wave < WAVES && !showcase && !sandbox) {
     const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
-    const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), `${ELEMENTS[e].name} ${CREEPS[kind].name}`, el('small', '', 'weak to'), elementIcon(counter));
+    const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), creepName(kind, e), el('small', '', [CREEPS[kind].trait, 'weak to'].filter(Boolean).join(', ')), counter < 0 ? el('small', '', 'nothing') : elementIcon(counter));
     next.id = 'nextWhat';
     facts.push(next);
   }
@@ -734,7 +735,7 @@ function drawMinimap(m: GameMap): void {
   if (s) {
     for (let i = 0; i < s.count; i++) {
       positionAt(m, s.dist[i], pos);
-      mini2d.fillStyle = s.kind[i] === GOLEM ? '#ffffff' : '#ff5a4d';
+      mini2d.fillStyle = isBoss(s.kind[i]) ? '#ffffff' : '#ff5a4d';
       mini2d.fillRect(pos.x, pos.y, 1.2, 1.2);
     }
   }
@@ -762,12 +763,12 @@ function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
 }
-interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; name?: Text;
+interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
   speed: number; hitAt: number;
 }
 /** Creeps that are falling over. */
-const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
+const corpses: { sprite: Sprite; frames: Texture[]; born: number; slower: number }[] = [];
 
 function animate(now: number): void {
   const strength = now < shakeFrom || now >= shakeUntil ? 0 : 6 * (shakeUntil - now) / (shakeUntil - shakeFrom);
@@ -779,7 +780,7 @@ function animate(now: number): void {
     light.alpha = 0.14;
   }
   for (let i = corpses.length - 1; i >= 0; i--) {
-    const { sprite, frames, born } = corpses[i], age = now - born;
+    const { sprite, frames, born, slower } = corpses[i], age = (now - born) / slower;
     sprite.texture = frames[Math.min(frames.length - 1, Math.floor((age / DEATH_MS) * frames.length))];
     sprite.alpha = Math.min(1, 1 - (age - DEATH_MS) / FADE_MS);
     if (age > DEATH_MS + FADE_MS) { sprite.destroy(); corpses.splice(i, 1); }
@@ -793,7 +794,7 @@ const onScreen = (x: number, y: number): boolean => {
 
 /** Puts a creep on the track. */
 function walkTo(m: GameMap, id: number, c: ShownCreep, dist: number): void {
-  const { sprite: s, kind, element } = c;
+  const { sprite: s, kind, element, look } = c;
   positionAt(m, dist + 0.3, pos);
   const aheadX = pos.x, aheadY = pos.y;
   positionAt(m, dist, pos);
@@ -802,14 +803,14 @@ function walkTo(m: GameMap, id: number, c: ShownCreep, dist: number): void {
   [c.x, c.y] = [screenX(pos.x, pos.y), screenY(pos.x, pos.y)];
   s.position.set(c.x, c.y);
   s.zIndex = pos.x + pos.y;
-  s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / CREEP_LOOKS[kind].stride + id * 0.37) % 1) * WALK)];
+  s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
 }
 
 /** Creeps fade in and out over this many tiles at the gates. */
 const GATE_FADE = 0.7;
-function throughGate(gate: Gates['entrance'], kind: number, now: number): void {
-  gate.pulse(kind === GOLEM ? 1.4 : 0.8);
-  if (onScreen(gate.x, gate.y)) effects.spark(gate.x, gate.y - creepLift(kind), gate.color, kind === GOLEM ? 16 : 4, now, 80);
+function throughGate(gate: Gates['entrance'], { kind, lift }: ShownCreep, now: number): void {
+  gate.pulse(isBoss(kind) ? 1.4 : 0.8);
+  if (onScreen(gate.x, gate.y)) effects.spark(gate.x, gate.y - lift, gate.color, isBoss(kind) ? 16 : 4, now, 80);
 }
 
 let drawnAt = 0;
@@ -825,22 +826,23 @@ function drawCreeps(m: GameMap, now: number): void {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
     const banished = j !== undefined && to.dist[i] < from.dist[j] - 1; // back at the entrance, without flying there
     const dist = j === undefined || banished ? to.dist[i] : from.dist[j] + (to.dist[i] - from.dist[j]) * f;
-    const look = CREEP_LOOKS[kind];
+    const look = CREEP_LOOKS[kind][element];
     let c = creeps.get(id);
     if (!c) {
-      const bubble = new Sprite(art.bubble), size = (look.tall + 6) / BUBBLE_TALL, wide = kind === WOLF ? size * 1.5 : size; // the wolf is longer than high
+      const bubble = new Sprite(art.bubble), size = (look.tall - look.low + 6) / BUBBLE_TALL, wide = look.long ? size * 1.5 : size;
       bubble.anchor.set(0.5);
-      bubble.y = -look.tall / 2;
-      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity };
+      const lift = creepLift(kind, element);
+      bubble.y = -lift;
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift, look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity };
       c.sprite.addChild(bubble);
-      if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
+      if (showcase) c.sprite.addChild(c.name = nameTag(creepName(kind, element), 0, 9, 9));
       creeps.set(id, c);
-      if (dist < 1.5) throughGate(gates.entrance, kind, now);
+      if (dist < 1.5) throughGate(gates.entrance, c, now);
     }
     const s = c.sprite, warded = !!to.warded[i];
     if (dist < c.dist - 1) {
       effects.burst(c.x, c.y - c.lift, SPELL_COLOR[BANISH], 1.6, now);
-      throughGate(gates.entrance, kind, now);
+      throughGate(gates.entrance, c, now);
     }
     walkTo(m, id, c, dist);
     s.alpha = Math.min(1, dist / GATE_FADE, (m.cellX.length - 1 - dist) / GATE_FADE);
@@ -895,17 +897,17 @@ function drawCreeps(m: GameMap, now: number): void {
       walkTo(m, id, c, c.dist += c.speed * (now - drawnAt));
       continue;
     }
-    const { x, y } = c.sprite, boss = c.kind === GOLEM;
+    const { x, y } = c.sprite, boss = isBoss(c.kind);
     if (c.dist < end && onScreen(x, y)) {
-      effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
-      if (!showcase) play(`death${c.kind}`, { pan: side(x), gap: 80, vary: 0.2 });
-      if (boss && !showcase) shake(900, 900); // when it hits the ground
+      effects.burst(x, y - c.lift, elementColor(c.element), CREEPS[c.kind].radius * (boss ? 5 : 3), now);
+      if (!showcase) play(`death${c.kind}-${c.element}`, { pan: side(x), gap: 80, vary: 0.2 });
+      if (boss && !showcase) shake(c.kind === FINAL_BOSS ? 2200 : 900, 900); // when it hits the ground
       const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
       sprite.position.copyFrom(c.sprite.position);
       sprite.zIndex = c.sprite.zIndex;
-      corpses.push({ sprite, frames, born: now });
+      corpses.push({ sprite, frames, born: now, slower: c.kind === FINAL_BOSS ? 4 : isBoss(c.kind) ? 2 : 1 });
     }
-    if (c.dist >= end) throughGate(gates.exit, c.kind, now);
+    if (c.dist >= end) throughGate(gates.exit, c, now);
     c.sprite.destroy({ children: true });
     creeps.delete(id);
   }
@@ -986,6 +988,7 @@ $('join').addEventListener('submit', (e) => {
   connect(nameInput.value);
 });
 void mixSounds();
+void uploadCreeps(app.renderer, art);
 $('news').onclick = () => ($('changelog') as HTMLDialogElement).showModal();
 const join = $('join').querySelector('button')!;
 join.textContent = 'Join';

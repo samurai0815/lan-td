@@ -1,9 +1,9 @@
 // The complete game rules, without network, graphics or clock. The server and
 // the balance bots both drive this class.
 import {
-  available, BANISH, BANISH_LIMIT, BOOK_COST, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, ELEMENTS, GOLEM, HEAL_RADIUS,
-  FROST, FROST_LIMIT, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
-  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
+  available, BANISH, BANISH_LIMIT, BOOK_COST, bossCount, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, HEAL_RADIUS,
+  FROST, FROST_LIMIT, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, playerScaling,
+  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
@@ -80,6 +80,8 @@ export class Game {
   shots: number[] = [];
   /** Factor on creep health for calibration runs. */
   healthFactor = 1;
+  /** The same for the last boss alone. */
+  lastBossFactor = 1;
   contributionShare = CONTRIBUTION_SHARE;
   ward = WARD;
 
@@ -112,6 +114,7 @@ export class Game {
     this.waveElements = [];
     while (this.waveElements.length < WAVES) this.waveElements.push(...shuffled([0, 1, 2, 3, 4, 5], random));
     this.waveElements.length = WAVES;
+    this.waveElements[WAVES - 1] = NEUTRAL;
   }
 
   // ---- players
@@ -224,13 +227,13 @@ export class Game {
       const reached = s.cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0);
       if (s.spell === FROST) for (const c of reached.slice(0, FROST_LIMIT)) this.slow(s.by, c, FROST_SLOW, 0.25);
       if (s.spell === CATACLYSM) {
-        for (const c of reached.slice(0, CATACLYSM_LIMIT)) this.deal(s.by, c, c.maxHp * (c.kind === GOLEM ? CATACLYSM_BOSS_SHARE : CATACLYSM_SHARE));
+        for (const c of reached.slice(0, CATACLYSM_LIMIT)) this.deal(s.by, c, c.maxHp * (isBoss(c.kind) ? CATACLYSM_BOSS_SHARE * this.bossPart(c) : CATACLYSM_SHARE));
       }
       if (s.spell === WARDBANE) {
         for (const c of reached.filter((c) => c.dist < centre).slice(0, WARDBANE_LIMIT)) c.bareUntil = this.tick + ticks(WARDBANE_SECONDS);
       }
       if (s.spell === BANISH) {
-        for (const c of reached.filter((c) => c.kind !== GOLEM && !c.banished).slice(0, BANISH_LIMIT)) {
+        for (const c of reached.filter((c) => !isBoss(c.kind) && !c.banished).slice(0, BANISH_LIMIT)) {
           c.dist = 0;
           c.banished = true;
         }
@@ -383,8 +386,9 @@ export class Game {
     for (const g of groups) {
       for (let i = 0; i < g.count; i++) {
         this.spawnQueue.push({
-          at: this.tick + ((i + 0.5) / g.count) * ticks(SPAWN_SECONDS),
-          kind: g.kind, element, hp: health * g.health, bounty: (gold * g.health) / totalHealth, dist: 0,
+          at: this.tick + (g.kind === FINAL_BOSS ? 1 : (i + 0.5) / g.count) * ticks(SPAWN_SECONDS), // behind its guards
+          kind: g.kind, element: element === NEUTRAL && g.kind !== FINAL_BOSS ? i % ELEMENTS.length : element,
+          hp: health * g.health * (g.kind === FINAL_BOSS ? this.lastBossFactor : 1), bounty: (gold * g.health) / totalHealth, dist: 0,
         });
       }
     }
@@ -400,7 +404,8 @@ export class Game {
 
   /** Creeps as strong as in the given wave, from the entrance or from the portal in the centre. */
   sandboxCreeps(kind: number, element: number, wave: number, count: number, portal: boolean): boolean {
-    if (!this.sandbox || !CREEPS[kind] || !ELEMENTS[element] || wave < 1 || wave > WAVES || count < 1) return false;
+    if (kind === FINAL_BOSS) element = NEUTRAL;
+    if (!this.sandbox || !CREEPS[kind]?.names[element] || wave < 1 || wave > WAVES || count < 1) return false;
     const example = Array.from({ length: WAVES }, (_, i) => i + 1).find((w) => waveKind(w) === kind)!;
     const share = waveGroups(example, this.activePlayers).find((g) => g.kind === kind)!.health;
     const room = SANDBOX_CREEPS - this.creeps.length - this.spawnQueue.length;
@@ -431,18 +436,17 @@ export class Game {
     while (this.creeps.length < this.stress) {
       const n = this.creeps.length;
       const dist = first ? (n / this.stress) * (this.map.cellX.length - 2) : 0;
-      this.addCreep(n % 40 === 0 ? GOLEM : n % 5, n % 6, 1e9, 0, dist);
+      this.addCreep(n % 40 === 0 ? BOSS : n % 5, n % 6, 1e9, 0, dist);
     }
   }
 
   /** Equally many of each creep and element, anywhere on the route, some weak and some tough. */
   private refillShowcase(): void {
-    const kinds = CREEPS.length * ELEMENTS.length, present = new Array<number>(kinds).fill(0);
-    for (const c of this.creeps) present[c.kind * ELEMENTS.length + c.element]++;
-    for (let n = 0; n < kinds; n++) {
-      for (let i = present[n]; i < this.stress / kinds; i++) {
-        const hp = SHOWCASE_HEALTH * 8 ** this.random();
-        this.addCreep(Math.floor(n / ELEMENTS.length), n % ELEMENTS.length, hp, 0, this.random() * (this.map.cellX.length - 2));
+    const looks = CREEPS.flatMap(({ names }, kind) => [...names.keys()].filter((e) => names[e]).map((element) => ({ kind, element })));
+    for (const { kind, element } of looks) {
+      const present = this.creeps.filter((c) => c.kind === kind && c.element === element).length;
+      for (let i = present; i < (isBoss(kind) ? 1 : this.stress / looks.length); i++) {
+        this.addCreep(kind, element, SHOWCASE_HEALTH * 8 ** this.random(), 0, this.random() * (this.map.cellX.length - 2));
       }
     }
   }
@@ -481,7 +485,7 @@ export class Game {
     for (const c of this.creeps) {
       if (c.stunUntil <= this.tick) {
         let slow = c.slowUntil > this.tick ? c.slow : 0;
-        if (c.kind === GOLEM) slow /= 2;
+        if (isBoss(c.kind)) slow /= 2;
         c.dist += (CREEPS[c.kind].speed * (1 - slow)) / TICKS_PER_SECOND;
       }
       if (c.dist >= end) {
@@ -507,7 +511,7 @@ export class Game {
   private heal(): void {
     const healed = new Set<Creep>();
     for (const s of this.creeps) {
-      if (s.kind !== SHAMAN) continue;
+      if (s.kind !== HEALER) continue;
       const at = Math.round(s.dist), last = this.byCell.length - 1;
       for (let i = Math.max(0, at - HEAL_RADIUS); i <= Math.min(last, at + HEAL_RADIUS); i++) {
         for (const c of this.byCell[i]) if (c.hp > 0 && !c.burns.length) healed.add(c);
@@ -567,10 +571,13 @@ export class Game {
     }
   }
 
+  /** All players aim at one last boss instead of several, so whatever takes a share of its health takes less. */
+  private bossPart(c: Creep): number { return c.kind === FINAL_BOSS ? 1 / bossCount(this.activePlayers) : 1; }
+
   private hit(t: Tower, c: Creep): void {
-    const type = TOWERS[t.kind], boss = c.kind === GOLEM;
+    const type = TOWERS[t.kind], boss = isBoss(c.kind);
     const base = type.damage * LEVEL_DAMAGE[t.level] * (1 + (t.damageAura?.bonus ?? 0));
-    this.damage(t, c, base + (type.percent ? (boss ? type.percent / 5 : type.percent) * c.hp : 0));
+    this.damage(t, c, base + (type.percent ? (boss ? (type.percent / 5) * this.bossPart(c) : type.percent) * c.hp : 0));
     if (type.burn) {
       const burn = { by: t, perSecond: (base * type.burn) / BURN_SECONDS, until: this.tick + ticks(BURN_SECONDS) };
       const i = c.burns.findIndex((b) => b.by === t);
@@ -598,7 +605,7 @@ export class Game {
 
   private damage(t: Tower, c: Creep, amount: number): void {
     let factor = TOWER_FACTOR[t.kind][c.element];
-    if (c.kind === KNIGHT && !TOWERS[t.kind].pierce) factor *= KNIGHT_ARMOUR;
+    if (c.kind === ARMOURED && !TOWERS[t.kind].pierce) factor *= ARMOUR;
     if (c.dist < this.map.centre && c.bareUntil <= this.tick) factor *= this.ward;
     this.deal(t, c, amount * factor, t);
   }

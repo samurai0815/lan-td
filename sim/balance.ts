@@ -136,6 +136,17 @@ const reports: Record<string, () => Promise<void>> = {
     list.forEach((o, i) => console.log(`${o.skill.padEnd(8)} on ${o.difficulty.padEnd(7)}${pct(winRate(results[i]))} won, wave ${mean(results[i].map((r) => r.wave)).toFixed(1)}`));
   },
 
+  /** Finds the health of the last boss that gives the target chance to win, all else equal. */
+  async citadel() {
+    const from = 0.5, to = 1.7;
+    const jobs = GROUPS.map(([size, players]) => batch(games, { size, players, healthFactor, wares }, 5000).map((job, i) => ({ ...job, lastBossFactor: from + ((to - from) * (i + 0.5)) / games })));
+    const results = await runBatches(jobs);
+    GROUPS.forEach(([size, players], g) => {
+      const quarter = (q: number) => pct(winRate(results[g].slice((q * games) / 4, ((q + 1) * games) / 4)));
+      console.log(`${players} players on map ${size}: factor ${crossing(jobs[g].map((j) => j.lastBossFactor), results[g].map((x) => x.won)).toFixed(2)}, won from weak to strong: ${[0, 1, 2, 3].map(quarter).join(' ')}`);
+    });
+  },
+
   /** Finds the health factor that gives the target chance to win, for every group size. */
   async calibrate() {
     const sizes = values.size ? [Number(values.size) as MapSize] : ([4, 8, 12, 16] as MapSize[]);

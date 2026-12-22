@@ -45,8 +45,9 @@ Its changelog is `CHANGELOG.md`; every version needs an entry there.
 - `shared/protocol.ts`: messages between server and client
 - `server/main.ts`: lobby, network and clock
 - `tools/render/`: 3D scenes and models that `npm run bake` turns into the pictures in `client/assets`
-  (needs Chrome; `npm run bake -- creep` renders only the matching ones). The game itself needs only the pictures.
-  Towers, golem and landscape are built in code; the other monsters are CC0 models by Kay Lousberg (KayKit)
+  (needs Chrome; `npm run bake -- creep-1` renders only the matching ones; after a change to creeps also `icons-creeps`).
+  The game itself needs only the pictures.
+  Towers, bosses and landscape are built in code; the other monsters are CC0 models by Kay Lousberg (KayKit)
   and Quaternius, see `tools/render/models/README.md`.
   Icons, portraits, panel frame and title picture come from the same scenes. Fonts: Cinzel and Alegreya Sans
   (SIL Open Font License, texts in `client/assets/OFL-*.txt`).
@@ -64,7 +65,9 @@ Bots play complete games on all but two processor cores:
     npm run balance -- skills      # weak, average and strong bots on every difficulty
     npm run balance -- ward        # outer against inner plots
     npm run balance -- tune        # suggests tower damage
-    npm run balance -- calibrate   # suggests PLAYER_SCALING
+    npm run balance -- wares       # what every spell and book is worth
+    npm run balance -- citadel     # suggests the health of the last boss
+    npm run balance -- calibrate   # suggests PLAYER_SCALING, or with --cottage COTTAGE_SCALING
 
 `--games n` sets the number of games per case. `tune` and `calibrate` only print values; copy them
 into `shared/data.ts`, then run `npm run guide` to update the tables in `GUIDE.md`. After changing rules or towers, run `tune` first and `calibrate` last.

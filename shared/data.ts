@@ -22,11 +22,15 @@ export const ELEMENTS = [
   { name: 'Light', color: 0xffe66b },
   { name: 'Dark', color: 0xa05cff },
 ] as const;
+/** Only the last boss: no tower is strong or weak against it. */
+export const NEUTRAL = 6;
+export const elementColor = (e: number): number => ELEMENTS[e]?.color ?? 0xe8c8ff;
 /** Each element beats the next: light > dark > water > fire > air > earth > light. */
 const CYCLE = [LIGHT, DARK, WATER, FIRE, AIR, EARTH];
 export const STRONG = 1.5, WEAK = 0.65;
 export const beats = (element: number): number => CYCLE[(CYCLE.indexOf(element) + 1) % 6];
 export function elementFactor(attack: number, creep: number): number {
+  if (creep === NEUTRAL) return 1;
   return beats(attack) === creep ? STRONG : beats(creep) === attack ? WEAK : 1;
 }
 /** Wave number from which a player owns 1, 2 and 3 elements. */
@@ -113,9 +117,9 @@ export const TOWERS: TowerType[] = [
 ];
 export const levelCost = (kind: number): number[] =>
   TOWERS[kind].elements.length === 1 ? LEVEL_COST.single : LEVEL_COST.dual;
-/** Damage factor of every tower against every creep element: [tower][element]. */
+/** Damage factor of every tower against every creep element: [tower][element], NEUTRAL included. */
 export const TOWER_FACTOR = TOWERS.map((t) =>
-  ELEMENTS.map((_, e) => t.elements.reduce((sum, a) => sum + elementFactor(a, e), 0) / t.elements.length));
+  [...ELEMENTS.keys(), NEUTRAL].map((e) => t.elements.reduce((sum, a) => sum + elementFactor(a, e), 0) / t.elements.length));
 export const available = (kind: number, elements: number[]): boolean =>
   TOWERS[kind].elements.every((e) => elements.includes(e));
 
@@ -135,8 +139,8 @@ export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3;
 export const SPELLS: SpellType[] = [
   { name: 'Frost', text: 'Ice that slows up to 12 monsters at a time by half, for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
   { name: 'Wardbane', text: 'Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 120, cooldown: 60, radius: 2.5 },
-  { name: 'Banish', text: 'Sends up to 5 monsters back to the entrance, but no golems, and nobody twice', key: 'e', wave: 15, cost: 150, cooldown: 90, radius: 2.5 },
-  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (golems 5%)', key: 'r', wave: 20, cost: 750, cooldown: 150, radius: 3.5 },
+  { name: 'Banish', text: 'Sends up to 5 monsters back to the entrance, but no bosses, and nobody twice', key: 'e', wave: 15, cost: 150, cooldown: 90, radius: 2.5 },
+  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (bosses 5%)', key: 'r', wave: 20, cost: 750, cooldown: 150, radius: 3.5 },
 ];
 export const FROST_SECONDS = 4, FROST_SLOW = 0.5, FROST_LIMIT = 12;
 export const WARDBANE_SECONDS = 8, WARDBANE_LIMIT = 12;
@@ -162,55 +166,73 @@ export const TARGET_MODES: readonly TargetMode[] = ['exit', 'strong', 'near'];
 // ---- creeps
 
 export interface CreepType {
-  name: string;
+  /** By element: every element has its own family of creeps. */
+  names: string[];
+  /** What is special about them, in one or two words. */
+  trait: string;
+  /** What the guide calls all of them together. */
+  role: string;
   radius: number; // tiles
   speed: number; // tiles per second
   lives: number; // lost when it escapes
 }
-export const GHOUL = 0, WOLF = 1, IMP = 2, KNIGHT = 3, SHAMAN = 4, GOLEM = 5;
+export const WALKER = 0, RUNNER = 1, SWARM = 2, ARMOURED = 3, HEALER = 4, BOSS = 5, FINAL_BOSS = 6;
 export const CREEPS: CreepType[] = [
-  { name: 'Ghouls', radius: 0.32, speed: 4, lives: 1 },
-  { name: 'Wolves', radius: 0.27, speed: 6, lives: 1 },
-  { name: 'Imps', radius: 0.2, speed: 4.5, lives: 0.5 },
-  { name: 'Knights', radius: 0.36, speed: 3.5, lives: 1 },
-  { name: 'Shamans', radius: 0.32, speed: 4, lives: 1 },
-  { name: 'Golem', radius: 0.6, speed: 3, lives: 5 },
+  { names: ['Demons', 'Fishmen', 'Orcs', 'Yetis', 'Rangers', 'Ghouls'], trait: '', role: 'Walkers', radius: 0.32, speed: 4, lives: 1 },
+  { names: ['Raptors', 'Frogs', 'Bulls', 'Wind Horses', 'Stags', 'Wolves'], trait: 'fast', role: 'Runners', radius: 0.27, speed: 6, lives: 1 },
+  { names: ['Drakes', 'Piranhas', 'Rats', 'Wasps', 'Spirits', 'Bats'], trait: 'many', role: 'Swarms', radius: 0.2, speed: 4.5, lives: 0.5 },
+  { names: ['Barbarians', 'Crabs', 'Stone Giants', 'Hornets', 'Knights', 'Skeletons'], trait: 'armour', role: 'Armoured', radius: 0.36, speed: 3.5, lives: 1 },
+  { names: ['Fire Priests', 'Squids', 'Mushroom Kings', 'Cloud Kings', 'Mages', 'Shamans'], trait: 'heal', role: 'Healers', radius: 0.32, speed: 4, lives: 1 },
+  { names: ['Infernal', 'Leviathan', 'Golem', 'Roc', 'Seraph', 'Reaper'], trait: 'boss', role: 'Boss', radius: 0.6, speed: 3, lives: 5 },
+  // If it gets out, the game is lost.
+  { names: ['', '', '', '', '', '', 'Walking Citadel'], trait: 'last boss', role: 'Last boss', radius: 0.9, speed: 1.8, lives: 1000 },
 ];
+export const isBoss = (kind: number): boolean => kind >= BOSS;
 /**
  * Factor on all damage until a creep has passed the portal in the centre. Without it the
  * outer plots kill nearly everything on the way in and the inner players have nothing to do.
  */
 export const WARD = 0.42;
 /** Factor on damage that does not ignore armour. */
-export const KNIGHT_ARMOUR = 0.6;
+export const ARMOUR = 0.6;
 /** Share of maximum health per second for creeps near a shaman. Several shamans do not add up. */
 export const HEAL_SHARE = 0.03, HEAL_RADIUS = 2;
 
-/** Main creep type of a wave (1-based). Every 5th wave brings golems. */
+/** Main creep type of a wave (1-based). Every 5th wave brings bosses, the last one its own. */
 export function waveKind(wave: number): number {
-  if (wave % 5 === 0) return GOLEM;
-  if (wave < 7) return [GHOUL, WOLF, IMP, KNIGHT][(wave - 1) % 5 % 4];
-  return [GHOUL, WOLF, SHAMAN, KNIGHT, IMP][(wave + Math.floor(wave / 5)) % 5];
+  if (wave === WAVES) return FINAL_BOSS;
+  if (wave % 5 === 0) return BOSS;
+  if (wave < 7) return [WALKER, RUNNER, SWARM, ARMOURED][(wave - 1) % 5 % 4];
+  return [WALKER, RUNNER, HEALER, ARMOURED, SWARM][(wave + Math.floor(wave / 5)) % 5];
 }
+
+/** Several bosses for larger groups. Only the last one is always alone. */
+export const bossCount = (players: number): number => Math.ceil(players / 4);
+/** Share of the last wave's health per player, from `npm run balance -- citadel`. Low, because it must not escape. */
+const FINAL_BOSS_HEALTH = 0.14;
 
 /** One wave as groups. `health` is each creep's share of the wave's health per player. */
 export function waveGroups(wave: number, players: number): { kind: number; count: number; health: number }[] {
   switch (waveKind(wave)) {
-    case WOLF: return [{ kind: WOLF, count: 8 * players, health: 0.8 / 8 }];
-    case IMP: return [{ kind: IMP, count: 20 * players, health: 1 / 20 }];
-    case KNIGHT: return [{ kind: KNIGHT, count: 6 * players, health: 0.75 / 6 }];
-    case SHAMAN: return [
-      { kind: GHOUL, count: 6 * players, health: 0.68 / 8 },
-      { kind: SHAMAN, count: 2 * players, health: 0.68 / 8 },
+    case RUNNER: return [{ kind: RUNNER, count: 8 * players, health: 0.8 / 8 }];
+    case SWARM: return [{ kind: SWARM, count: 20 * players, health: 1 / 20 }];
+    case ARMOURED: return [{ kind: ARMOURED, count: 6 * players, health: 0.75 / 6 }];
+    case HEALER: return [
+      { kind: WALKER, count: 6 * players, health: 0.68 / 8 },
+      { kind: HEALER, count: 2 * players, health: 0.68 / 8 },
     ];
-    case GOLEM: {
-      const golems = Math.ceil(players / 4);
+    case BOSS: {
+      const bosses = bossCount(players);
       return [
-        { kind: GHOUL, count: 4 * players, health: 0.5 / 4 },
-        { kind: GOLEM, count: golems, health: (0.4 * players) / golems },
+        { kind: WALKER, count: 4 * players, health: 0.5 / 4 },
+        { kind: BOSS, count: bosses, health: (0.4 * players) / bosses },
       ];
     }
-    default: return [{ kind: GHOUL, count: 8 * players, health: 1 / 8 }];
+    case FINAL_BOSS: return [
+      { kind: WALKER, count: 6 * players, health: 0.3 / 6 }, // some of every element
+      { kind: FINAL_BOSS, count: 1, health: FINAL_BOSS_HEALTH * players },
+    ];
+    default: return [{ kind: WALKER, count: 8 * players, health: 1 / 8 }];
   }
 }
 
@@ -229,13 +251,13 @@ export const PLAYER_SCALING: Record<MapSize, [players: number, factor: number][]
 };
 /**
  * The same for games with the cottage, because spells make the players stronger. On the two large maps bots would
- * need up to 12% more than this for an even game, but people do not cast every spell the moment it is ready.
+ * need up to 8% more than this for an even game, but people do not cast every spell the moment it is ready.
  */
 export const COTTAGE_SCALING: typeof PLAYER_SCALING = {
-  4: [[1, 0.65], [2, 1.05], [3, 1.28], [4, 1.47]],
-  8: [[2, 1.05], [4, 1.24], [6, 1.36], [8, 1.53]],
-  12: [[4, 1.14], [8, 1.43], [10, 1.58], [12, 1.7]],
-  16: [[6, 1.24], [12, 1.66], [16, 1.85]],
+  4: [[1, 0.68], [2, 1.08], [3, 1.34], [4, 1.51]],
+  8: [[2, 1.07], [4, 1.29], [6, 1.41], [8, 1.58]],
+  12: [[4, 1.19], [8, 1.54], [10, 1.67], [12, 1.79]],
+  16: [[6, 1.36], [12, 1.78], [16, 1.97]],
 };
 export function playerScaling(size: MapSize, players: number, cottage = false): number {
   const points = (cottage ? COTTAGE_SCALING : PLAYER_SCALING)[size];

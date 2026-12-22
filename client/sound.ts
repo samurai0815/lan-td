@@ -74,8 +74,8 @@ export function stopBoss(): void {
   effects?.gain.cancelScheduledValues(0);
   effects?.gain.setValueAtTime(1, audio!.currentTime);
 }
-export function playBoss(delay = 0): void {
-  boss = start('boss', () => master, { delay });
+export function playBoss(element: number, delay = 0): void {
+  boss = start(`boss-${element}`, () => master, { delay });
   if (!boss) return;
   const t = audio!.currentTime + delay, g = effects.gain;
   g.cancelScheduledValues(t);

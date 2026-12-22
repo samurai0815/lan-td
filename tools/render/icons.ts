@@ -1,7 +1,7 @@
 // Small pictures for the interface: elements, symbols, towers, monster portraits and the frame of the panels.
 import * as THREE from 'three';
 import { CREEP_LOOKS, ICON_COLUMNS, ICONS } from '../../client/sheets.ts';
-import { ELEMENTS, LEVEL_DAMAGE, TOWERS, WOLF } from '../../shared/data.ts';
+import { ELEMENTS, FINAL_BOSS, isBoss, LEVEL_DAMAGE, NEUTRAL, TOWERS } from '../../shared/data.ts';
 import { creature } from './figures.ts';
 import { ball, drum, glow, matte, part, shiny, TURN } from './parts.ts';
 import { addLights, camera } from './studio.ts';
@@ -219,18 +219,20 @@ export function towerIcons(renderer: THREE.WebGLRenderer): string {
   });
 }
 
+/** Kinds next to each other, elements below each other; the last boss is in the first row. */
 export async function creepIcons(renderer: THREE.WebGLRenderer): Promise<string> {
-  const all = await Promise.all(CREEP_LOOKS.map((_, kind) => creature(kind)));
-  return squares(renderer, all.length, ELEMENTS.length, 96, (kind, e) => {
-    const { object, color, walk } = all[kind], scene = new THREE.Scene(), { tall } = CREEP_LOOKS[kind];
+  const all = await Promise.all(CREEP_LOOKS.map((row, kind) => Promise.all(row.map((_, e) => creature(kind, e)))));
+  return squares(renderer, all.length, ELEMENTS.length, 96, (kind, line) => {
+    const scene = new THREE.Scene(), e = kind === FINAL_BOSS ? NEUTRAL : line, figure = kind === FINAL_BOSS && line ? null : all[kind][e];
+    if (!figure) return null;
+    const { tall, low, long } = CREEP_LOOKS[kind][e];
     addLights(scene, 4);
-    color.set(ELEMENTS[e].color);
-    walk(kind === WOLF ? 0.3 : 0);
-    object.rotation.y = kind === WOLF ? -0.35 : Math.PI / 4 - 0.25;
-    scene.add(object);
-    // Head and shoulders; the wolf as a whole
-    const size = kind === WOLF ? tall * 1.75 : tall * 0.82;
-    return [scene, camera(-size * (kind === WOLF ? 0.52 : 0.5), -tall * (kind === WOLF ? 1.35 : 1.04), size, size)];
+    figure.walk(long ? 0.3 : 0);
+    figure.object.rotation.y = long ? -0.35 : Math.PI / 4 - 0.25;
+    scene.add(figure.object);
+    // Head and shoulders; long, flying and huge ones as a whole
+    const whole = long || low > 0 || isBoss(kind) || tall < 40, size = long ? tall * (isBoss(kind) ? 1.35 : 1.8) : tall < 40 ? tall * 1.5 : whole ? (tall - low) * 1.3 : tall * 0.82;
+    return [scene, camera(-size / 2, whole ? -(tall + low) / 2 - size / 2 : -tall * 1.04, size, size)];
   });
 }
 

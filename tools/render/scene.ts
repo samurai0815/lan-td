@@ -1,12 +1,12 @@
 // Runs in Chrome: builds the 3D scenes and returns pictures as data URLs.
 import * as THREE from 'three';
-import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
-import { ELEMENTS, TOWERS } from '../../shared/data.ts';
+import { CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
+import { TOWERS } from '../../shared/data.ts';
 import { MAP_SIZES } from '../../shared/map.ts';
 import { creature } from './figures.ts';
 import { groundPicture } from './ground.ts';
 import { creepIcons, favicon, framePicture, icons, towerIcons } from './icons.ts';
-import { addLights, camera, createRenderer, shadowCatcher } from './studio.ts';
+import { addLights, camera, createRenderer, HEIGHT_UNIT, shadowCatcher } from './studio.ts';
 import { titlePicture } from './title.ts';
 import { crystals, gate, meteor, runeStone, spikes, tower } from './towers.ts';
 
@@ -31,16 +31,52 @@ function sheet(columns: number, rows: number, frame: Frame, scene: THREE.Scene, 
   return canvas.toDataURL('image/webp', 0.9);
 }
 
-async function creepSheet(kind: number): Promise<string> {
-  const scene = new THREE.Scene(), c = await creature(kind);
+/** Finds out first how much space the figure needs in all its poses. */
+async function creepSheet(kind: number, element: number): Promise<{ url: string; frame: Frame & { low: number } }> {
+  const scene = new THREE.Scene(), c = await creature(kind, element);
   addLights(scene, 4);
   scene.add(shadowCatcher(0.5), c.object);
-  return sheet(WALK + DEATH, ELEMENTS.length * DIRECTIONS.length, CREEP_LOOKS[kind], scene, (column, row) => {
-    const [dx, dy] = DIRECTIONS[row % DIRECTIONS.length];
-    c.color.set(ELEMENTS[Math.floor(row / DIRECTIONS.length)].color);
+  c.walk(0);
+  c.object.updateWorldMatrix(true, true);
+  const low = Math.max(0, Math.round(new THREE.Box3().setFromObject(c.object, true).min.y * HEIGHT_UNIT));
+  const pose = (column: number, row: number) => {
+    const [dx, dy] = DIRECTIONS[row];
     c.object.rotation.y = Math.atan2(dx, dy);
     if (column < WALK) c.walk(column / WALK); else c.die((column - WALK + 1) / DEATH);
-  });
+  };
+  const frame = measure(scene, pose);
+  const lines = (WALK + DEATH) / CREEP_COLUMNS;
+  return {
+    url: sheet(CREEP_COLUMNS, DIRECTIONS.length * lines, frame, scene, (column, row) => pose(column + (row % lines) * CREEP_COLUMNS, Math.floor(row / lines))),
+    frame: { ...frame, low },
+  };
+}
+
+/** The smallest frame that holds every pose of a creep. */
+function measure(scene: THREE.Scene, pose: (column: number, row: number) => void): Frame {
+  const W = 420, H = 420, X = 210, Y = 300, canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!, cam = camera(-X, -Y, W, H);
+  renderer.setSize(W, H);
+  let left = W, right = 0, top = H, bottom = 0;
+  for (let row = 0; row < DIRECTIONS.length; row++) {
+    for (let column = 0; column < WALK + DEATH; column++) {
+      pose(column, row);
+      renderer.render(scene, cam);
+      c.clearRect(0, 0, W, H);
+      c.drawImage(renderer.domElement, 0, 0);
+      const { data } = c.getImageData(0, 0, W, H);
+      for (let i = 0; i < W * H; i++) {
+        if (data[i * 4 + 3] < 12) continue;
+        const x = i % W, y = Math.floor(i / W);
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+    }
+  }
+  const width = right - left + 5, height = bottom - top + 5;
+  if (!left || !top || right === W - 1 || bottom === H - 1 || width * SCALE * CREEP_COLUMNS > 8192) throw new Error(`too large: ${width} x ${height}`);
+  return { width, height, anchorX: X - left + 2, anchorY: Y - top + 2 };
 }
 
 function towerSheet(): string {
@@ -83,7 +119,7 @@ function objects(count: number, frame: Frame, make: (kind: number) => THREE.Obje
   return sheet(count, 1, frame, scene, (column) => { place.clear(); place.add(make(column)); });
 }
 
-const pictures: Record<string, () => string | Promise<string>> = {
+const pictures: Record<string, () => string | Promise<string | { url: string }>> = {
   'gate-in': () => gatePicture(0xff7a3a),
   'gate-out': () => gatePicture(0x5f9cff),
   'rune-stone': runeStonePicture,
@@ -98,6 +134,6 @@ const pictures: Record<string, () => string | Promise<string>> = {
   favicon: () => favicon(renderer),
   title: () => titlePicture(renderer),
 };
-CREEP_LOOKS.forEach((_, kind) => { pictures[`creep-${kind}`] = () => creepSheet(kind); });
+CREEP_LOOKS.forEach((row, kind) => row.forEach((_, element) => { pictures[`creep-${kind}-${element}`] = () => creepSheet(kind, element); }));
 for (const size of MAP_SIZES) pictures[`ground-${size}`] = () => groundPicture(renderer, size);
 Object.assign(window, { pictures });

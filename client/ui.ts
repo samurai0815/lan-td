@@ -26,8 +26,10 @@ export const icon = (name: (typeof ICONS)[number], title = ''): HTMLElement => {
 };
 export const elementIcon = (e: number): HTMLElement => icon(ICONS[e], ELEMENTS[e].name);
 export const towerIcon = (kind: number, level: number): HTMLElement => square('tower', TOWERS.length, LEVEL_DAMAGE.length, kind, level, '');
+/** The last boss has no element and sits in the first row. */
 export const creepIcon = (kind: number, element: number): HTMLElement =>
-  square('creep', CREEPS.length, ELEMENTS.length, kind, element, `${ELEMENTS[element].name} ${CREEPS[kind].name}`);
+  square('creep', CREEPS.length, ELEMENTS.length, kind, element % ELEMENTS.length, creepName(kind, element));
+export const creepName = (kind: number, element: number): string => CREEPS[kind].names[element];
 
 export const price = (gold: number): HTMLElement => el('span', 'price', icon('coin'), String(gold));
 export const key = (k: string): HTMLElement => el('kbd', '', k);

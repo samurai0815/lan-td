@@ -1,8 +1,8 @@
 // Fills the tables in GUIDE.md from shared/data.ts. Usage: npm run guide
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  beats, BOOK_COST, BOOKS, BURN_SECONDS, CREEPS, ELEMENTS, KNIGHT_ARMOUR, LEVEL_COST, LEVEL_DAMAGE, playerScaling, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
-  waveBaseGold, waveGroups, waveHealth, waveKillGold, WAVES, type TowerType,
+  beats, BOOK_COST, BOOKS, BURN_SECONDS, CREEPS, ELEMENTS, ARMOUR, FINAL_BOSS, LEVEL_COST, NEUTRAL, LEVEL_DAMAGE, playerScaling, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
+  waveBaseGold, waveGroups, waveHealth, waveKillGold, waveKind, WAVES, type TowerType,
 } from '../shared/data.ts';
 
 const FILE = new URL('../GUIDE.md', import.meta.url);
@@ -29,8 +29,8 @@ function special(t: TowerType): string {
     t.targets && `hits ${t.targets}`,
     t.slow && `slows by ${share(t.slow)}`,
     t.weaken && `target takes ${share(t.weaken)} more damage from everyone`,
-    t.stun && `stuns for ${levels(t.stun, ' s')}, not golems`,
-    t.percent && `plus ${percent(t.percent)} of current health (golems ${(t.percent * 20).toFixed(1)}%)`,
+    t.stun && `stuns for ${levels(t.stun, ' s')}, not bosses`,
+    t.percent && `plus ${percent(t.percent)} of current health (bosses ${(t.percent * 20).toFixed(1)}%)`,
     t.burn && 'damage over time, stops healing',
     t.pierce && 'ignores armour',
   ].filter(Boolean).join('; ') || 'nothing, just fast';
@@ -50,11 +50,14 @@ const parts: Record<string, () => string> = {
     t.aura ? '-' : round(alone(t, TOP)), t.aura ? '-' : round(crowd(t, TOP)), String(t.range), special(t),
   ])),
   elements: () => table(['Element', 'Strong against', 'Weak against'], ELEMENTS.map((e, i) => [e.name, ELEMENTS[beats(i)].name, ELEMENTS.find((_, o) => beats(o) === i)!.name])),
-  monsters: () => table(['Monster', 'Speed (tiles/s) ', 'Lives lost ', 'Special'], CREEPS.map((c, i) => [c.name, String(c.speed), String(c.lives),
-    ['', 'fast', 'come in large numbers', `take ${percent(1 - KNIGHT_ARMOUR)} less damage, unless the tower ignores armour`, 'heal the monsters around them', 'very tough, cannot be stunned'][i]])),
+  monsters: () => table(['Role', 'Speed (tiles/s) ', 'Lives lost ', 'Special'], CREEPS.map((c, i) => [c.role, String(c.speed), c.lives > 100 ? 'all' : String(c.lives),
+    ['', 'fast', 'come in large numbers', `take ${percent(1 - ARMOUR)} less damage, unless the tower ignores armour`, 'heal the monsters around them', 'very tough, cannot be stunned, slowed only half as much',
+      'comes alone and slowly behind its guards; no element is strong or weak against it'][i]])),
+  families: () => table(['Element', ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.role)], ELEMENTS.map((e, i) => [`**${e.name}**`, ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.names[i])])),
   waves: () => table(['Wave ', 'Monsters', 'Number ', 'Health each ', 'Gold per player '], waves.map((w) => {
-    const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8);
-    return [String(w), groups.map((g) => CREEPS[g.kind].name).join(' + '), groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
+    const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8), last = waveKind(w) === FINAL_BOSS;
+    return [String(w), groups.map((g) => (g.kind === FINAL_BOSS ? CREEPS[g.kind].names[NEUTRAL] : CREEPS[g.kind].role + (last ? ' of all elements' : ''))).join(' + '),
+      groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
   })),
   spells: () => table(['Spell', 'Key', 'From wave ', 'Price ', 'Again after ', 'What it does'], SPELLS.map((s) => [`**${s.name}**`, s.key.toUpperCase(), String(s.wave), String(s.cost), `${s.cooldown} s`, s.text])),
   books: () => table(['Book', 'Level 1 ', 'Level 2 ', 'Level 3 '], [

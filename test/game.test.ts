@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  BANISH, beats, BOOK_COST, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, GHOUL, GOLEM, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  BANISH, beats, BOOK_COST, CREEPS, FINAL_BOSS, NEUTRAL, TOWER_FACTOR, WAVES, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, WALKER, BOSS, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
+import { CREEP_LOOKS } from '../client/sheets.ts';
 import { filled, readGuide } from '../tools/guide.ts';
 import { decodeSnapshot, DIST_SCALE, encodeSnapshot } from '../shared/protocol.ts';
 
@@ -255,12 +256,12 @@ test('sandbox: free towers, creeps on request, no waves by themselves and no def
   assert.equal(g.wave, 0);
   assert.equal(g.creeps.length, 0);
 
-  assert.ok(!g.sandboxCreeps(6, 0, 1, 1, false));
+  assert.ok(!g.sandboxCreeps(7, 0, 1, 1, false));
   assert.ok(!g.sandboxCreeps(0, 0, 26, 1, false));
-  for (let kind = 0; kind < 6; kind++) assert.ok(g.sandboxCreeps(kind, 2, 25, 1, true));
+  for (let kind = 0; kind < 7; kind++) assert.ok(g.sandboxCreeps(kind, 2, 25, 1, true));
   g.step();
-  assert.equal(new Set(g.creeps.map((c) => c.kind)).size, 6);
-  assert.ok(g.creeps.every((c) => c.element === 2 && c.dist >= g.map.centre));
+  assert.equal(new Set(g.creeps.map((c) => c.kind)).size, 7);
+  assert.ok(g.creeps.every((c) => c.element === (c.kind === FINAL_BOSS ? NEUTRAL : 2) && c.dist >= g.map.centre));
   g.sandboxClear();
   assert.equal(g.creeps.length, 0);
 
@@ -270,6 +271,39 @@ test('sandbox: free towers, creeps on request, no waves by themselves and no def
   assert.equal(g.phase, 'running', 'every creep got through');
   assert.ok(g.lives > 0);
   assert.ok(!new Game({ size: 4 }).sandboxWave(1), 'not in a real game');
+});
+
+test('the last wave: one boss without an element, guards of every element, and no second chance', () => {
+  for (const players of [1, 8, 16]) {
+    const g = new Game({ size: 16 });
+    for (let i = 0; i < players; i++) g.addPlayer(String(i));
+    g.start();
+    g.wave = WAVES - 1;
+    for (let i = 0; i < 80 * TICKS_PER_SECOND; i++) g.step();
+    const boss = g.creeps.filter((c) => c.kind === FINAL_BOSS);
+    assert.equal(g.wave, WAVES);
+    assert.equal(boss.length, 1);
+    assert.equal(new Set(g.creeps.map((c) => c.element)).size, 7);
+    assert.ok(TOWERS.every((_, kind) => TOWER_FACTOR[kind][boss[0].element] === 1));
+    g.creeps = boss;
+    boss[0].dist = g.map.cellX.length - 2;
+    for (let i = 0; i < TICKS_PER_SECOND; i++) g.step();
+    assert.equal(g.phase, 'lost');
+  }
+});
+
+test('every creep has a name and a picture, and all of them fit into a snapshot', () => {
+  CREEPS.forEach(({ names }, kind) => names.forEach((name, element) => {
+    assert.equal(!!name, !!CREEP_LOOKS[kind][element]?.width, `${kind}-${element}`);
+    if (name) assert.ok(existsSync(new URL(`../client/assets/creep-${kind}-${element}.webp`, import.meta.url)));
+  }));
+  const g = new Game({ size: 4, sandbox: true });
+  g.addPlayer('a');
+  g.start();
+  g.sandboxCreeps(FINAL_BOSS, 0, 25, 1, false);
+  g.step();
+  const s = decodeSnapshot(encodeSnapshot(g, []));
+  assert.deepEqual([s.kind[0], s.element[0]], [FINAL_BOSS, NEUTRAL]);
 });
 
 test('the changelog starts with the current version', () => {
@@ -299,7 +333,7 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
     slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
   });
   const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
-  g.creeps = [creep(0, GHOUL, out - 1), creep(1, GHOUL, 5)];
+  g.creeps = [creep(0, WALKER, out - 1), creep(1, WALKER, 5)];
   assert.ok(g.cast(0, FROST, ...at));
   assert.ok(!g.cast(0, FROST, ...at), 'cooling down');
   assert.ok(!g.cast(0, CATACLYSM, NaN, 0) && !g.cast(0, CATACLYSM, -1, 0), 'outside');
@@ -307,7 +341,7 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
   assert.ok(Math.abs(g.creeps[0].dist - (out - 1) - 2) < 0.3, 'half as fast');
   assert.ok(Math.abs(g.creeps[1].dist - 5 - 4) < 0.3, 'the others walk on');
 
-  g.creeps = [creep(0, GOLEM, out), ...Array.from({ length: 20 }, (_, i) => creep(i + 1, GHOUL, out - 1))];
+  g.creeps = [creep(0, BOSS, out), ...Array.from({ length: 20 }, (_, i) => creep(i + 1, WALKER, out - 1))];
   const before = p.score;
   assert.ok(g.cast(0, CATACLYSM, ...at));
   seconds(CATACLYSM_DELAY - 0.1);
@@ -316,14 +350,14 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
   assert.equal(g.creeps.filter((c) => c.hp < 1000).length, CATACLYSM_LIMIT);
   assert.ok(Math.abs(g.creeps[0].hp - 950) < 1e-6, 'golems lose little');
   assert.ok(p.score > before, 'counts as contribution');
-  g.creeps = [creep(0, GHOUL, 5)];
+  g.creeps = [creep(0, WALKER, 5)];
   p.spells[CATACLYSM] = 0;
   assert.ok(g.cast(0, CATACLYSM, cellX[7], cellY[7]));
   seconds(1);
   assert.ok(Math.abs(g.creeps[0].hp - 400) < 1e-6, 'the ward does not weaken it');
 
   assert.ok(g.learn(0, WARDBANE) && g.learn(0, BANISH));
-  g.creeps = [creep(0, GHOUL, 5)];
+  g.creeps = [creep(0, WALKER, 5)];
   assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0]);
   assert.ok(g.cast(0, WARDBANE, cellX[5], cellY[5]));
   seconds(0.5);
@@ -331,7 +365,7 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
   seconds(WARDBANE_SECONDS);
   assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0], 'the ward comes back');
 
-  g.creeps = [creep(0, GOLEM, out), creep(1, GHOUL, out)];
+  g.creeps = [creep(0, BOSS, out), creep(1, WALKER, out)];
   assert.ok(g.cast(0, BANISH, ...at));
   seconds(0.1);
   assert.ok(g.creeps[0].dist > out && g.creeps[1].dist < 1, 'golems stay, the others start again');
