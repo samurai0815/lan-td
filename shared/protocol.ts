@@ -1,0 +1,91 @@
+import type { MapSize } from './map.ts';
+
+export type Phase = 'waiting' | 'running' | 'won' | 'lost';
+
+export type ClientMessage =
+  | { t: 'hello'; name: string; key: string }
+  | { t: 'start' }
+  | { t: 'build'; kind: number; x: number; y: number }
+  | { t: 'upgrade'; id: number };
+
+export interface TowerView { id: number; kind: number; level: number; x: number; y: number; owner: number }
+export interface PlayerView { name: string; gold: number; plot: number; online: boolean }
+
+export type ServerMessage =
+  /** Sent on join and after a restart; replaces everything the client knows. */
+  | { t: 'welcome'; you: number; size: MapSize; towers: TowerView[] }
+  | { t: 'full' }
+  | { t: 'tower'; tower: TowerView }
+  | {
+      t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
+      /** Milliseconds the server spent per tick during the last second. */
+      tickAvg: number; tickMax: number;
+    };
+
+// Creeps are sent as binary snapshots, because there are hundreds of them:
+//   u32 tick, u16 creepCount, u16 shotCount
+//   per creep: u16 id, u8 kind (bit 7 = slowed), u16 distance * 32, u8 health (1..255)
+//   per shot:  u16 tower id, u16 creep id
+const HEADER = 8, CREEP = 6, SHOT = 4;
+export const DIST_SCALE = 32;
+
+export interface SnapshotSource {
+  tick: number;
+  creeps: { id: number; kind: number; dist: number; hp: number; maxHp: number; slowUntil: number }[];
+}
+
+export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffer {
+  const { creeps, tick } = src;
+  const buf = new ArrayBuffer(HEADER + creeps.length * CREEP + (shots.length / 2) * SHOT);
+  const v = new DataView(buf);
+  v.setUint32(0, tick);
+  v.setUint16(4, creeps.length);
+  v.setUint16(6, shots.length / 2);
+  let o = HEADER;
+  for (const c of creeps) {
+    v.setUint16(o, c.id);
+    v.setUint8(o + 2, c.kind | (c.slowUntil > tick ? 0x80 : 0));
+    v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE));
+    v.setUint8(o + 5, Math.max(1, Math.round((c.hp / c.maxHp) * 255)));
+    o += CREEP;
+  }
+  for (const s of shots) { v.setUint16(o, s); o += 2; }
+  return buf;
+}
+
+export interface Snapshot {
+  tick: number;
+  count: number;
+  id: Uint16Array;
+  kind: Uint8Array;
+  slowed: Uint8Array;
+  dist: Float32Array;
+  health: Float32Array; // 0..1
+  /** Creep id -> index into the arrays above. */
+  index: Map<number, number>;
+  /** Pairs of tower id, creep id. */
+  shots: Uint16Array;
+}
+
+export function decodeSnapshot(buf: ArrayBuffer): Snapshot {
+  const v = new DataView(buf);
+  const count = v.getUint16(4), shotCount = v.getUint16(6);
+  const s: Snapshot = {
+    tick: v.getUint32(0), count,
+    id: new Uint16Array(count), kind: new Uint8Array(count), slowed: new Uint8Array(count),
+    dist: new Float32Array(count), health: new Float32Array(count),
+    index: new Map(), shots: new Uint16Array(shotCount * 2),
+  };
+  let o = HEADER;
+  for (let i = 0; i < count; i++, o += CREEP) {
+    s.id[i] = v.getUint16(o);
+    const k = v.getUint8(o + 2);
+    s.kind[i] = k & 0x7f;
+    s.slowed[i] = k >> 7;
+    s.dist[i] = v.getUint16(o + 3) / DIST_SCALE;
+    s.health[i] = v.getUint8(o + 5) / 255;
+    s.index.set(s.id[i], i);
+  }
+  for (let i = 0; i < s.shots.length; i++, o += 2) s.shots[i] = v.getUint16(o);
+  return s;
+}

@@ -1,0 +1,26 @@
+{
+  "name": "lan-td",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "tsx server/main.ts",
+    "stress": "tsx server/main.ts --size 16 --stress 500",
+    "loadtest": "tsx tools/loadtest.ts",
+    "test": "tsx --test test/*.test.ts",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "pixi.js": "^8.24.0",
+    "tsx": "^4.23.16",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
+  }
+}
