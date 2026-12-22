@@ -26,6 +26,12 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] The cottage in the treeline, Wardbane, Banish, one book per player (attack speed or range), six looks for Cataclysm
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
 - [x] New creeps (version 0.10.0): a family per element, a boss per element, and a last boss without one
+- [ ] Idea, not planned in detail yet: Cataclysm does something different for each element, not only looks different.
+  - Wanted: fire burns (damage over time) in a big area, water slows extremely in a big area, "and so on".
+  - Suggested for the rest: earth stuns, air throws back a little, light weakens, dark takes a share of the current health.
+  - To settle first: today it is the same for everyone on purpose, and the first element decides which one a player gets.
+    Water must stay different from Frost. Throwing back or slowing only the front of a wave makes it denser (see Banish).
+    Bosses need a limit for each effect. Bots must learn it, and all six should be worth the same 750 gold.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
