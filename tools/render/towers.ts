@@ -78,25 +78,31 @@ export function tower(kind: number, level: number, time: number): THREE.Object3D
   return g;
 }
 
-/** Stone arch over the track, open towards +x, with a glowing veil. */
-export function gate(color: number): THREE.Object3D {
-  const g = new THREE.Group();
-  const veil = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.5).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, toneMapped: false }));
-  veil.position.set(-0.1, 0.65, 0);
-  g.add(veil);
+/**
+ * Stone arch over the track, open towards +x; the game draws the veil. The front is the pillar that stands
+ * before the creeps, the back is everything behind them, with the shadow of both.
+ */
+export function gate(color: number, front: boolean): THREE.Object3D {
+  const g = new THREE.Group(), back = new THREE.Group(), near = new THREE.Group();
   const glow = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-  for (const z of [-0.68, 0.68]) {
-    part(g, rough(new THREE.BoxGeometry(0.62, 0.3, 0.5, 2, 1, 2), 0.05), DARK_STONE, 0, 0.1, z);
-    for (let i = 0; i < 4; i++) part(g, rough(new THREE.BoxGeometry(0.44 - i * 0.02, 0.37, 0.36), 0.05, i), STONE, 0, 0.4 + i * 0.36, z);
-    part(g, rough(new THREE.ConeGeometry(0.3, 0.6, 4).rotateY(Math.PI / 4), 0.03), DARK_STONE, 0, 1.95, z);
-    part(g, new THREE.OctahedronGeometry(0.1), glow, 0.26, 1.15, z);
-    part(g, drum(0.3, 0.3, 0.06), GOLD, 0, 1.64, z);
+  for (const [to, z] of [[back, -1.02], [near, 1.02]] as const) {
+    part(to, rough(new THREE.BoxGeometry(0.76, 0.36, 0.6, 2, 1, 2), 0.05), DARK_STONE, 0, 0.12, z);
+    for (let i = 0; i < 5; i++) part(to, rough(new THREE.BoxGeometry(0.54 - i * 0.02, 0.43, 0.44 - i * 0.01), 0.05, i), STONE, 0, 0.48 + i * 0.42, z);
+    part(to, rough(new THREE.ConeGeometry(0.38, 0.8, 4).rotateY(Math.PI / 4), 0.03), DARK_STONE, 0, 2.84, z);
+    part(to, new THREE.OctahedronGeometry(0.13), glow, 0.32, 1.6, z);
+    part(to, new THREE.OctahedronGeometry(0.07), glow, 0.32, 1.0, z);
+    part(to, drum(0.37, 0.37, 0.07), GOLD, 0, 2.42, z);
   }
-  for (let i = 0; i < 5; i++) { // arch
-    const a = Math.PI * (0.1 + i * 0.2);
-    part(g, rough(new THREE.BoxGeometry(0.4, 0.3, 0.36), 0.04, i + 5), i === 2 ? DARK_STONE : STONE, 0, 1.4 + Math.sin(a) * 0.42, Math.cos(a) * 0.55).rotation.x = -a + Math.PI / 2;
+  for (let i = 0; i < 7; i++) { // arch
+    const a = Math.PI * (0.07 + i * 0.143);
+    part(back, rough(new THREE.BoxGeometry(0.48, 0.36, 0.42), 0.04, i + 5), i === 3 ? DARK_STONE : STONE, 0, 2.08 + Math.sin(a) * 0.6, Math.cos(a) * 0.86).rotation.x = -a + Math.PI / 2;
   }
-  part(g, new THREE.OctahedronGeometry(0.13), glow, 0.24, 1.84, 0);
+  part(back, new THREE.OctahedronGeometry(0.17), glow, 0.3, 2.68, 0);
+  if (front) return near;
+  near.traverse((o) => { // only its shadow
+    if (o instanceof THREE.Mesh) { o.material = (o.material as THREE.Material).clone(); o.material.colorWrite = o.material.depthWrite = false; }
+  });
+  g.add(back, near);
   return g;
 }
 

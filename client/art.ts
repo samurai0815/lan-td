@@ -15,7 +15,7 @@ export interface Art {
   death: Texture[][][][];
   /** [kind][level][frame] */
   towers: Texture[][][];
-  gates: { entrance: Texture; exit: Texture };
+  gates: { entrance: Texture[]; exit: Texture[] };
   /** Stone that floats around the vortex, one turn. */
   runeStone: Texture[];
   /** White dot with a soft edge, to be tinted. */
@@ -59,7 +59,7 @@ export async function createArt(renderer: Renderer): Promise<Art> {
     walk: creep(0, WALK),
     death: creep(WALK, DEATH),
     towers: TOWERS.map((_, kind) => LEVEL_DAMAGE.map((_, level) => cut(towers, TOWER, kind, level * TOWER_FRAMES, TOWER_FRAMES))),
-    gates: { entrance: cut(entrance, GATE, 0, 0, 1)[0], exit: cut(exit, GATE, 0, 0, 1)[0] },
+    gates: { entrance: cut(entrance, GATE, 0, 0, 2), exit: cut(exit, GATE, 0, 0, 2) },
     runeStone: cut(stone, RUNE_STONE, 0, 0, RUNE_FRAMES),
     glow: draw((g) => {
       for (let r = 16; r > 0; r--) g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.018 + 0.1 * (1 - r / 16) ** 2 });

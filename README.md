@@ -1,7 +1,7 @@
 # LAN TD
 
 Co-op tower defence for LAN parties: 1-16 players, one double spiral, everything in the browser.
-Current state: **step 3, complete game**, ready for the first playtest. Sounds are made in
+Complete and ready for the first playtest; the plan is in [CLAUDE.md](CLAUDE.md). Sounds are made in
 code and from free CC0 recordings; the graphics come from code and free CC0 models.
 
 ## Start
@@ -22,35 +22,10 @@ and ends the game. If the host leaves, the next player takes over. The map grows
 full. Click a free plot to move there. Players who join a running game get gold for what they
 missed; after a crash or reload you get your plot and towers back.
 
-## Rules
+## Playing
 
-- Everyone shares one pool of lives. Survive 25 waves; every 5th brings golems that cost 5 lives each.
-- Creeps walk to the centre and back out. On the way in a **ward** absorbs most of the damage;
-  the portal in the centre removes it.
-- You choose an element at the start, at wave 6 and at wave 12. You can still change the first one
-  until you build your first tower. Two elements together unlock a
-  combined tower, so everyone ends up with 6 of the 21 towers.
-- Every wave has an element. Light beats Dark beats Water beats Fire beats Air beats Earth beats Light:
-  50% more damage in that direction, 35% less against it.
-- Knights take 40% less damage from towers that do not ignore armour. Shamans heal creeps near them,
-  except burning or cursed ones.
-- Kill gold: 75% is split equally, 25% by contribution at the start of the next wave. Contribution
-  counts damage, and the extra damage that slows, weakening and auras enabled.
-- If a player leaves, the others can use that plot and those towers, but not sell them.
+Rules, controls, towers, costs and waves: [GUIDE.md](GUIDE.md).
 
-## Controls
-
-| Input | Action |
-|---|---|
-| 1-6 | pick a tower, then left-click to build |
-| Left-click a tower | select; then U upgrade, T change target, S sell |
-| Right-click, Esc | cancel |
-| Click a player in the list | give 50 gold |
-| Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
-| Space | switch between your own plot and the whole map |
-| F | show frame rate and server load |
-
-Your plot is yellow. Green plots are unclaimed and open to everyone.
 To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so on.
 
 ## Development
@@ -75,7 +50,7 @@ Its changelog is `CHANGELOG.md`; every version needs an entry there.
   and Quaternius, see `tools/render/models/README.md`.
   Icons, portraits, panel frame and title picture come from the same scenes. Fonts: Cinzel and Alegreya Sans
   (SIL Open Font License, texts in `client/assets/OFL-*.txt`).
-- `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
+- `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `gates.ts`, `vortex.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 
 ### Balancing
@@ -92,4 +67,4 @@ Bots play complete games on all but two processor cores:
     npm run balance -- calibrate   # suggests PLAYER_SCALING
 
 `--games n` sets the number of games per case. `tune` and `calibrate` only print values; copy them
-into `shared/data.ts`. After changing rules or towers, run `tune` first and `calibrate` last.
+into `shared/data.ts`, then run `npm run guide` to update the tables in `GUIDE.md`. After changing rules or towers, run `tune` first and `calibrate` last.

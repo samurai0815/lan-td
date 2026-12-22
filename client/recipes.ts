@@ -184,15 +184,6 @@ function bossFalls(): Mix {
   m.noise('lowpass', [[0, 700], [2.6, 100]], [[0, 0], [0.1, 0.6], [1, 0.3], [2.7, 0]], { at: 0.9, room: 0.3 });
   return m;
 }
-function footstep(): Mix {
-  const m = new Mix(0.9, 0.6);
-  boom(m, 0, 75, 34, 0.45, 1);
-  m.clip('thud', { gain: 0.7, speed: 0.5 });
-  m.clip('stone', { from: 0.2, gain: 0.35, speed: 0.6, lowpass: 1800 });
-  m.clip('pebbles', { at: 0.1, from: 0.2, gain: 0.12, speed: 0.8 });
-  return m;
-}
-
 /** Drums before a boss: like a heart that beats faster. */
 export const DRUM_SECONDS = 8;
 function bossDrums(): Mix {
@@ -247,7 +238,6 @@ export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
   ...Object.entries(DEATHS).map(([kind, build]): [string, number, () => Mix] => [`death${kind}`, 0.08, make(1, 0.5, build)]),
   [`death${GOLEM}`, 0.24, bossFalls],
-  ['footstep', 0.1, footstep],
   ['drums', 0.17, bossDrums],
   ['boss', 0.3, bossArrives],
   ...TOWERS.map((_, k): [string, number, () => Mix] => [`place${k}`, 0.16, () => placing(k)]),

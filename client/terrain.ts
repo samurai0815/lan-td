@@ -1,7 +1,8 @@
-// The board: rendered ground, plots with names, gates and the place of the vortex.
+// The board: rendered ground, plots with names, and the places of the gates and the vortex.
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { BUILD, type GameMap } from '../shared/map.ts';
-import { loadGround, type Art } from './art.ts';
+import { loadGround } from './art.ts';
+import type { Gates } from './gates.ts';
 import { GROUND } from './sheets.ts';
 import type { Vortex } from './vortex.ts';
 import { css, HALF_H, HALF_W, screenX, screenY } from './view.ts';
@@ -24,11 +25,10 @@ export class Terrain {
   private readonly ground = new Sprite();
   private readonly plots = new Graphics();
   private readonly labels = new Container();
-  private gates: Sprite[] = [];
   private shown = '';
   private map!: GameMap;
 
-  constructor(private readonly things: Container, private readonly art: Art, private readonly vortex: Vortex) {
+  constructor(private readonly gates: Gates, private readonly vortex: Vortex) {
     this.layer.addChild(this.ground, this.plots, vortex.pit, this.labels);
   }
 
@@ -47,14 +47,7 @@ export class Terrain {
     this.shown = '';
     const cx = map.cellX[map.centre], cy = map.cellY[map.centre];
     this.vortex.place(screenX(cx, cy), screenY(cx, cy), cx + cy);
-    for (const s of this.gates) s.destroy();
-    this.gates = [[this.art.gates.entrance, 0] as const, [this.art.gates.exit, map.cellX.length - 1] as const].map(([texture, i]) => {
-      const s = new Sprite(texture), x = map.cellX[i], y = map.cellY[i];
-      s.position.set(screenX(x, y), screenY(x, y));
-      s.zIndex = x + y;
-      this.things.addChild(s);
-      return s;
-    });
+    this.gates.place(map);
   }
 
   /** Colours the plots by owner. Only redraws when something changed. */

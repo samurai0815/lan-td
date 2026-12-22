@@ -1,0 +1,175 @@
+# How to play LAN TD
+
+## The short version
+
+1. Pick an element and build towers on your own plot (yellow).
+2. Monsters walk the spiral to the centre and come back out on the other track. Whatever gets out costs lives.
+3. All players share the lives. Survive 25 waves together.
+4. At waves 6 and 12 you pick another element. Two elements together unlock a stronger, combined tower.
+5. A few fully upgraded towers beat many small ones.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| 1-6 | pick a tower, then left-click to build |
+| Left-click a tower | select; then U upgrade, T change target, S sell |
+| Right-click, Esc | cancel |
+| Click a player in the list | give 50 gold |
+| Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
+| Space | switch between your own plot and the whole map |
+| F | show frame rate and server load |
+
+Your plot is yellow. Green plots are unclaimed and open to everyone.
+
+## Which tower is the strongest?
+
+**Swamp** (Water + Earth). It slows a whole group by up to half and has the highest damage against a crowd.
+Fully upgraded it costs 1,200 gold.
+
+- **Best for little gold: Water.** One element, 480 gold in total, slows, and is almost as good per gold as Swamp.
+- **Most damage against a single monster:** Tomb, which also stuns (but not golems).
+- **Best against golems in later waves:** Abyss. Every hit takes a share of their current health, even at level 1.
+- **Best against knights:** Earth, Sunlance and Eclipse ignore armour.
+- **Best against shamans:** Dark and every tower with damage over time stop the healing.
+- **Wellspring and Crystal never shoot.** They make the towers around them stronger, so put them in the middle
+  of your best ones. Several of the same kind do not add up.
+
+## Costs
+
+<!-- costs -->
+| Tower | Build | Level 2 | Level 3 | All together |
+| --- | ---: | ---: | ---: | ---: |
+| One element | 60 | 120 | 300 | **480** |
+| Two elements | 150 | 300 | 750 | **1,200** |
+<!-- end -->
+
+Each level multiplies the damage: level 2 does 3.3 times and level 3 does 10 times the damage of level 1.
+Selling gives back 75%.
+
+## All towers
+
+At level 3, best value first.
+
+- **Value for gold** comes from complete games played by bots, for groups of 4 to 16. 100% is average. It counts
+  damage and the extra damage that slowing, weakening and support made possible. People play differently, so
+  take it as a hint.
+- **Full crowd** is the most it can do, with as many monsters around as it can hit.
+- Both damage columns are without armour, elements and the ward.
+
+<!-- towers -->
+| Tower | Elements | Total cost | Value for gold | Damage/s, one monster | Damage/s, full crowd | Range | Special (level 1/2/3) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **Swamp** | Water + Earth | 1,200 | 152% | 510 | 2,040 | 3.5 | hits up to 4 within 1.9 tiles; slows by 35/43/50% |
+| **Water** | Water | 480 | 142% | 400 | 400 | 4 | slows by 25/32/40% |
+| **Steam** | Fire + Water | 1,200 | 131% | 490 | 1,960 | 3.5 | hits up to 4 within 1.2 tiles; slows by 20/27/35% |
+| **Blizzard** | Water + Air | 1,200 | 121% | 228 | 911 | 4.8 | hits 4; slows by 25/32/40% |
+| **Light** | Light | 480 | 118% | 141 | 423 | 4 | hits 3 |
+| **Wellspring** | Water + Light | 1,200 | 110% | - | - | 3.5 | towers in range shoot 25/40/60% faster |
+| **Abyss** | Water + Dark | 1,200 | 110% | 360 | 360 | 4 | plus 6% of current health (golems 1.2%) |
+| **Lightning** | Air + Light | 1,200 | 102% | 169 | 844 | 5 | hits 5 |
+| **Earth** | Earth | 480 | 100% | 325 | 325 | 3.2 | ignores armour |
+| **Magma** | Fire + Earth | 1,200 | 98% | 245 | 1,610 | 3 | hits up to 4 within 1.5 tiles; damage over time, stops healing |
+| **Sunlance** | Fire + Light | 1,200 | 98% | 467 | 467 | 7 | ignores armour |
+| **Fire** | Fire | 480 | 94% | 140 | 560 | 3.5 | hits up to 4 within 1.5 tiles |
+| **Crystal** | Earth + Light | 1,200 | 93% | - | - | 3.5 | towers in range deal 25/40/60% more damage |
+| **Sandstorm** | Earth + Air | 1,200 | 90% | 171 | 683 | 4 | hits up to 4 within 1.5 tiles; target takes 12/18/25% more damage from everyone |
+| **Eclipse** | Light + Dark | 1,200 | 84% | 260 | 260 | 4.5 | target takes 20/30/40% more damage from everyone; ignores armour |
+| **Air** | Air | 480 | 77% | 138 | 138 | 5.5 | nothing, just fast |
+| **Wildfire** | Fire + Air | 1,200 | 74% | 123 | 588 | 4.5 | hits 3; damage over time, stops healing |
+| **Tomb** | Earth + Dark | 1,200 | 73% | 690 | 690 | 3.5 | stuns for 0.6/0.8/1 s, not golems |
+| **Dark** | Dark | 480 | 72% | 89 | 177 | 4 | damage over time, stops healing |
+| **Hellfire** | Fire + Dark | 1,200 | 68% | 190 | 760 | 4 | hits up to 4 within 1.9 tiles |
+| **Plague** | Air + Dark | 1,200 | 68% | 91 | 683 | 4.5 | hits up to 4 within 1.5 tiles; damage over time, stops healing |
+<!-- end -->
+
+You end up with three elements, and so with 6 of the 21 towers: three with one element and three with two.
+Water + Earth + Fire, for example, gives you Swamp, Steam and Magma.
+
+## Elements
+
+Every wave has an element. Your towers do 50% more damage to the element they are strong against and 35% less to
+the one they are weak against. For combined towers it is the average of both.
+
+<!-- elements -->
+| Element | Strong against | Weak against |
+| --- | --- | --- |
+| Fire | Air | Water |
+| Water | Fire | Dark |
+| Earth | Light | Air |
+| Air | Earth | Fire |
+| Light | Dark | Earth |
+| Dark | Water | Light |
+<!-- end -->
+
+The first element can still be changed until you build your first tower.
+
+## Monsters
+
+<!-- monsters -->
+| Monster | Speed (tiles/s) | Lives lost | Special |
+| --- | ---: | ---: | --- |
+| Ghouls | 4 | 1 |  |
+| Wolves | 6 | 1 | fast |
+| Imps | 4.5 | 0.5 | come in large numbers |
+| Knights | 3.5 | 1 | take 40% less damage, unless the tower ignores armour |
+| Shamans | 4 | 1 | heal the monsters around them |
+| Golem | 3 | 5 | very tough, cannot be stunned |
+<!-- end -->
+
+**The ward:** on the way in, a ward absorbs 58% of all damage. The vortex in the centre removes it, so towers do
+far more on the way back.
+
+## Waves
+
+For 8 players on normal difficulty. The number of monsters grows with the players. The elements are different in every game.
+
+<!-- waves -->
+| Wave | Monsters | Number | Health each | Gold per player |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Ghouls | 64 | 43 | 60 |
+| 2 | Wolves | 64 | 74 | 89 |
+| 3 | Imps | 160 | 60 | 97 |
+| 4 | Knights | 48 | 220 | 105 |
+| 5 | Ghouls + Golem | 32 + 2 | 302 + 3,870 | 114 |
+| 6 | Ghouls | 64 | 399 | 123 |
+| 7 | Knights | 48 | 512 | 134 |
+| 8 | Imps | 160 | 258 | 145 |
+| 9 | Ghouls | 64 | 801 | 158 |
+| 10 | Ghouls + Golem | 32 + 2 | 983 + 12,580 | 171 |
+| 11 | Knights | 48 | 1,190 | 186 |
+| 12 | Imps | 160 | 576 | 201 |
+| 13 | Ghouls | 64 | 1,730 | 219 |
+| 14 | Wolves | 64 | 1,640 | 237 |
+| 15 | Ghouls + Golem | 32 + 2 | 2,440 + 31,170 | 257 |
+| 16 | Imps | 160 | 1,150 | 279 |
+| 17 | Ghouls | 64 | 3,380 | 303 |
+| 18 | Wolves | 64 | 3,170 | 329 |
+| 19 | Ghouls + Shamans | 48 + 16 | 3,150 + 3,150 | 357 |
+| 20 | Ghouls + Golem | 32 + 2 | 5,390 + 69,030 | 387 |
+| 21 | Ghouls | 64 | 6,270 | 420 |
+| 22 | Wolves | 64 | 5,820 | 455 |
+| 23 | Ghouls + Shamans | 48 + 16 | 5,730 + 5,730 | 494 |
+| 24 | Knights | 48 | 9,740 | 536 |
+| 25 | Ghouls + Golem | 32 + 2 | 11,230 + 143,790 | 582 |
+<!-- end -->
+
+<!-- income -->
+Over all 25 waves that is about **6,600 gold per player**, including the 200 you start with, if nothing escapes. Enough for about five fully upgraded towers with two elements.
+<!-- end -->
+
+## Gold
+
+- 75% of the gold for kills is split equally. 25% goes by contribution, at the start of the next wave.
+- Contribution counts damage, and the extra damage that slows, weakening and support towers made possible.
+- Every new wave also pays everyone a fixed amount.
+- Whoever joins late gets gold for what they missed.
+- If a player leaves, the others can use that plot and those towers, but not sell them.
+
+## Trying things out
+
+Start the server with `npm run showcase`. The lobby then has two more buttons:
+
+- **Test mode** shows all towers and monsters at once. Click one to hear it.
+- **Sandbox** lets you build for free. In the panel at the top right you send a whole wave, or click one of the six
+  monster pictures at the bottom to send just that one. Strength, element, number and starting point are set above them.

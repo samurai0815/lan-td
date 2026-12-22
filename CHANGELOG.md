@@ -2,6 +2,11 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.8.0 (22 December 2026)
+- Bigger gates with a moving veil that lights up when a monster goes through
+- Golems no longer make footstep sounds
+- A guide with all towers, costs, monsters and waves: GUIDE.md
+
 ## 0.7.0 (22 December 2026)
 - Sandbox: build every tower for free and send any monster or wave at the push of a button
 - Shots follow their target instead of landing behind it, and the deadly shot is always visible

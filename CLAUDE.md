@@ -1,0 +1,80 @@
+# LAN TD
+
+Co-op tower defence in the browser for a LAN party at the end of February 2027. This file holds the plan, the
+decisions and the vocabulary. Keep it current: when something is finished or decided, change it here in the same commit.
+
+| Question | Where |
+|---|---|
+| How is it played, what do towers cost and do? | `GUIDE.md` (tables are generated: `npm run guide`) |
+| How do I start, build, test and balance it? Which file does what? | `README.md` |
+| What changed in which version? | `CHANGELOG.md` (also shown on the start screen) |
+| All numbers of the game | `shared/data.ts`, the only source |
+
+## Goal
+
+- Usually 8 players, sometimes 10 to 12. It must work with 1 to 16 and be winnable with 4.
+- A little trickier than average: the players know games well, but are no tower defence veterans.
+- One server on a wired network, everyone else only needs a browser. No accounts, no internet during the party.
+- No money is spent: own code and free assets only (CC0, OFL). Nothing copied from other games.
+
+## Plan
+
+Done: rules, network, balancing with bots, graphics, sounds, start screen, sandbox, guide.
+
+- [ ] First playtest with at least 4 people, by 7 February 2027
+- [ ] Rebalance with what we saw there
+- [ ] Second playtest and rehearsal with the real network, by 20 February 2027
+- [ ] Version 1.0.0 for the party
+- [ ] Start on Windows, following `INSTALL-WINDOWS.txt`: never tried so far
+
+To watch in the playtest:
+
+- Groups of 8 and more rarely lose lives before wave 18 (bots). Too easy for too long?
+- Swamp and Water are strong; Hellfire, Plague, Dark, Tomb and Wildfire are weak per gold.
+- Abyss takes 1.2% of a golem's current health per hit on every level. Do many cheap ones beat the late bosses?
+- Are 45 seconds enough to build before the first wave?
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Browser game instead of a Warcraft 3 or StarCraft 2 mod | nothing to install for guests, 16 players, full control over the rules |
+| Double spiral: in on one track, out on the other | every plot sees every creep twice |
+| Ward until the centre | otherwise the outer plots kill nearly everything and the inner players have nothing to do |
+| Kill gold 75% equal, 25% by contribution | rewards good play without leaving anyone behind; contribution includes slows and support |
+| Splash hits at most 4 | otherwise it gets better and better with more players |
+| Three elements per player | nobody can build everything, so the team has to agree |
+| Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |
+| Pictures rendered in advance from 3D models | looks good and still runs at 60 fps with 500 creeps |
+| No music, no footsteps | people play their own music; constant sounds get annoying |
+| Trees and landscape stay as they are | they are liked |
+
+## Vocabulary
+
+Use these words in code, texts and discussions. Where players read another word, it is given in brackets.
+
+- **creep** (monster): walks the track. Kinds: ghoul, wolf, imp, knight, shaman, golem. The **golem** is the **boss**.
+- **track**: the path. **Inbound** leads from the **entrance** (orange gate) to the centre, **outbound** back to the **exit** (blue gate).
+- **portal** (vortex): the centre, where inbound becomes outbound.
+- **ward**: absorbs most of the damage on the inbound track; the portal takes it away.
+- **plot**: the building area of one player. 0 is the outermost.
+- **element**: fire, water, earth, air, light, dark. Each beats one other. Every wave has one, every player collects three.
+- **single / dual tower**: made of one or two elements. **Level** 1 to 3; in code 0 to 2.
+- **aura tower** (support): Wellspring and Crystal. Never shoots, strengthens towers in range.
+- **splash**, **burn** (damage over time), **slow**, **weaken** (takes more damage), **stun**, **pierce** (ignores armour): what a hit can do.
+- **credit / contribution**: damage a tower made possible, including its share for slows, weakening and auras. Decides the 25%.
+- **lives**: shared by all. **Bounty**: gold for one kill.
+- **showcase** ("Test mode"): shows everything at once. **Sandbox**: free building, creeps on demand. Both need `--test`.
+- **snapshot**: state of all creeps, sent 10 times per second. Clients draw slightly in the past, between two snapshots.
+- **bake**: render the models to the pictures in `client/assets`.
+
+## Working on it
+
+- Before a commit: `npm run check` and `npm test`. After changes to drawing or rules also `npm run loadtest`.
+- After changes to `shared/data.ts`: `npm run guide`; after changes to rules or towers also `npm run balance`.
+- Version in `package.json`: patch for fixes, minor for features. Every version gets an entry in `CHANGELOG.md`,
+  written for players.
+- Look at visual changes in the running game (`npm run showcase`), not only in the code.
+- Releases on GitHub (tag `vX.Y.Z`) are what the friends download. Publish only what has been tried and approved.
+- The repository is meant to be public: no names, addresses, tokens or local paths in files or commits.
+- Code: plain TypeScript, few dependencies, comments explain why. Text for players is short, simple English.

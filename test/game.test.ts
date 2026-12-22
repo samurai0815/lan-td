@@ -7,6 +7,7 @@ import {
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
+import { filled, readGuide } from '../tools/guide.ts';
 import { decodeSnapshot, DIST_SCALE, encodeSnapshot } from '../shared/protocol.ts';
 
 for (const size of MAP_SIZES) {
@@ -274,4 +275,8 @@ test('sandbox: free towers, creeps on request, no waves by themselves and no def
 test('the changelog starts with the current version', () => {
   const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
   assert.equal(/^## (\S+)/m.exec(read('CHANGELOG.md'))![1], JSON.parse(read('package.json')).version);
+});
+
+test('the tables in the guide match the game; otherwise run `npm run guide`', () => {
+  assert.equal(filled(readGuide()), readGuide());
 });

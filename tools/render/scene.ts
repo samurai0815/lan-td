@@ -56,8 +56,9 @@ function towerSheet(): string {
 function gatePicture(color: number): string {
   const scene = new THREE.Scene();
   addLights(scene, 4);
-  scene.add(shadowCatcher(0.45), gate(color));
-  return sheet(1, 1, GATE, scene, () => {});
+  const back = new THREE.Group().add(shadowCatcher(0.45), gate(color, false)), front = gate(color, true);
+  scene.add(back, front);
+  return sheet(2, 1, GATE, scene, (column) => { back.visible = !column; front.visible = !!column; });
 }
 
 function runeStonePicture(): string {

@@ -27,8 +27,8 @@ export const CREEP_LOOKS: CreepLook[] = [
 /** All towers in one picture: a row per type; columns are level * TOWER_FRAMES + frame. */
 export const TOWER: Frame = { width: 100, height: 126, anchorX: 42, anchorY: 102 };
 export const TOWER_FRAMES = 8;
-/** Entrance and exit, two single pictures. */
-export const GATE: Frame = { width: 144, height: 150, anchorX: 72, anchorY: 112 };
+/** Entrance and exit, a picture each: what stands behind the creeps, and the pillar in front of them. */
+export const GATE: Frame = { width: 200, height: 212, anchorX: 84, anchorY: 158 };
 /** Floats around the vortex; the frames are one turn. */
 export const RUNE_STONE: Frame = { width: 28, height: 44, anchorX: 14, anchorY: 22 };
 export const RUNE_FRAMES = 12;

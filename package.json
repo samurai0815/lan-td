@@ -12,6 +12,7 @@
     "loadtest": "tsx tools/loadtest.ts",
     "bake": "tsx tools/render/bake.ts",
     "balance": "tsx sim/balance.ts",
+    "guide": "tsx tools/guide.ts",
     "test": "tsx --test --test-timeout=20000 test/*.test.ts",
     "check": "tsc"
   },
@@ -29,5 +30,5 @@
     "three": "^0.188.0",
     "typescript": "^7.1.2"
   },
-  "version": "0.7.0"
+  "version": "0.8.0"
 }

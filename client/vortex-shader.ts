@@ -45,3 +45,14 @@ void main() {
   finalColor = vec4(min(color, 1.0) * alpha, alpha);
 }`;
 
+/** For a mesh in the game; the gates use it too. */
+export const VERTEX = `
+in vec2 aPosition;
+in vec2 aUV;
+out vec2 vUV;
+uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
+void main() {
+  vUV = aUV;
+  gl_Position = vec4((uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
+}`;
+

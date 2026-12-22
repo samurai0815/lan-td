@@ -1,22 +1,12 @@
 // The vortex in the centre, where the way in becomes the way out.
 import { Container, Mesh, MeshGeometry, Shader, Sprite, Texture } from 'pixi.js';
 import type { Art } from './art.ts';
-import { FRAGMENT } from './vortex-shader.ts';
+import { FRAGMENT, VERTEX } from './vortex-shader.ts';
 import { CIRCLE_H, CIRCLE_W } from './view.ts';
 
 /** Radius of the pit in tiles; matches the ring of stones in the ground picture. */
 const RADIUS = 1.02;
 const STONES = 6, ORBIT = 1.42;
-
-const VERTEX = `
-in vec2 aPosition;
-in vec2 aUV;
-out vec2 vUV;
-uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
-void main() {
-  vUV = aUV;
-  gl_Position = vec4((uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
-}`;
 
 /** Soft light that rises from the pit. */
 function beamTexture(): Texture {

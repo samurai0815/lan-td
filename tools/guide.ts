@@ -1,0 +1,69 @@
+// Fills the tables in GUIDE.md from shared/data.ts. Usage: npm run guide
+import { readFileSync, writeFileSync } from 'node:fs';
+import {
+  beats, BURN_SECONDS, CREEPS, ELEMENTS, KNIGHT_ARMOUR, LEVEL_COST, LEVEL_DAMAGE, playerScaling, SPLASH_LIMIT, START_GOLD, TOWERS,
+  waveBaseGold, waveGroups, waveHealth, waveKillGold, WAVES, type TowerType,
+} from '../shared/data.ts';
+
+const FILE = new URL('../GUIDE.md', import.meta.url);
+/** Contribution per gold in complete games of bots, 1 = average: the last column of `npm run balance -- towers`. */
+const VALUE = [0.94, 1.42, 1.00, 0.77, 1.18, 0.72, 1.31, 0.98, 0.74, 0.98, 0.68, 1.52, 1.21, 1.10, 1.10, 0.90, 0.93, 0.73, 1.02, 0.68, 0.84];
+
+const TOP = LEVEL_DAMAGE.length - 1;
+const number = (n: number): string => Math.round(n).toLocaleString('en-US');
+const round = (n: number): string => number(n < 1000 ? n : Math.round(n / 10) * 10);
+const percent = (n: number): string => `${Math.round(n * 100)}%`;
+const levels = (values: number[], unit = ''): string => values.join('/') + unit;
+const table = (head: string[], rows: string[][]): string => [head, head.map((h) => (h.endsWith(' ') ? '---:' : '---')), ...rows].map((r) => `| ${r.map((c) => c.trim()).join(' | ')} |`).join('\n');
+
+/** Damage per second against a lone creep. A burn is renewed there, so it never adds up. */
+const alone = (t: TowerType, level: number): number => t.damage * LEVEL_DAMAGE[level] * (1 / t.cooldown + (t.burn ?? 0) / BURN_SECONDS);
+/** The same against as many creeps as it can hit. */
+const crowd = (t: TowerType, level: number): number => (t.damage * LEVEL_DAMAGE[level] * (1 + (t.burn ?? 0)) * (t.splash ? SPLASH_LIMIT : t.targets ?? 1)) / t.cooldown;
+
+function special(t: TowerType): string {
+  const share = (values: number[]) => levels(values.map((v) => Math.round(v * 100)), '%');
+  return [
+    t.aura && `towers in range ${t.aura.type === 'speed' ? 'shoot' : 'deal'} ${share(t.aura.bonus)} ${t.aura.type === 'speed' ? 'faster' : 'more damage'}`,
+    t.splash && `hits up to ${SPLASH_LIMIT} within ${t.splash} tiles`,
+    t.targets && `hits ${t.targets}`,
+    t.slow && `slows by ${share(t.slow)}`,
+    t.weaken && `target takes ${share(t.weaken)} more damage from everyone`,
+    t.stun && `stuns for ${levels(t.stun, ' s')}, not golems`,
+    t.percent && `plus ${percent(t.percent)} of current health (golems ${(t.percent * 20).toFixed(1)}%)`,
+    t.burn && 'damage over time, stops healing',
+    t.pierce && 'ignores armour',
+  ].filter(Boolean).join('; ') || 'nothing, just fast';
+}
+
+const byValue = TOWERS.map((t, i) => ({ ...t, value: VALUE[i] })).sort((a, b) => b.value - a.value);
+const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
+const waves = Array.from({ length: WAVES }, (_, i) => i + 1);
+
+const parts: Record<string, () => string> = {
+  costs: () => table(['Tower', 'Build ', 'Level 2 ', 'Level 3 ', 'All together '], [
+    ['One element', ...LEVEL_COST.single.map(String), `**${number(sum(LEVEL_COST.single))}**`],
+    ['Two elements', ...LEVEL_COST.dual.map(String), `**${number(sum(LEVEL_COST.dual))}**`],
+  ]),
+  towers: () => table(['Tower', 'Elements', 'Total cost ', 'Value for gold ', 'Damage/s, one monster ', 'Damage/s, full crowd ', 'Range ', 'Special (level 1/2/3)'], byValue.map((t) => [
+    `**${t.name}**`, t.elements.map((e) => ELEMENTS[e].name).join(' + '), number(sum(t.elements.length === 1 ? LEVEL_COST.single : LEVEL_COST.dual)), percent(t.value),
+    t.aura ? '-' : round(alone(t, TOP)), t.aura ? '-' : round(crowd(t, TOP)), String(t.range), special(t),
+  ])),
+  elements: () => table(['Element', 'Strong against', 'Weak against'], ELEMENTS.map((e, i) => [e.name, ELEMENTS[beats(i)].name, ELEMENTS.find((_, o) => beats(o) === i)!.name])),
+  monsters: () => table(['Monster', 'Speed (tiles/s) ', 'Lives lost ', 'Special'], CREEPS.map((c, i) => [c.name, String(c.speed), String(c.lives),
+    ['', 'fast', 'come in large numbers', `take ${percent(1 - KNIGHT_ARMOUR)} less damage, unless the tower ignores armour`, 'heal the monsters around them', 'very tough, cannot be stunned'][i]])),
+  waves: () => table(['Wave ', 'Monsters', 'Number ', 'Health each ', 'Gold per player '], waves.map((w) => {
+    const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8);
+    return [String(w), groups.map((g) => CREEPS[g.kind].name).join(' + '), groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
+  })),
+  income: () => `Over all ${WAVES} waves that is about **${number(Math.round((START_GOLD + sum(waves.map((w) => waveBaseGold(w) + waveKillGold(w)))) / 100) * 100)} gold per player**, `
+    + `including the ${START_GOLD} you start with, if nothing escapes. Enough for about five fully upgraded towers with two elements.`,
+};
+
+/** The guide with fresh tables. */
+export function filled(text: string): string {
+  return text.replace(/(<!-- (\w+) -->\n)[^]*?(<!-- end -->)/g, (_, start, name, end) => `${start}${parts[name]()}\n${end}`);
+}
+export const readGuide = (): string => readFileSync(FILE, 'utf8');
+
+if (process.argv[1]?.endsWith('guide.ts')) writeFileSync(FILE, filled(readGuide()));

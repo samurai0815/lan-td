@@ -16,6 +16,7 @@ import {
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
+import { Gates } from './gates.ts';
 import { creepIcon, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
@@ -33,11 +34,11 @@ const art = await createArt(app.renderer);
 const world = new Container();
 // Towers, creeps and decoration share a layer, sorted from back to front.
 const marks = new Graphics(), things = new Container({ sortableChildren: true }), healthBars = new Graphics();
-// Glow of the towers and the vortex; one additive layer, so that it stays one draw call
+// Glow of the towers, the gates and the vortex; one additive layer, so that it stays one draw call
 const lights = new Container();
 lights.blendMode = 'add';
 const vortex = new Vortex(things, lights, art);
-const terrain = new Terrain(things, art, vortex), effects = new Effects(art);
+const gates = new Gates(things, lights, art), terrain = new Terrain(gates, vortex), effects = new Effects(art);
 // Names of the towers in the showcase
 const names = new Container();
 world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars, names);
@@ -707,6 +708,13 @@ function walkTo(m: GameMap, id: number, c: ShownCreep, dist: number): void {
   s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / CREEP_LOOKS[kind].stride + id * 0.37) % 1) * WALK)];
 }
 
+/** Creeps fade in and out over this many tiles at the gates. */
+const GATE_FADE = 0.7;
+function throughGate(gate: Gates['entrance'], kind: number, now: number): void {
+  gate.pulse(kind === GOLEM ? 1.4 : 0.8);
+  if (onScreen(gate.x, gate.y)) effects.spark(gate.x, gate.y - creepLift(kind), gate.color, kind === GOLEM ? 16 : 4, now, 80);
+}
+
 let drawnAt = 0;
 function drawCreeps(m: GameMap, now: number): void {
   const at = (now - clockOffset) / TICK_MS - DELAY_TICKS;
@@ -730,9 +738,11 @@ function drawCreeps(m: GameMap, now: number): void {
       c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
+      if (dist < 1.5) throughGate(gates.entrance, kind, now);
     }
     const s = c.sprite, warded = dist < m.centre;
     walkTo(m, id, c, dist);
+    s.alpha = Math.min(1, dist / GATE_FADE, (m.cellX.length - 1 - dist) / GATE_FADE);
     if (j !== undefined && to !== from) c.speed = (to.dist[i] - from.dist[j]) / ((to.tick - from.tick) * TICK_MS);
     const { x, y: ground } = c;
     c.bubble.visible = warded;
@@ -740,10 +750,6 @@ function drawCreeps(m: GameMap, now: number): void {
     if (c.dist < m.centre && !warded) { // the vortex takes the ward
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
-    }
-    // Two steps per stride of a golem, heard from nearby
-    if (kind === GOLEM && Math.floor(dist / look.stride * 2) !== Math.floor(c.dist / look.stride * 2) && world.scale.x > 0.8 && onScreen(x, ground)) {
-      play('footstep', { pan: side(x), gain: Math.min(1, world.scale.x - 0.5), gap: 150, vary: 0.15 });
     }
     c.dist = dist;
     if (c.name) c.name.visible = namesShown;
@@ -786,6 +792,7 @@ function drawCreeps(m: GameMap, now: number): void {
       sprite.zIndex = c.sprite.zIndex;
       corpses.push({ sprite, frames, born: now });
     }
+    if (c.dist >= end) throughGate(gates.exit, c.kind, now);
     c.sprite.destroy({ children: true });
     creeps.delete(id);
   }
@@ -818,6 +825,11 @@ app.ticker.add(() => {
     if (needsCentering) { showWholeMap(map); needsCentering = keepOwnPlot = false; }
     if (snapshots.length) drawCreeps(map, now);
     vortex.animate(now);
+    gates.animate(now);
+    if (Math.random() < 0.12) {
+      const gate = Math.random() < 0.5 ? gates.entrance : gates.exit, z = Math.random() * 1.6 - 0.8;
+      effects.ember(gate.x - z * HALF_W, gate.y + z * HALF_H - Math.random() * 60, gate.color, now);
+    }
     if (Math.random() < 0.3) {
       const c = map.centre, a = Math.random() * Math.PI * 2;
       effects.ember(screenX(map.cellX[c], map.cellY[c]) + Math.cos(a) * 34, screenY(map.cellX[c], map.cellY[c]) + Math.sin(a) * 17, Math.random() < 0.3 ? 0x8fd0ff : 0xb98cff, now);
