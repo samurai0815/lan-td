@@ -1,13 +1,33 @@
 // Layout of the rendered pictures, shared by the render tool and the client.
 // Sizes are pixels at zoom 1; the files hold SCALE times as many.
 export const SCALE = 2;
-/** One creep and element: a row per direction, first the walking frames, then the dying ones. */
-export const CREEP = { width: 84, height: 72, anchorX: 36, anchorY: 54, walk: 12, death: 8 };
-/** One tower type: a row per level, the columns are a loop. */
-export const TOWER = { width: 100, height: 104, anchorX: 42, anchorY: 80, frames: 8 };
-/** Entrance and exit, two single pictures. */
-export const GATE = { width: 144, height: 150, anchorX: 72, anchorY: 112 };
-/** Order of the rows: walking towards +x, -x, +y, -y on the map. */
+
+export interface Frame { width: number; height: number; anchorX: number; anchorY: number }
+
+/** Columns of a creep picture: first the walking frames, then the dying ones. Rows: for each element the four directions. */
+export const WALK = 12, DEATH = 8;
+/** Order of the directions: walking towards +x, -x, +y, -y on the map. */
 export const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+export interface CreepLook extends Frame {
+  /** Height of the figure. */
+  tall: number;
+  /** Tiles it walks during one loop of the animation. */
+  stride: number;
+}
+/** By creep kind. */
+export const CREEP_LOOKS: CreepLook[] = [
+  { width: 84, height: 72, anchorX: 36, anchorY: 54, tall: 42, stride: 1.1 },
+  { width: 92, height: 80, anchorX: 44, anchorY: 54, tall: 32, stride: 1.7 },
+  { width: 76, height: 68, anchorX: 34, anchorY: 52, tall: 37, stride: 0.8 },
+  { width: 88, height: 80, anchorX: 38, anchorY: 60, tall: 48, stride: 1.2 },
+  { width: 88, height: 80, anchorX: 38, anchorY: 60, tall: 48, stride: 1.2 },
+  { width: 130, height: 126, anchorX: 58, anchorY: 94, tall: 78, stride: 1.9 },
+];
+
+/** All towers in one picture: a row per type; columns are level * TOWER_FRAMES + frame. */
+export const TOWER: Frame = { width: 100, height: 126, anchorX: 42, anchorY: 102 };
+export const TOWER_FRAMES = 8;
+/** Entrance and exit, two single pictures. */
+export const GATE: Frame = { width: 144, height: 150, anchorX: 72, anchorY: 112 };
 /** Free space around the diamond of the ground picture. */
 export const GROUND = { top: 80, side: 40, bottom: 130 };

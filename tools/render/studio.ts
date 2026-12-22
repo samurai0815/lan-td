@@ -4,6 +4,9 @@ import * as THREE from 'three';
 /** World units are tiles: x and z are the map's x and y. This many screen pixels are one unit. */
 const PER_UNIT = 32 * Math.SQRT2;
 
+/** Screen pixels per unit of height. */
+export const HEIGHT_UNIT = PER_UNIT * Math.cos(Math.PI / 6);
+
 export function createRenderer(): THREE.WebGLRenderer {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.shadowMap.enabled = true;

@@ -1,16 +1,16 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, beats, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, IMP, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
-  TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Difficulty, type TargetMode,
+  available, beats, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
+  TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
 import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
 } from '../shared/protocol.ts';
-import { ANCHOR_Y, createArt, creepLift, crownHeight } from './art.ts';
+import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
 import { Effects } from './effects.ts';
 import { getVolume, play, setVolume, startSound, type Sound } from './sound.ts';
-import { CREEP, DIRECTIONS, TOWER } from './sheets.ts';
+import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
@@ -46,7 +46,6 @@ function nameTag(text: string, x: number, y: number, size = 15): Text {
 
 function stand(texture: Texture): Sprite {
   const s = new Sprite(texture);
-  s.anchor.set(0.5, ANCHOR_Y);
   things.addChild(s);
   return s;
 }
@@ -156,21 +155,17 @@ function setTower(t: TowerView): void {
   let s = towerSprites.get(t.id);
   const x = screenX(t.x, t.y), y = screenY(t.x, t.y);
   if (!s) {
-    s = stand(art.towers[t.kind][t.level]);
+    s = stand(art.towers[t.kind][t.level][0]);
     s.position.set(x, y);
     s.zIndex = t.x + t.y;
     towerSprites.set(t.id, s);
-    if (art.rendered.towers[t.kind]) {
-      s.anchor.set(TOWER.anchorX / TOWER.width, TOWER.anchorY / TOWER.height);
-      const light = new Sprite(art.glow);
-      light.anchor.set(0.5);
-      light.tint = ELEMENTS[TOWERS[t.kind].elements[0]].color;
-      lights.addChild(light);
-      towerLights.set(t.id, light);
-    }
+    const light = new Sprite(art.glow);
+    light.anchor.set(0.5);
+    light.tint = ELEMENTS[TOWERS[t.kind].elements[0]].color;
+    lights.addChild(light);
+    towerLights.set(t.id, light);
   }
-  towerLights.get(t.id)?.position.set(x, y - crownHeight(t.level) - 6);
-  s.texture = art.rendered.towers[t.kind]?.[t.level][0] ?? art.towers[t.kind][t.level];
+  towerLights.get(t.id)!.position.set(x, y - crownHeight(t.level));
   if (!state) return; // part of the welcome message, not news
   const color = ELEMENTS[TOWERS[t.kind].elements[0]].color, now = performance.now();
   if (!before || before.level < t.level) {
@@ -580,19 +575,21 @@ mini.addEventListener('pointermove', miniJump);
 // ---- frame
 
 const pos = { x: 0, y: 0 };
-/** Tiles a rendered creep walks during one loop of its animation. */
-const STRIDE = 1.1;
 const DEATH_MS = 420, FADE_MS = 500;
-interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble?: Sprite; name?: Text }
+/** The screen shakes until then, after a boss has fallen. */
+let shakeUntil = 0;
+interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text }
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
 
 function animate(now: number): void {
+  const shake = Math.max(0, shakeUntil - now) / 350 * 5;
+  app.stage.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   for (const [id, light] of towerLights) {
     const t = towers.get(id)!;
-    towerSprites.get(id)!.texture = art.rendered.towers[t.kind]![t.level][Math.floor(now / 85 + id * 3) % TOWER.frames];
+    towerSprites.get(id)!.texture = art.towers[t.kind][t.level][Math.floor(now / 85 + id * 3) % TOWER_FRAMES];
     light.scale.set(3.4 + t.level * 0.8 + 0.25 * Math.sin(now / 110 + id * 2));
-    light.alpha = 0.4;
+    light.alpha = 0.14;
   }
   for (let i = corpses.length - 1; i >= 0; i--) {
     const { sprite, frames, born } = corpses[i], age = now - born;
@@ -618,42 +615,35 @@ function drawCreeps(m: GameMap, now: number): void {
   for (let i = 0; i < to.count; i++) {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
     const dist = j === undefined ? to.dist[i] : from.dist[j] + (to.dist[i] - from.dist[j]) * f;
+    const look = CREEP_LOOKS[kind];
     let c = creeps.get(id);
     if (!c) {
-      c = { sprite: stand(art.creeps[kind][element][0]), kind, element, dist, direction: 0 };
-      if (art.rendered.walk[kind]) {
-        c.sprite.anchor.set(CREEP.anchorX / CREEP.width, CREEP.anchorY / CREEP.height);
-        c.bubble = new Sprite(art.bubble);
-        c.bubble.anchor.set(0.5);
-        c.bubble.y = -21;
-        c.sprite.addChild(c.bubble);
-      }
+      const bubble = new Sprite(art.bubble), size = (look.tall + 6) / BUBBLE_TALL;
+      bubble.anchor.set(0.5);
+      bubble.scale.set(kind === WOLF ? size * 1.5 : size, size); // the wolf is longer than high
+      bubble.y = -look.tall / 2;
+      c = { sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
+      c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
     }
     const s = c.sprite, warded = dist < m.centre;
     positionAt(m, dist + 0.3, pos);
-    const ahead = pos.x - pos.y, aheadX = pos.x, aheadY = pos.y;
+    const aheadX = pos.x, aheadY = pos.y;
     positionAt(m, dist, pos);
     const x = screenX(pos.x, pos.y), ground = screenY(pos.x, pos.y);
-    const walk = art.rendered.walk[kind]?.[element];
-    if (!walk && ahead !== pos.x - pos.y) s.scale.x = ahead > pos.x - pos.y ? 1 : -1;
-    // Walkers hop with every step, imps hover.
-    const hop = walk ? 0 : kind === IMP ? 5 + Math.sin(now / 130 + id) * 2 : Math.abs(Math.sin(dist * (kind === GOLEM ? 2 : 3.2) + id)) * (kind === GOLEM ? 2 : 3.5);
-    s.position.set(x, ground - hop);
+    const dx = aheadX - pos.x, dy = aheadY - pos.y;
+    if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
+    s.position.set(x, ground);
     s.zIndex = pos.x + pos.y;
-    if (walk) {
-      const dx = aheadX - pos.x, dy = aheadY - pos.y;
-      if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
-      s.texture = walk[c.direction][Math.floor(((dist / STRIDE + id * 0.37) % 1) * CREEP.walk)];
-      c.bubble!.visible = warded;
-    } else s.texture = art.creeps[kind][element][warded ? 1 : 0];
+    s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
+    c.bubble.visible = warded;
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (c.dist < m.centre && !warded) effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350); // the portal takes the ward
     c.dist = dist;
-    if (c.name) { c.name.visible = namesShown; c.name.scale.x = s.scale.x; } // stays readable on mirrored creeps
+    if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
-      const r = CREEPS[kind].radius * UNIT, y = walk ? s.y - 50 : s.y - creepLift(kind) - r - 10, w = Math.max(r, 9);
+      const r = CREEPS[kind].radius * UNIT, y = s.y - look.tall - 9, w = Math.max(r, 9);
       healthBars.rect(x - w - 1, y - 1, 2 * w + 2, 5).fill({ color: 0x0b0e13, alpha: 0.8 });
       healthBars.rect(x - w, y, 2 * w * to.health[i], 3).fill(to.health[i] > 0.5 ? 0x67d154 : to.health[i] > 0.25 ? 0xe8b93c : 0xe05038);
     }
@@ -679,14 +669,11 @@ function drawCreeps(m: GameMap, now: number): void {
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
       play(boss ? 'bossDeath' : 'death', 60);
-      const frames = art.rendered.death[c.kind]?.[c.element][c.direction];
-      if (frames) {
-        const sprite = stand(frames[0]);
-        sprite.anchor.copyFrom(c.sprite.anchor);
-        sprite.position.copyFrom(c.sprite.position);
-        sprite.zIndex = c.sprite.zIndex;
-        corpses.push({ sprite, frames, born: now });
-      }
+      if (boss && !showcase) shakeUntil = now + 350;
+      const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
+      sprite.position.copyFrom(c.sprite.position);
+      sprite.zIndex = c.sprite.zIndex;
+      corpses.push({ sprite, frames, born: now });
     }
     c.sprite.destroy({ children: true });
     creeps.delete(id);

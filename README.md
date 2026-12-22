@@ -67,7 +67,8 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
 - `server/main.ts`: lobby, network and clock
 - `tools/render/`: 3D scenes and models that `npm run bake` turns into the pictures in `client/assets`
   (needs Chrome; `npm run bake -- creep` renders only the matching ones). The game itself needs only the pictures.
-  Models: KayKit Skeletons by Kay Lousberg, CC0.
+  Towers, golem and landscape are built in code; the other monsters are CC0 models by Kay Lousberg (KayKit)
+  and Quaternius, see `tools/render/models/README.md`.
 - `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 

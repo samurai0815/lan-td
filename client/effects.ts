@@ -1,8 +1,8 @@
 // Short-lived effects: projectiles, beams, explosions, sparks. Nothing here affects the game.
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
-import { AIR, ELEMENTS, FIRE, LIGHT, TOWERS } from '../shared/data.ts';
+import { AIR, ELEMENTS, LIGHT, TOWERS } from '../shared/data.ts';
 import type { Art } from './art.ts';
-import { CIRCLE_H, CIRCLE_W } from './view.ts';
+import { CIRCLE_H, CIRCLE_W, shade } from './view.ts';
 
 interface Particle {
   sprite: Sprite; born: number; life: number;
@@ -18,6 +18,10 @@ type Style = 'orb' | 'beam' | 'bolt';
 const STYLE: Style[] = TOWERS.map((t) =>
   t.splash || t.burn ? 'orb' : t.elements.includes(LIGHT) && !t.elements.includes(AIR) ? 'beam' : t.elements.includes(AIR) ? 'bolt' : 'orb');
 const COLOR = TOWERS.map((t) => ELEMENTS[t.elements[0]].color);
+/** Trail of a shot: the second element, or a lighter shade of the only one. */
+const TRAIL = TOWERS.map((t) => (t.elements.length > 1 ? ELEMENTS[t.elements[1]].color : shade(ELEMENTS[t.elements[0]].color, 0.35)));
+/** Above this, shots lose their trails first. */
+const MAX_TRAIL = 700;
 
 export class Effects {
   readonly layer = new Container();
@@ -43,8 +47,7 @@ export class Effects {
     }
     const splash = TOWERS[kind].splash ?? 0;
     const sprite = this.sprite(this.art.glow, color);
-    sprite.scale.set(splash ? 0.8 : 0.5);
-    if (kind === FIRE) sprite.scale.set(1.1);
+    sprite.scale.set(splash ? 1.1 : 0.75);
     this.shots.push({ sprite, x1, y1, x2, y2, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
   }
 
@@ -98,7 +101,7 @@ export class Effects {
       }
       const x = s.x1 + (s.x2 - s.x1) * f, y = s.y1 + (s.y2 - s.y1) * f - s.arc * 4 * f * (1 - f);
       s.sprite.position.set(x, y);
-      if (s.kind === FIRE && this.particles.length < MAX_PARTICLES) this.particle(this.art.glow, x, y, 0, -14, Math.random() < 0.4 ? 0xffd060 : 0xff6a20, now, 260, 0.75, -0.6, 0);
+      if (this.particles.length < MAX_TRAIL) this.particle(this.art.glow, x, y, 0, -14, TRAIL[s.kind], now, 240, s.arc > 10 ? 0.75 : 0.5, -0.45, 0);
       return true;
     });
     this.particles = this.particles.filter((p) => {
@@ -112,15 +115,18 @@ export class Effects {
     this.beams = this.beams.filter((b) => {
       const f = (now - b.born) / b.life;
       if (f >= 1) return false;
-      this.lines.moveTo(b.x1, b.y1);
+      const points = [b.x1, b.y1];
       if (b.jagged) {
-        const steps = 4, dx = b.x2 - b.x1, dy = b.y2 - b.y1, length = Math.hypot(dx, dy) || 1;
+        const steps = 5, dx = b.x2 - b.x1, dy = b.y2 - b.y1;
         for (let i = 1; i < steps; i++) {
-          const off = (Math.random() - 0.5) * length * 0.18;
-          this.lines.lineTo(b.x1 + (dx * i) / steps - (dy / length) * off, b.y1 + (dy * i) / steps + (dx / length) * off);
+          const off = (Math.random() - 0.5) * 0.22;
+          points.push(b.x1 + (dx * i) / steps - dy * off, b.y1 + (dy * i) / steps + dx * off);
         }
       }
-      this.lines.lineTo(b.x2, b.y2).stroke({ width: b.jagged ? 2 : 4 * (1 - f) + 1, color: b.color, alpha: 0.9 * (1 - f) });
+      points.push(b.x2, b.y2);
+      const path = (width: number, color: number, alpha: number) => this.lines.poly(points, false).stroke({ width, color, alpha: alpha * (1 - f), join: 'round', cap: 'round' });
+      path(b.jagged ? 7 : 9, b.color, 0.25);
+      path(b.jagged ? 2 : 4 * (1 - f) + 1, b.jagged ? shade(b.color, 0.55) : b.color, 0.95);
       if (!b.jagged) this.lines.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: 1.2, color: 0xffffff, alpha: 0.8 * (1 - f) });
       return true;
     });
