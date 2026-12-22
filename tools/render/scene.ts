@@ -1,13 +1,13 @@
 // Runs in Chrome: builds the 3D scenes and returns pictures as data URLs.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, SCALE, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
+import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, RUNE_FRAMES, RUNE_STONE, SCALE, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
 import { ELEMENTS, GOLEM, TOWERS } from '../../shared/data.ts';
 import { MAP_SIZES } from '../../shared/map.ts';
 import { golem, type Figure } from './golem.ts';
 import { groundPicture } from './ground.ts';
 import { addLights, camera, createRenderer, HEIGHT_UNIT, shadowCatcher } from './studio.ts';
-import { gate, tower } from './towers.ts';
+import { gate, runeStone, tower } from './towers.ts';
 
 const renderer = createRenderer();
 
@@ -144,9 +144,17 @@ function gatePicture(color: number): string {
   return sheet(1, 1, GATE, scene, () => {});
 }
 
+function runeStonePicture(): string {
+  const scene = new THREE.Scene(), stone = runeStone();
+  addLights(scene, 4);
+  scene.add(stone);
+  return sheet(RUNE_FRAMES, 1, RUNE_STONE, scene, (column) => { stone.rotation.y = (column / RUNE_FRAMES) * Math.PI * 2; });
+}
+
 const pictures: Record<string, () => string | Promise<string>> = {
   'gate-in': () => gatePicture(0xff7a3a),
   'gate-out': () => gatePicture(0x5f9cff),
+  'rune-stone': runeStonePicture,
   towers: towerSheet,
 };
 MODELS.forEach((m, kind) => { pictures[`creep-${kind}`] = async () => creepSheet(kind, await loadFigure(m), m.dye, m.bright ?? 1); });

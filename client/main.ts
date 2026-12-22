@@ -12,6 +12,7 @@ import { Effects } from './effects.ts';
 import { getVolume, play, setVolume, startSound, type Sound } from './sound.ts';
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
+import { Vortex } from './vortex.ts';
 import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -21,17 +22,18 @@ const DELAY_TICKS = TICKS_PER_SNAPSHOT + 1.5;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const app = new Application();
-await app.init({ resizeTo: window, background: 0x0b0e13, antialias: true, autoDensity: true, resolution: devicePixelRatio });
+await app.init({ resizeTo: window, background: 0x0b0e13, antialias: true, autoDensity: true, resolution: devicePixelRatio, preference: 'webgl' });
 document.body.prepend(app.canvas);
 
 const art = await createArt(app.renderer);
 const world = new Container();
 // Towers, creeps and decoration share a layer, sorted from back to front.
 const marks = new Graphics(), things = new Container({ sortableChildren: true }), healthBars = new Graphics();
-const terrain = new Terrain(things, art), effects = new Effects(art);
-// Glow of the towers; one additive layer, so that it stays one draw call
+// Glow of the towers and the vortex; one additive layer, so that it stays one draw call
 const lights = new Container();
 lights.blendMode = 'add';
+const vortex = new Vortex(things, lights, art);
+const terrain = new Terrain(things, art, vortex), effects = new Effects(art);
 // Names of the towers in the showcase
 const names = new Container();
 world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars, names);
@@ -639,7 +641,10 @@ function drawCreeps(m: GameMap, now: number): void {
     s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
     c.bubble.visible = warded;
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
-    if (c.dist < m.centre && !warded) effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350); // the portal takes the ward
+    if (c.dist < m.centre && !warded) { // the vortex takes the ward
+      effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
+      vortex.pulse();
+    }
     c.dist = dist;
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
@@ -705,10 +710,10 @@ app.ticker.add(() => {
   if (map) {
     if (needsCentering) { showWholeMap(map); needsCentering = keepOwnPlot = false; }
     if (snapshots.length) drawCreeps(map, now);
-    terrain.animate(now);
-    if (Math.random() < 0.25) {
+    vortex.animate(now);
+    if (Math.random() < 0.3) {
       const c = map.centre, a = Math.random() * Math.PI * 2;
-      effects.ember(screenX(map.cellX[c], map.cellY[c]) + Math.cos(a) * 34, screenY(map.cellX[c], map.cellY[c]) + Math.sin(a) * 17, 0xb98cff, now);
+      effects.ember(screenX(map.cellX[c], map.cellY[c]) + Math.cos(a) * 34, screenY(map.cellX[c], map.cellY[c]) + Math.sin(a) * 17, Math.random() < 0.3 ? 0x8fd0ff : 0xb98cff, now);
     }
     animate(now);
     effects.update(now);

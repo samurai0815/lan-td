@@ -29,5 +29,8 @@ export const TOWER: Frame = { width: 100, height: 126, anchorX: 42, anchorY: 102
 export const TOWER_FRAMES = 8;
 /** Entrance and exit, two single pictures. */
 export const GATE: Frame = { width: 144, height: 150, anchorX: 72, anchorY: 112 };
+/** Floats around the vortex; the frames are one turn. */
+export const RUNE_STONE: Frame = { width: 28, height: 44, anchorX: 14, anchorY: 22 };
+export const RUNE_FRAMES = 12;
 /** Free space around the diamond of the ground picture. */
 export const GROUND = { top: 80, side: 40, bottom: 130 };

@@ -112,13 +112,39 @@ export function crystals(color: number, turn: number): THREE.Object3D {
   return g;
 }
 
-/** Ring of stones around the portal in the centre. */
+/** Stones with runes around the vortex in the centre, on a flat step. */
 export function portalRing(): THREE.Object3D {
-  const g = new THREE.Group(), pit = part(g, new THREE.CylinderGeometry(0.95, 0.95, 0.04, 40), new THREE.MeshBasicMaterial({ color: 0x150828 }), 0, 0.0, 0);
-  pit.castShadow = false;
+  const g = new THREE.Group(), rune = glow(0xb98cff);
+  part(g, new THREE.CylinderGeometry(1.0, 1.0, 0.04, 48), glow(0x150828));
+  part(g, new THREE.RingGeometry(1.0, 1.42, 48).rotateX(-Math.PI / 2), DARK_STONE, 0, 0.05).castShadow = false;
+  part(g, new THREE.CylinderGeometry(1.42, 1.46, 0.3, 48, 1, true), DARK_STONE, 0, -0.1);
+  part(g, new THREE.TorusGeometry(1.41, 0.022, 6, 64).rotateX(Math.PI / 2), GOLD, 0, 0.055);
   for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TURN;
-    part(g, rough(new THREE.BoxGeometry(0.24, 0.16, 0.34), 0.05, i), i % 4 ? STONE : DARK_STONE, Math.cos(a) * 1.05, 0.03, Math.sin(a) * 1.05).rotation.y = -a;
+    const a = (i / 16) * TURN, x = Math.cos(a), z = Math.sin(a), big = i % 4 === 2;
+    part(g, rough(new THREE.BoxGeometry(0.25, big ? 0.24 : 0.16, 0.36, 2, 1, 2), 0.04, i), big ? DARK_STONE : STONE, x * 1.1, big ? 0.11 : 0.08, z * 1.1).rotation.y = -a;
+    // Runes: a line and a crossbar, different on every other stone
+    const mark = new THREE.Group();
+    mark.position.set(x * 1.33, 0.055, z * 1.33);
+    mark.rotation.y = -a;
+    part(mark, new THREE.BoxGeometry(0.13, 0.02, 0.028), rune);
+    part(mark, new THREE.BoxGeometry(0.028, 0.02, 0.11), rune, i % 2 ? 0.035 : -0.035).rotation.y = i % 3 ? 0.5 : -0.6;
+    g.add(mark);
+    if (big) part(g, new THREE.OctahedronGeometry(0.07), rune, x * 1.1, 0.27, z * 1.1);
+  }
+  return g;
+}
+
+/** Floats around the vortex: a splinter of dark rock with a glowing vein. */
+export function runeStone(): THREE.Object3D {
+  const g = new THREE.Group(), rock = matte(0x6d5a96), vein = glow(0xd9a8ff);
+  part(g, drum(0.15, 0.13, 0.16, 5), rock, 0, 0.05);
+  part(g, new THREE.ConeGeometry(0.15, 0.17, 5).rotateY(Math.PI / 5), rock, 0, 0.215);
+  part(g, new THREE.ConeGeometry(0.13, 0.42, 5).rotateX(Math.PI).rotateY(Math.PI / 5), rock, 0, -0.24);
+  for (let i = 0; i < 5; i++) {
+    const face = new THREE.Group();
+    face.rotation.y = (i * TURN) / 5;
+    part(face, new THREE.OctahedronGeometry(0.05).scale(0.7, 1.7, 0.3), vein, 0, 0.06, 0.125);
+    g.add(face);
   }
   return g;
 }

@@ -1,9 +1,10 @@
-// The board: rendered ground, plots with names, portal and gates.
+// The board: rendered ground, plots with names, gates and the place of the vortex.
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { BUILD, type GameMap } from '../shared/map.ts';
 import { loadGround, type Art } from './art.ts';
 import { GROUND } from './sheets.ts';
-import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY } from './view.ts';
+import type { Vortex } from './vortex.ts';
+import { css, HALF_H, HALF_W, screenX, screenY } from './view.ts';
 
 /** Colours on the minimap. */
 const FREE = 0x3f7a45, TAKEN = 0x2c5638, OWN = 0xb8963a, WAY_IN = 0xc09a74, WAY_OUT = 0x8294b4;
@@ -22,14 +23,13 @@ export class Terrain {
   /** Lies under everything; one picture per map size. */
   private readonly ground = new Sprite();
   private readonly plots = new Graphics();
-  private readonly portal = new Graphics();
   private readonly labels = new Container();
   private gates: Sprite[] = [];
   private shown = '';
   private map!: GameMap;
 
-  constructor(private readonly things: Container, private readonly art: Art) {
-    this.layer.addChild(this.ground, this.plots, this.portal, this.labels);
+  constructor(private readonly things: Container, private readonly art: Art, private readonly vortex: Vortex) {
+    this.layer.addChild(this.ground, this.plots, vortex.pit, this.labels);
   }
 
   setMap(map: GameMap): void {
@@ -45,6 +45,8 @@ export class Terrain {
     }
     this.map = map;
     this.shown = '';
+    const cx = map.cellX[map.centre], cy = map.cellY[map.centre];
+    this.vortex.place(screenX(cx, cy), screenY(cx, cy), cx + cy);
     for (const s of this.gates) s.destroy();
     this.gates = [[this.art.gates.entrance, 0] as const, [this.art.gates.exit, map.cellX.length - 1] as const].map(([texture, i]) => {
       const s = new Sprite(texture), x = map.cellX[i], y = map.cellY[i];
@@ -111,21 +113,5 @@ export class Terrain {
     const ax = tiles.reduce((sum, t) => sum + t.x, 0) / tiles.length, ay = tiles.reduce((sum, t) => sum + t.y, 0) / tiles.length;
     const away = (t: { x: number; y: number }) => Math.hypot(t.x - ax, t.y - ay);
     return tiles.reduce((a, b) => (away(b) < away(a) ? b : a));
-  }
-
-  /** The turning portal in the centre. */
-  animate(now: number): void {
-    const { map } = this, x = screenX(map.cellX[map.centre], map.cellY[map.centre]), y = screenY(map.cellX[map.centre], map.cellY[map.centre]);
-    const g = this.portal.clear();
-    g.ellipse(x, y, CIRCLE_W * 1.05, CIRCLE_H * 1.05).fill({ color: 0x1a0d33, alpha: 0.85 }).stroke({ width: 4, color: 0x8d7fb0 });
-    for (let arm = 0; arm < 3; arm++) {
-      for (let i = 0; i <= 14; i++) {
-        const a = now / 700 + (arm * Math.PI * 2) / 3 + i * 0.28, r = i / 14;
-        const px = x + Math.cos(a) * r * CIRCLE_W, py = y + Math.sin(a) * r * CIRCLE_H;
-        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-      }
-      g.stroke({ width: 3, color: 0xb98cff, alpha: 0.85 });
-    }
-    g.ellipse(x, y, 10, 5).fill({ color: 0xffffff, alpha: 0.6 + 0.3 * Math.sin(now / 200) });
   }
 }
