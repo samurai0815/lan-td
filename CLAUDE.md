@@ -25,8 +25,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] Frost and Cataclysm, shop window, switch in the lobby, free in the sandbox. Is casting fun? If not, stop here.
   - [x] The cottage in the treeline, Wardbane, Banish, one book per player (attack speed or range), six looks for Cataclysm
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
-- [ ] New creeps (branch `creeps`, not released): a family per element, a boss per element, and a last boss without one.
-  Built, waiting for approval of looks and sounds.
+- [x] New creeps (version 0.10.0): a family per element, a boss per element, and a last boss without one
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
