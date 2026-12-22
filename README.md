@@ -7,6 +7,7 @@ code and from free CC0 recordings; the graphics come from code and free CC0 mode
 ## Start
 
 Needs Node.js 20 or newer. Internet is only needed for `npm install`.
+Step by step for Windows: [INSTALL-WINDOWS.txt](INSTALL-WINDOWS.txt).
 
     npm install
     npm start                  # --port changes the port (8080)

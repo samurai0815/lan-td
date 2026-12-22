@@ -1,0 +1,58 @@
+LAN TOWER DEFENCE: INSTALL ON WINDOWS
+=====================================
+
+Only the PC that hosts the game needs this. Everyone else just opens the
+host's address in a browser.
+
+
+INSTALL (once, needs internet)
+
+1. Install Node.js: open https://nodejs.org, download the LTS version for
+   Windows (.msi) and click through the installer. The default settings
+   are fine.
+
+2. Right-click the zip, choose "Extract All..." and open the extracted
+   folder. Go on until you see the files "package.json" and "README.md".
+
+3. Click into the address bar of that window, type   cmd   and press Enter.
+   A black window opens.
+
+4. Type this and press Enter. It takes a minute at most:
+
+       npm install --omit=dev
+
+
+PLAY
+
+1. Open the black window as in step 3 above, type this and press Enter:
+
+       npm start
+
+2. If the Windows firewall asks, tick "Private networks" and allow it.
+   Otherwise the others cannot join.
+
+3. Open http://localhost:8080 in Chrome or Edge.
+
+4. The black window also lists addresses such as http://192.168.1.20:8080.
+   Others in the same network open that one to join.
+
+To stop the game, press Ctrl+C in the black window or close it.
+
+To see and hear all towers and monsters without playing, start it with
+"npm run showcase" instead, join, and click "Test mode" in the lobby.
+
+
+IF SOMETHING GOES WRONG
+
+- "npm is not recognized": Node.js is missing, or the black window was
+  already open when you installed it. Close it and open it again.
+- "running scripts is disabled on this system": that is PowerShell. Use
+  cmd as in step 3.
+- "Could not read package.json": wrong folder, see step 2.
+- "EADDRINUSE": the game is already running, or another program uses the
+  port. Try:   npm start -- --port 8090
+  and open http://localhost:8090.
+- Others cannot join: check that they are in the same network, and that
+  Windows has set that network to "Private". Guest Wi-Fi often blocks it.
+
+The game has no password, so only run it in a network you trust.
