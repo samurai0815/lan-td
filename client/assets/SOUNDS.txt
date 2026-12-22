@@ -1,8 +1,14 @@
 Recordings from OpenGameArt, all CC0 (public domain):
 
-sound-roar: "CC0 Deep Monster Roar" by trazzz123, https://opengameart.org/content/cc0-deep-monster-roar
-sound-troll: "Big scary troll sounds" by Darsycho, https://opengameart.org/content/big-scary-troll-sounds
-sound-breath: "80 CC0 creature SFX" by rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
-sound-fire-*, sound-stone, sound-pebbles: "80 CC0 RPG SFX" by rubberduck, https://opengameart.org/content/80-cc0-rpg-sfx
-sound-plunge, sound-splash, sound-bubbles: "40 CC0 water / splash / slime SFX" by rubberduck, https://opengameart.org/content/40-cc0-water-splash-slime-sfx
-sound-hit, sound-thud, sound-air, sound-glass: "100 CC0 SFX #2" by rubberduck, https://opengameart.org/content/100-cc0-sfx-2
+"CC0 Deep Monster Roar" by trazzz123, https://opengameart.org/content/cc0-deep-monster-roar
+  roar
+"Big scary troll sounds" by Darsycho, https://opengameart.org/content/big-scary-troll-sounds
+  troll
+"80 CC0 creature SFX" by rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
+  breath, ghoul, groan, squeal, yelp
+"80 CC0 RPG SFX" by rubberduck, https://opengameart.org/content/80-cc0-rpg-sfx
+  coins, fire-burst, fire-long, fire-whoosh, growl, pebbles, puff, rubble, stone
+"40 CC0 water / splash / slime SFX" by rubberduck, https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+  mud, plunge, splash, squelch
+"100 CC0 SFX #2" by rubberduck, https://opengameart.org/content/100-cc0-sfx-2
+  air, armour, clank, glass, hit, ice, thud, thunder

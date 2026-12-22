@@ -1,7 +1,8 @@
 // Mixes a sound from recordings and generated layers, once, before it is played.
 const RATE = 44100;
 export const CLIPS = [
-  'fire-long', 'fire-burst', 'fire-whoosh', 'plunge', 'splash', 'bubbles', 'stone', 'pebbles', 'hit', 'thud', 'air', 'glass', 'breath', 'troll', 'roar',
+  'fire-long', 'fire-burst', 'fire-whoosh', 'plunge', 'splash', 'mud', 'squelch', 'stone', 'pebbles', 'rubble', 'hit', 'thud', 'air', 'glass', 'ice',
+  'breath', 'puff', 'thunder', 'coins', 'armour', 'clank', 'ghoul', 'yelp', 'squeal', 'groan', 'growl', 'troll', 'roar',
 ] as const;
 export type Clip = (typeof CLIPS)[number];
 

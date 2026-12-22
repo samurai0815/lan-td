@@ -2,7 +2,7 @@
 
 Co-op tower defence for LAN parties: 1-16 players, one double spiral, everything in the browser.
 Current state: **step 3, complete game**, ready for the first playtest. Sounds are made in
-code; the graphics come from code and free CC0 models.
+code and from free CC0 recordings; the graphics come from code and free CC0 models.
 
 ## Start
 

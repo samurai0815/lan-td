@@ -1,5 +1,5 @@
-// What the mixed sounds consist of.
-import { AIR, DARK, EARTH, FIRE, LIGHT, TOWERS, WATER } from '../shared/data.ts';
+// What the sounds consist of. Tones that glide quickly sound like bubbles, so only deep drums do.
+import { AIR, DARK, EARTH, ELEMENTS, FIRE, GHOUL, GOLEM, IMP, KNIGHT, LIGHT, SHAMAN, TOWERS, WATER, WOLF } from '../shared/data.ts';
 import { Mix } from './mixer.ts';
 
 /** A struck bell: partials that do not fit together exactly, the high ones fade first. */
@@ -9,30 +9,38 @@ function bell(m: Mix, pitch: number, at: number, gain: number, seconds = 1.3, pa
   }
 }
 const boom = (m: Mix, at: number, from: number, to: number, seconds: number, gain: number) => m.tone([[0, from], [seconds * 0.6, to]], seconds, { at, gain, room: 0.15 });
+/** Short dry cracks: fire, ice, sparks and bones. */
+function crackle(m: Mix, count: number, at: number, seconds: number, low: number, high: number, gain: number, q = 1.5, room = 0.1): void {
+  for (let i = 0; i < count; i++) {
+    const t = seconds * m.random() ** 1.3, loud = gain * (1.1 - t / seconds) * (0.3 + m.random());
+    m.noise('bandpass', [[0, low + (high - low) * m.random()]], [[0, loud], [0.004 + 0.012 * m.random(), 0]], { at: at + t, pan: m.random() * 1.2 - 0.6, q, room });
+  }
+}
+function horn(m: Mix, pitch: number, at: number, seconds: number, gain: number, bright = 1300): void {
+  for (const [ratio, pan] of [[1, -0.4], [1.006, 0.4], [2, 0]]) {
+    m.tone([[0, pitch * ratio * 0.97], [0.12, pitch * ratio]], seconds, {
+      at, type: 'sawtooth', gain: gain * (ratio === 2 ? 0.4 : 1), pan, attack: 0.07, lowpass: [[0, 250], [0.25, bright], [seconds, 250]], room: 0.5,
+    });
+  }
+}
 
-/** The sound of each element, about a second long. */
-const ELEMENT_SOUND: Record<number, (m: Mix) => void> = {
-  [FIRE](m) {
+/** The characters of the towers, each about a second long. */
+const VOICES = {
+  fire(m: Mix) {
     m.noise('lowpass', [[0, 250], [0.18, 2600], [0.7, 350]], [[0, 0], [0.14, 0.55], [0.4, 0.2], [0.8, 0]], { pan: [[0, -0.4], [0.5, 0.3]] });
     m.clip('fire-whoosh', { gain: 4.5, speed: 0.85 });
     m.clip('fire-burst', { at: 0.08, gain: 2.2 });
     m.clip('fire-long', { at: 0.2, gain: 3, seconds: 1.3, fadeOut: 0.8, highpass: 500 });
-    boom(m, 0.03, 120, 48, 0.4, 0.5);
-    for (let i = 0; i < 34; i++) { // crackling
-      const t = 0.15 + 1.25 * m.random() ** 1.3, loud = 0.5 * (1.5 - t) * (0.3 + m.random());
-      m.noise('bandpass', [[0, 1500 + 4500 * m.random()]], [[0, loud], [0.004 + 0.012 * m.random(), 0]], { at: t, pan: m.random() * 1.2 - 0.6, q: 1.5, room: 0.1 });
-    }
+    boom(m, 0.03, 80, 48, 0.4, 0.4);
+    crackle(m, 34, 0.15, 1.25, 1500, 6000, 0.7);
   },
-  [WATER](m) {
-    m.clip('plunge', { from: 0.12, gain: 0.75, room: 0.3 });
-    m.clip('splash', { at: 0.03, gain: 0.8, speed: 0.92, room: 0.3 });
-    m.clip('bubbles', { at: 0.38, gain: 0.55, speed: 0.85, room: 0.35 });
-    for (let i = 0; i < 7; i++) { // drops
-      const p = 480 + 700 * m.random();
-      m.tone([[0, p], [0.05, p * 1.9]], 0.09, { at: 0.45 + i * 0.1 + 0.06 * m.random(), gain: 0.16 * (1 - i / 9), pan: m.random() * 1.4 - 0.7, room: 0.6 });
-    }
+  water(m: Mix) {
+    m.clip('plunge', { from: 0.12, gain: 0.5, room: 0.3 });
+    m.clip('splash', { at: 0.03, gain: 0.9, speed: 0.92, room: 0.3 });
+    m.clip('splash', { at: 0.3, gain: 0.35, speed: 0.7, pan: 0.5, room: 0.4 });
+    m.noise('bandpass', [[0, 900], [0.35, 1700], [1.4, 500]], [[0, 0], [0.25, 0.4], [0.6, 0.22], [1.4, 0]], { q: 0.7, pan: [[0, -0.6], [1.3, 0.6]], room: 0.3 }); // a wave rolls over it
   },
-  [EARTH](m) {
+  earth(m: Mix) {
     boom(m, 0, 95, 36, 0.6, 0.9);
     m.clip('stone', { from: 0.18, gain: 1.2, speed: 0.72, room: 0.25 });
     m.clip('hit', { gain: 0.55, speed: 0.6, lowpass: 1400 });
@@ -40,73 +48,154 @@ const ELEMENT_SOUND: Record<number, (m: Mix) => void> = {
     m.clip('pebbles', { at: 0.42, from: 0.2, gain: 0.22, speed: 0.62, pan: 0.45 });
     m.noise('lowpass', [[0, 500], [0.8, 120]], [[0, 0.3], [0.2, 0.18], [0.9, 0]]);
   },
-  [AIR](m) {
+  air(m: Mix) {
     m.noise('bandpass', [[0, 350], [0.45, 1500], [1.3, 420]], [[0, 0], [0.4, 0.9], [0.7, 0.45], [1.35, 0]], { q: 2.2, pan: [[0, -0.85], [1.2, 0.85]], room: 0.3 });
     m.noise('bandpass', [[0, 700], [0.5, 1750], [1.2, 850]], [[0, 0], [0.45, 1.3], [1.2, 0]], { q: 22, pan: [[0, -0.6], [1.2, 0.7]], room: 0.5 });
     m.noise('bandpass', [[0, 1000], [0.35, 2500], [0.9, 1300]], [[0, 0], [0.35, 0.7], [0.9, 0]], { at: 0.2, q: 26, pan: [[0, 0.5], [0.9, -0.5]], room: 0.5 });
     m.clip('air', { at: 0.12, gain: 0.3, speed: 0.8, fadeIn: 0.2, lowpass: 6000 });
   },
-  [LIGHT](m) {
+  light(m: Mix) {
     [659, 831, 988, 1319, 1661].forEach((p, i) => bell(m, p, i * 0.055, 0.2 - i * 0.02, 1.5, (i % 2 ? 1 : -1) * 0.12 * i));
     m.tone(329.6, 1.2, { gain: 0.12, attack: 0.08, room: 0.5, type: 'triangle' });
     m.noise('highpass', [[0, 5500], [0.8, 9000]], [[0, 0], [0.12, 0.07], [0.9, 0]], { room: 0.6 });
     m.clip('glass', { at: 0.2, gain: 0.12, speed: 1.2, room: 0.6 });
   },
-  [DARK](m) {
-    // Swells backwards, then hits
+  dark(m: Mix) { // swells backwards, hits, and whispers after it
     m.clip('breath', { gain: 2.6, speed: 1.15, reverse: true, fadeIn: 0.3, room: 0.5, pan: -0.5 });
     m.noise('lowpass', [[0, 150], [0.5, 1500]], [[0, 0], [0.35, 0.12], [0.52, 0.5], [0.55, 0]], { room: 0.6 });
-    boom(m, 0.52, 85, 32, 0.9, 0.9);
-    for (const [p, pan] of [[55, -0.5], [58.3, 0.5], [110.8, 0]]) m.tone([[0, p], [1.1, p * 0.84]], 1.2, { at: 0.5, type: 'sawtooth', gain: 0.34, pan, lowpass: [[0, 1100], [0.9, 160]], room: 0.5 });
-    for (let i = 0; i < 9; i++) { // whispering
-      const t = 0.5 + i * 0.09, loud = 0.35 * (1 - i / 10) * (0.5 + m.random());
-      m.noise('bandpass', [[0, 1700 + 1900 * m.random()]], [[0, 0], [0.03, loud], [0.1, 0]], { at: t, q: 5, pan: i % 2 ? 0.7 : -0.7, room: 0.7 });
-    }
+    boom(m, 0.52, 48, 34, 0.9, 0.9);
+    for (const [p, pan] of [[55, -0.5], [58.3, 0.5], [82.4, 0], [87.3, 0]]) m.tone(p, 1.3, { at: 0.5, type: 'sawtooth', gain: 0.3, pan, lowpass: [[0, 1100], [0.9, 160]], room: 0.5 });
+    m.clip('breath', { at: 0.6, gain: 1.6, speed: 0.6, pan: 0.6, fadeIn: 0.1, fadeOut: 0.6, room: 0.7 });
+    m.clip('breath', { at: 0.85, gain: 1.1, speed: 0.5, pan: -0.6, fadeIn: 0.2, fadeOut: 0.7, room: 0.7 });
+  },
+  ice(m: Mix) { // freezes over with a growing crackle, then rings
+    crackle(m, 40, 0, 0.5, 3000, 9000, 0.8, 3, 0.3);
+    m.clip('ice', { gain: 0.5, speed: 0.8, room: 0.4 });
+    m.clip('glass', { at: 0.12, gain: 0.35, speed: 0.75, pan: 0.35, room: 0.5 });
+    [2093, 2489, 3136].forEach((p, i) => bell(m, p, 0.16 + i * 0.07, 0.07, 0.9, i * 0.4 - 0.4));
+    m.noise('highpass', [[0, 4000], [1.2, 7000]], [[0, 0], [0.2, 0.1], [1.3, 0]], { room: 0.5 });
+  },
+  mud(m: Mix) {
+    boom(m, 0, 70, 42, 0.4, 0.6);
+    m.clip('mud', { gain: 1.1, speed: 0.6, seconds: 0.28, fadeOut: 0.12, lowpass: 2200, room: 0.15 });
+    m.clip('squelch', { at: 0.12, gain: 1.8, speed: 0.55, lowpass: 2600, pan: -0.3, room: 0.15 });
+    m.clip('mud', { at: 0.4, gain: 0.6, speed: 0.48, seconds: 0.28, fadeOut: 0.12, lowpass: 1500, pan: 0.4, room: 0.2 });
+  },
+  steam(m: Mix) {
+    m.noise('highpass', [[0, 2500], [1.3, 5000]], [[0, 0], [0.04, 0.5], [0.3, 0.35], [1.4, 0]], { pan: [[0, -0.3], [1.3, 0.3]], room: 0.25 });
+    m.noise('bandpass', [[0, 1800], [1.2, 900]], [[0, 0], [0.06, 0.5], [0.5, 0.2], [1.2, 0]], { q: 1.2, room: 0.25 });
+    m.clip('air', { gain: 0.5, room: 0.3 });
+  },
+  spring(m: Mix) { // soft water below the bells of the light
+    m.clip('splash', { gain: 0.5, speed: 0.75, highpass: 700, fadeIn: 0.06, room: 0.6 });
+    m.noise('bandpass', [[0, 2200], [1.4, 1300]], [[0, 0], [0.3, 0.16], [1.5, 0]], { q: 0.8, room: 0.6 });
+  },
+  deep(m: Mix) { // pressure far below the surface
+    for (const [p, pan] of [[41.2, -0.4], [43.7, 0.4], [61.7, 0]]) m.tone(p, 1.8, { type: 'triangle', gain: 0.6, pan, attack: 0.25, room: 0.4 });
+    m.noise('lowpass', [[0, 120], [0.5, 650], [1.7, 110]], [[0, 0], [0.45, 0.6], [1.7, 0]], { pan: [[0, -0.5], [1.6, 0.5]], room: 0.5 });
+    m.clip('roar', { at: 0.15, from: 0.3, seconds: 1.1, gain: 0.35, speed: 0.7, fadeIn: 0.3, fadeOut: 0.8, lowpass: 500, room: 0.7 });
+  },
+  zap(m: Mix) {
+    crackle(m, 60, 0, 0.45, 2000, 9000, 1.2, 1);
+    for (const at of [0, 0.09, 0.15, 0.27]) m.tone(100, 0.07, { at, type: 'sawtooth', gain: 0.4, lowpass: [[0, 6000], [0.07, 1500]], pan: at * 3 - 0.4 });
+    m.clip('thunder', { at: 0.1, from: 0.7, seconds: 1.4, gain: 1.6, fadeIn: 0.02, fadeOut: 1.1, room: 0.3 });
   },
 };
+type Voice = keyof typeof VOICES;
 
-/** The tower's foot meets the ground, then its element answers. A second element follows more quietly. */
-export function placing(kind: number): Mix {
-  const m = new Mix(2.4), [first, second] = TOWERS[kind].elements;
+const ELEMENT_VOICE: Record<number, Voice> = { [FIRE]: 'fire', [WATER]: 'water', [EARTH]: 'earth', [AIR]: 'air', [LIGHT]: 'light', [DARK]: 'dark' };
+/** Towers that sound like more than the sum of their elements. */
+const SPECIAL: Record<string, Voice[]> = {
+  Steam: ['steam', 'fire'], Swamp: ['mud'], Blizzard: ['ice', 'air'], Wellspring: ['light', 'spring'], Abyss: ['deep', 'dark'], Lightning: ['zap'],
+};
+const voices = (kind: number): Voice[] => SPECIAL[TOWERS[kind].name] ?? TOWERS[kind].elements.map((e) => ELEMENT_VOICE[e]);
+export const mainVoice = (kind: number): Voice => voices(kind)[0];
+
+/** The tower's foot meets the ground, then it finds its voice. A second one follows more quietly. */
+function placing(kind: number): Mix {
+  const m = new Mix(2.4), [first, second] = voices(kind);
   m.clip('thud', { gain: 0.45, speed: 0.75, room: 0.1 });
-  ELEMENT_SOUND[first](m);
-  if (second !== undefined) {
+  VOICES[first](m);
+  if (second) {
     m.shift = 0.22;
     m.scale = 0.6;
-    ELEMENT_SOUND[second](m);
+    VOICES[second](m);
   }
-  return m;
-}
-export function element(e: number): Mix {
-  const m = new Mix(2.2);
-  ELEMENT_SOUND[e](m);
   return m;
 }
 
 /** Lowest note of the upgrade fanfare. */
-const ROOT: Record<number, number> = { [FIRE]: 220, [WATER]: 293.7, [EARTH]: 196, [AIR]: 329.6, [LIGHT]: 392, [DARK]: 146.8 };
+const ROOT: Record<Voice, number> = {
+  fire: 220, water: 293.7, earth: 196, air: 329.6, light: 392, dark: 146.8, ice: 440, mud: 174.6, steam: 246.9, spring: 392, deep: 130.8, zap: 370,
+};
 /** `level` 1 is the second level, 2 the third. */
-export function upgrading(e: number, level: number): Mix {
-  const m = new Mix(2.6), third = e === DARK ? 1.189 : 1.26, notes = level > 1 ? [1, third, 1.498, 2, third * 2] : [1, third, 1.498];
+function upgrading(voice: Voice, level: number): Mix {
+  const gloomy = voice === 'dark' || voice === 'deep', third = gloomy ? 1.189 : 1.26, root = ROOT[voice];
+  const m = new Mix(2.6), notes = level > 1 ? [1, third, 1.498, 2, third * 2] : [1, third, 1.498];
   m.scale = 0.5;
-  ELEMENT_SOUND[e](m);
+  VOICES[voice](m);
   m.scale = 1;
   notes.forEach((n, i) => {
-    const at = i * 0.085, p = ROOT[e] * n, long = i === notes.length - 1 ? 1.4 : 0.6;
-    m.tone(p, long, { at, type: 'triangle', gain: 0.32, room: 0.4, pan: (i - 1) * 0.15 });
-    m.tone(p * 2, long * 0.7, { at, gain: 0.12, room: 0.5 });
+    const at = i * 0.085, long = i === notes.length - 1 ? 1.4 : 0.6;
+    m.tone(root * n, long, { at, type: 'triangle', gain: 0.32, room: 0.4, pan: (i - 1) * 0.15 });
+    m.tone(root * n * 2, long * 0.7, { at, gain: 0.12, room: 0.5 });
   });
   if (level > 1) { // flourish
     const end = notes.length * 0.085;
     boom(m, end - 0.08, 110, 45, 0.7, 0.6);
-    for (let i = 0; i < 10; i++) bell(m, ROOT[e] * [4, 6, 8, 5, 10][i % 5] * (i > 4 ? 1.5 : 1) * (e === DARK ? 0.5 : 1), end + i * 0.05, 0.05, 0.7, m.random() * 1.6 - 0.8);
+    for (let i = 0; i < 10; i++) bell(m, root * [4, 6, 8, 5, 10][i % 5] * (i > 4 ? 1.5 : 1) * (gloomy ? 0.5 : 1), end + i * 0.05, 0.05, 0.7, m.random() * 1.6 - 0.8);
   }
+  return m;
+}
+
+/** Short and dry, there are many of them. */
+const SHOTS: Partial<Record<Voice, (m: Mix) => void>> = {
+  fire(m) { m.clip('fire-whoosh', { gain: 3, speed: 1.7 }); crackle(m, 6, 0.05, 0.25, 1500, 5000, 0.5); },
+  water(m) { m.clip('splash', { from: 0.1, seconds: 0.35, speed: 1.3, fadeOut: 0.2, highpass: 500 }); },
+  earth(m) { m.clip('stone', { from: 0.2, seconds: 0.3, fadeOut: 0.2 }); m.clip('thud', { gain: 0.6, speed: 0.8, seconds: 0.25 }); },
+  air(m) { m.noise('bandpass', [[0, 1400], [0.16, 3200]], [[0, 0], [0.05, 0.7], [0.2, 0]], { q: 2.5 }); },
+  light(m) { bell(m, 1319, 0, 0.3, 0.35); m.noise('highpass', [[0, 7000]], [[0, 0.1], [0.08, 0]]); },
+  dark(m) { m.noise('lowpass', [[0, 1300], [0.3, 200]], [[0, 0], [0.03, 0.6], [0.32, 0]]); m.tone(62, 0.3, { type: 'sawtooth', gain: 0.3, lowpass: [[0, 700], [0.3, 150]] }); },
+  ice(m) { m.clip('ice', { gain: 0.5, speed: 1.3, seconds: 0.35, fadeOut: 0.2 }); crackle(m, 7, 0, 0.18, 4000, 9000, 0.6, 3); },
+  mud(m) { m.clip('mud', { speed: 0.9, seconds: 0.25, lowpass: 2500, fadeOut: 0.12 }); },
+  steam(m) { m.noise('highpass', [[0, 3000]], [[0, 0], [0.02, 0.5], [0.3, 0]]); },
+  deep(m) { m.tone(55, 0.4, { type: 'triangle', gain: 0.6, attack: 0.04 }); m.noise('lowpass', [[0, 250], [0.1, 600], [0.4, 120]], [[0, 0], [0.08, 0.6], [0.4, 0]]); },
+  zap(m) { crackle(m, 14, 0, 0.13, 2500, 9000, 1.2, 1); m.tone(120, 0.06, { type: 'sawtooth', gain: 0.25, lowpass: [[0, 6000], [0.06, 1500]] }); },
+};
+
+const DEATHS: Record<number, (m: Mix) => void> = {
+  [GHOUL](m) { m.clip('ghoul', { from: 0.18, gain: 0.8, speed: 0.85 }); crackle(m, 12, 0.12, 0.4, 700, 2000, 1.6, 7); }, // falls to bones
+  [WOLF](m) { m.clip('yelp', { gain: 0.8, speed: 1.15 }); m.clip('thud', { at: 0.22, gain: 0.35 }); },
+  [IMP](m) { m.clip('squeal', { gain: 0.6, speed: 1.35 }); m.clip('fire-whoosh', { at: 0.12, gain: 2, speed: 1.4 }); },
+  [KNIGHT](m) { m.clip('groan', { gain: 0.5, speed: 0.8 }); m.clip('armour', { at: 0.1, gain: 0.8, speed: 0.9 }); m.clip('clank', { at: 0.25, gain: 0.5, speed: 0.85, pan: 0.2 }); },
+  [SHAMAN](m) { m.clip('groan', { gain: 0.35, speed: 0.65 }); m.clip('puff', { at: 0.05, gain: 0.8, speed: 0.8, room: 0.5 }); m.clip('air', { at: 0.08, gain: 0.4, speed: 1.3 }); },
+};
+/** A last roar, then it falls to pieces. */
+function bossFalls(): Mix {
+  const m = new Mix(4.6, 2.5);
+  m.clip('growl', { gain: 1.1, speed: 0.6, grit: 2.5, room: 0.4 });
+  m.clip('roar', { from: 0.2, seconds: 1.4, gain: 1.1, speed: 0.8, fadeOut: 1, grit: 2, room: 0.4 });
+  [[0.95, 1], [1.25, 0.7], [1.6, 0.9], [2.1, 0.5]].forEach(([at, loud], i) => {
+    boom(m, at, 85, 28, 1, loud);
+    m.clip('stone', { at, from: 0.18, gain: 1.4 * loud, speed: 0.5 + 0.06 * i, pan: [-0.4, 0.5, -0.1, 0.3][i], room: 0.35 });
+    m.clip('hit', { at, gain: 0.7 * loud, speed: 0.45, lowpass: 1500, room: 0.3 });
+    m.clip('rubble', { at: at + 0.1, gain: 0.5 * loud, speed: 0.6, pan: [0.5, -0.5, 0.4, -0.3][i], room: 0.35 });
+  });
+  m.noise('lowpass', [[0, 700], [2.6, 100]], [[0, 0], [0.1, 0.6], [1, 0.3], [2.7, 0]], { at: 0.9, room: 0.3 });
+  return m;
+}
+function footstep(): Mix {
+  const m = new Mix(0.9, 0.6);
+  boom(m, 0, 75, 34, 0.45, 1);
+  m.clip('thud', { gain: 0.7, speed: 0.5 });
+  m.clip('stone', { from: 0.2, gain: 0.35, speed: 0.6, lowpass: 1800 });
+  m.clip('pebbles', { at: 0.1, from: 0.2, gain: 0.12, speed: 0.8 });
   return m;
 }
 
 /** Drums before a boss: like a heart that beats faster. */
 export const DRUM_SECONDS = 8;
-export function bossDrums(): Mix {
+function bossDrums(): Mix {
   const m = new Mix(DRUM_SECONDS + 1, 2.2), beats = [0, 0.42, 2, 2.42, 4, 4.42, 5.4, 5.8, 6.4, 6.75, 7.1, 7.4, 7.7];
   for (const at of beats) {
     const loud = 0.45 + 0.55 * (at / 7.7);
@@ -120,7 +209,7 @@ export function bossDrums(): Mix {
 }
 /** Seconds until the roar starts, after the horn. */
 export const ROAR_AT = 1.05;
-export function bossArrives(): Mix {
+function bossArrives(): Mix {
   const m = new Mix(7, 3);
   // Horn: low, slightly out of tune, opens and closes
   for (const [p, pan, gain] of [[49, 0, 0.5], [73.4, -0.5, 0.42], [74.1, 0.5, 0.42], [98, 0.2, 0.3], [103.8, -0.2, 0.2]]) {
@@ -134,3 +223,33 @@ export function bossArrives(): Mix {
   for (const [at, pan] of [[0.25, -0.6], [0.7, 0.5], [1.3, -0.2]]) m.clip('pebbles', { at: ROAR_AT + at, gain: 0.25, speed: 0.6, pan, room: 0.5 });
   return m;
 }
+
+const make = (seconds: number, room: number, build: (m: Mix) => void) => () => { const m = new Mix(seconds, room); build(m); return m; };
+/** Everything there is to hear: name, loudness and how to make it. */
+export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
+  ['sell', 0.1, make(0.8, 0.5, (m) => m.clip('coins', { gain: 0.8 }))],
+  ['gift', 0.1, make(1.4, 1, (m) => { m.clip('coins', { gain: 0.6 }); bell(m, 1047, 0.12, 0.2, 0.8); bell(m, 1568, 0.22, 0.2, 0.9); })],
+  ['wave', 0.12, make(2.4, 2, (m) => { horn(m, 146.8, 0, 0.6, 0.3); horn(m, 220, 0.42, 1.5, 0.35); })],
+  ['leak', 0.16, make(1.8, 1.4, (m) => { boom(m, 0, 80, 40, 0.6, 0.7); bell(m, 233, 0, 0.35, 1.5); bell(m, 247, 0, 0.3, 1.4); m.clip('glass', { gain: 0.3, speed: 0.7, room: 0.4 }); })],
+  ['won', 0.2, make(5, 2.5, (m) => {
+    [[262, 0, 0.35], [330, 0.2, 0.35], [392, 0.4, 0.35], [523, 0.6, 0.7], [392, 1.05, 0.35], [523, 1.25, 2.4]].forEach(([p, at, long]) => horn(m, p, at, long, 0.3, 2600));
+    for (const p of [262, 330, 392]) horn(m, p, 1.25, 2.4, 0.18, 1800);
+    for (const at of [0.6, 1.25]) { boom(m, at, 100, 45, 0.8, 0.7); m.clip('thud', { at, gain: 0.6, speed: 0.6, room: 0.4 }); }
+    for (let i = 0; i < 16; i++) bell(m, 1047 * [1, 1.26, 1.5, 2, 2.52][i % 5], 1.3 + i * 0.09, 0.06, 1, m.random() * 1.6 - 0.8);
+  })],
+  ['lost', 0.2, make(5, 2.8, (m) => {
+    [[196, 0, 0.8], [185, 0.65, 0.8], [155.6, 1.3, 0.8], [130.8, 1.95, 2.4]].forEach(([p, at, long]) => horn(m, p, at, long, 0.35, 900));
+    horn(m, 65.4, 1.95, 2.5, 0.4, 600);
+    boom(m, 1.95, 80, 28, 1.6, 0.9);
+    m.clip('thunder', { at: 1.95, from: 0.6, seconds: 2.6, gain: 1.6, fadeOut: 1.5, room: 0.4 });
+  })],
+  ...ELEMENTS.map((_, e): [string, number, () => Mix] => [`element${e}`, 0.15, make(2.2, 1.4, VOICES[ELEMENT_VOICE[e]])]),
+  ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
+  ...Object.entries(DEATHS).map(([kind, build]): [string, number, () => Mix] => [`death${kind}`, 0.08, make(1, 0.5, build)]),
+  [`death${GOLEM}`, 0.24, bossFalls],
+  ['footstep', 0.1, footstep],
+  ['drums', 0.17, bossDrums],
+  ['boss', 0.3, bossArrives],
+  ...TOWERS.map((_, k): [string, number, () => Mix] => [`place${k}`, 0.16, () => placing(k)]),
+  ...[...new Set(TOWERS.map((_, k) => mainVoice(k)))].flatMap((v) => [1, 2].map((level): [string, number, () => Mix] => [`upgrade-${v}-${level}`, 0.15, () => upgrading(v, level)])),
+];

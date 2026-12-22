@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readdir, readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -26,7 +27,7 @@ if (!MAP_SIZES.includes(firstSize)) {
 
 const root = new URL('..', import.meta.url);
 const bundle = await build({
-  entryPoints: [new URL('client/main.ts', root).pathname],
+  entryPoints: [fileURLToPath(new URL('client/main.ts', root))],
   bundle: true, write: false, format: 'esm', target: 'es2022', minify: true, legalComments: 'none',
 });
 const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };

@@ -11,7 +11,7 @@ import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
 import { Effects } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
-  getVolume, mixSounds, play, playBoss, playDrums, playElement, playPlacing, playUpgrade, setVolume, startSound, stopBoss, type Sound,
+  getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
 } from './sound.ts';
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
@@ -280,14 +280,14 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
     const pan = side(screenX(tower.x, tower.y));
     if (tower.id === selected) { playUpgrade(tower.kind, Math.max(1, tower.level), pan); return; }
     playPlacing(tower.kind, pan);
-    if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => play(`shot${TOWERS[tower.kind].elements[0]}` as Sound), 2000);
+    if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => playShot(tower.kind, pan), 2000);
     return;
   }
   const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
   const hit = [...creeps.values()].filter(({ sprite: s, kind }) => Math.abs(x - s.x) < Math.max(12, CREEP_LOOKS[kind].tall * 0.45) && y < s.y + 8 && y > s.y - CREEP_LOOKS[kind].tall - 6)
     .sort((a, b) => b.sprite.y - a.sprite.y)[0];
   if (!hit) return;
-  if (hit.kind === GOLEM) { playDrums(2.7); bossEntrance(2.7); } else play('death');
+  if (hit.kind === GOLEM) { playDrums(2.7); bossEntrance(2.7); } else play(`death${hit.kind}`, { pan: side(hit.sprite.x) });
 }
 
 function click(button: number, px: number, py: number): void {
@@ -401,7 +401,11 @@ function updateBar(): void {
     }
     chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions);
   } else if (building >= 0) chosen(building, 0, '');
-  if (showcase) rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: the golem is the boss.'));
+  if (showcase) {
+    rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: the golem is the boss.'));
+    const more = [['Wave', 'wave'], ['Life lost', 'leak'], ['Boss falls', `death${GOLEM}`], ['Victory', 'won'], ['Defeat', 'lost'], ['Sell', 'sell'], ['Gift', 'gift']];
+    rows.push(el('div', 'actions', ...more.map(([label, sound]) => button(label, () => play(sound)))));
+  }
   else if (kinds.length) {
     tools.push(el('div', 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
       const cost = levelCost(k)[0], { name, text, elements } = TOWERS[k];
@@ -436,7 +440,7 @@ function updatePick(): void {
     el('h3', '', changingElement ? 'Change your element (possible until your first tower)' : `Choose your ${['first', 'second', 'third'][elements.length]} element`),
     row(...ELEMENTS.map((e, i) => {
       const small = el('small', '', 'beats ', elementIcon(beats(i)));
-      return button([elementIcon(i), e.name, small], () => { send({ t: 'pick', element: i }); playElement(i); changingElement = false; }, false, elements.includes(i));
+      return button([elementIcon(i), e.name, small], () => { send({ t: 'pick', element: i }); play(`element${i}`); changingElement = false; }, false, elements.includes(i));
     })),
   );
 }
@@ -508,7 +512,7 @@ function announce(before: NonNullable<typeof state>, now: NonNullable<typeof sta
   else if (!bossNext && drumming && now.wave === before.wave) stopBoss(); // paused or ended
   drumming = bossNext;
   if (now.phase === 'running' && now.lives < before.lives) {
-    play('leak', 250);
+    play('leak', { gap: 1000 });
     restartAnimation($('hurt'));
   }
   if (now.phase !== before.phase && (now.phase === 'won' || now.phase === 'lost')) play(now.phase);
@@ -682,6 +686,10 @@ function drawCreeps(m: GameMap, now: number): void {
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
     }
+    // Two steps per stride of a golem, heard from nearby
+    if (kind === GOLEM && Math.floor(dist / look.stride * 2) !== Math.floor(c.dist / look.stride * 2) && world.scale.x > 0.8 && onScreen(x, ground)) {
+      play('footstep', { pan: side(x), gain: Math.min(1, world.scale.x - 0.5), gap: 150, vary: 0.15 });
+    }
     c.dist = dist;
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
@@ -700,7 +708,7 @@ function drawCreeps(m: GameMap, now: number): void {
       const x = screenX(t.x, t.y), y = screenY(t.x, t.y) - crownHeight(t.level);
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
       effects.shoot(t.kind, x, y, c.sprite.x, c.sprite.y - creepLift(c.kind), now);
-      if (world.scale.x > 0.6 && !showcase) play(`shot${TOWERS[t.kind].elements[0]}` as Sound, 90);
+      if (world.scale.x > 0.6 && !showcase) playShot(t.kind, side(x));
     }
   }
   // After the shots, so that a killing shot still finds its target.
@@ -710,8 +718,8 @@ function drawCreeps(m: GameMap, now: number): void {
     const { x, y } = c.sprite, boss = c.kind === GOLEM;
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
-      if (!showcase) play(boss ? 'bossDeath' : 'death', 60);
-      if (boss && !showcase) shake(350);
+      if (!showcase) play(`death${c.kind}`, { pan: side(x), gap: 80, vary: 0.2 });
+      if (boss && !showcase) shake(900, 900); // when it hits the ground
       const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
       sprite.position.copyFrom(c.sprite.position);
       sprite.zIndex = c.sprite.zIndex;
@@ -794,4 +802,4 @@ for (let i = 0; i < 26; i++) { // embers in front of the title picture
 const volume = $<HTMLInputElement>('volume');
 volume.value = String(getVolume());
 volume.addEventListener('input', () => setVolume(Number(volume.value)));
-volume.addEventListener('change', () => { play('pick'); volume.blur(); });
+volume.addEventListener('change', () => { play('gift'); volume.blur(); });
