@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  BANISH, BANISH_TILES, beats, BOOK_COST, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, GHOUL, GOLEM, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  BANISH, beats, BOOK_COST, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, GHOUL, GOLEM, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
@@ -296,7 +296,7 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
 
   const creep = (id: number, kind: number, dist: number) => ({
     id, wave: 20, kind, element: 0, hp: 1000, maxHp: 1000, dist, bounty: 0,
-    slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, burns: [],
+    slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
   });
   const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
   g.creeps = [creep(0, GHOUL, out - 1), creep(1, GHOUL, 5)];
@@ -334,7 +334,12 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
   g.creeps = [creep(0, GOLEM, out), creep(1, GHOUL, out)];
   assert.ok(g.cast(0, BANISH, ...at));
   seconds(0.1);
-  assert.ok(g.creeps[0].dist > out && g.creeps[1].dist < out - BANISH_TILES + 1);
+  assert.ok(g.creeps[0].dist > out && g.creeps[1].dist < 1, 'golems stay, the others start again');
+  g.creeps[1].dist = out;
+  p.spells[BANISH] = 0;
+  assert.ok(g.cast(0, BANISH, ...at));
+  seconds(0.1);
+  assert.ok(g.creeps[1].dist > out, 'but only once');
   assert.ok(!new Game({ size: 4 }).cottage);
 });
 

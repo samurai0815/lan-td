@@ -1,6 +1,6 @@
 // Balance reports from simulated games. Usage: npm run balance -- <report> [--games n]
 import { parseArgs } from 'node:util';
-import { BOOKS, DIFFICULTY, ELEMENTS, PLAYER_SCALING, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { BOOKS, COTTAGE_SCALING, DIFFICULTY, ELEMENTS, PLAYER_SCALING, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
 import { WARES } from './bot.ts';
 import { runAll, stopPool } from './pool.ts';
@@ -110,14 +110,14 @@ const reports: Record<string, () => Promise<void>> = {
 
   /** What each thing in the cottage is worth: chance to win when the bots buy only this, all else equal. */
   async wares() {
-    const groups = [[4, 4], [8, 8]] as const;
+    const groups = values.size ? GROUPS.filter(([size]) => size === Number(values.size)).slice(0, 1) : GROUPS.slice(0, 2);
     const list = [undefined, ...WARES.map((w) => [w]), WARES];
-    const results = await runBatches(list.flatMap((some) => groups.map(([size, players]) => batch(games, { size, players, wares: some, healthFactor }))));
     console.log(''.padEnd(20) + groups.map(([, n]) => `${n}p`.padStart(6)).join(''));
-    list.forEach((some, w) => {
+    for (const some of list) {
+      const results = await runBatches(groups.map(([size, players]) => batch(games, { size, players, wares: some, healthFactor })));
       const [first] = some ?? [], name = !some ? 'no cottage' : some.length > 1 ? 'everything' : typeof first === 'number' ? SPELLS[first].name : BOOKS[first!].name;
-      console.log(name.padEnd(20) + groups.map((_, g) => pct(winRate(results[w * groups.length + g])).padStart(6)).join(''));
-    });
+      console.log(name.padEnd(20) + results.map((r) => pct(winRate(r)).padStart(6)).join(''));
+    }
   },
 
   /** What different contribution shares do to the gap between players. */
@@ -149,7 +149,7 @@ const reports: Record<string, () => Promise<void>> = {
       results.forEach((r, p) => { factor[p] = crossing(jobs[p].map((j) => j.healthFactor), r.map((x) => x.won)); });
     }
     points.forEach(({ size, players }, p) => {
-      const now = PLAYER_SCALING[size].find(([n]) => n === players)![1];
+      const now = (wares ? COTTAGE_SCALING : PLAYER_SCALING)[size].find(([n]) => n === players)![1];
       console.log(`map ${size}, ${players} players: ${now} -> ${(now * factor[p]).toFixed(3)}`);
     });
   },

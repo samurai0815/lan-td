@@ -2,6 +2,14 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.9.0 (22 December 2026)
+- The wizard's cottage: a house between the trees that sells spells for gold. The host switches it on in the lobby
+- Four spells to cast anywhere on the map: Frost, Wardbane, Banish and Cataclysm
+- Cataclysm looks and sounds different for each element
+- One spell book per player makes all their towers faster or lets them see further
+- All spells are free in the sandbox
+- The vortex has its clouds back on graphics cards where they were missing
+
 ## 0.8.0 (22 December 2026)
 - Bigger gates with a moving veil that lights up when a monster goes through
 - Golems no longer make footstep sounds

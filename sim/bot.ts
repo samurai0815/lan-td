@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  available, BANISH, BANISH_LIMIT, BOOK_COST, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_LIMIT, CATACLYSM_SHARE, FROST, GOLEM, levelCost, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARDBANE, WARDBANE_LIMIT,
+  available, BANISH, BANISH_LIMIT, BOOK_COST, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_LIMIT, CATACLYSM_SHARE, FROST, FROST_LIMIT, GOLEM, levelCost, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARDBANE, WARDBANE_LIMIT,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -18,6 +18,8 @@ const SKILL: Record<Skill, { tilesCompared: number; seconds: number; counter: nu
 /** What can be bought in the cottage: a spell, or the next level of a book. */
 export type Ware = number | Book;
 export const WARES: Ware[] = [...SPELLS.keys(), 'speed', 'range'];
+/** Nobody spends more on one thing in the cottage than this part of what the towers have cost. */
+const TOWERS_FIRST = 4;
 /** How often a bot thinks of the cottage instead of its towers. */
 const COTTAGE_VISITS = 0.25;
 
@@ -72,7 +74,7 @@ export class Bot {
     const { game, player, random } = this;
     const own = [...game.towers.values()].filter((t) => t.owner === player);
     const wares = this.onSale();
-    if (wares.length && own.length >= 4 && random() < COTTAGE_VISITS) return wares[Math.floor(random() * wares.length)];
+    if (wares.length && random() < COTTAGE_VISITS) return wares[Math.floor(random() * wares.length)];
     const open = own.filter((t) => t.level < 2);
     if (own.length >= 4 && open.length && random() < 0.6) {
       const t = this.weighted(open, (o) => this.worth(o.kind) * o.cells.length);
@@ -90,10 +92,11 @@ export class Bot {
   private onSale(): { ware: Ware; cost: number }[] {
     const { game, player } = this, { spells, book } = game.players[player];
     if (!game.cottage) return [];
+    const invested = [...game.towers.values()].reduce((sum, t) => sum + (t.owner === player ? t.invested : 0), 0);
     return this.wares.flatMap((ware) => {
       const cost = typeof ware === 'number' ? (spells[ware] === -1 && game.wave >= SPELLS[ware].wave ? SPELLS[ware].cost : undefined)
         : ware === this.book ? BOOK_COST[book?.level ?? 0] : undefined;
-      return cost === undefined ? [] : [{ ware, cost }];
+      return cost === undefined || cost * TOWERS_FIRST > invested ? [] : [{ ware, cost }];
     });
   }
 
@@ -119,10 +122,10 @@ export class Bot {
   private value(spell: number, near: Creep[]): number {
     const { centre, cellX } = this.game.map, count = (test: (c: Creep) => boolean, limit: number) => Math.min(limit, near.filter(test).length);
     switch (spell) {
-      case FROST: return count((c) => c.dist > 5, 20) / 5 + (near.some((c) => c.kind === GOLEM) ? 1 : 0);
+      case FROST: return count((c) => c.dist > 5, FROST_LIMIT) / 5 + (near.some((c) => c.kind === GOLEM) ? 1 : 0);
       case WARDBANE: return count((c) => c.dist < centre && c.dist > 5, WARDBANE_LIMIT) / 5 + (near.some((c) => c.kind === GOLEM && c.dist < centre) ? 1 : 0);
-      // Most useful shortly before the exit
-      case BANISH: return count((c) => c.kind !== GOLEM && c.dist > centre + 5, BANISH_LIMIT) / 6 * (1 + Math.max(...near.map((c) => c.dist)) / cellX.length);
+      // Only for those who are about to escape
+      case BANISH: return count((c) => c.kind !== GOLEM && !c.banished && c.dist > cellX.length * 0.8, BANISH_LIMIT) / 2;
       case CATACLYSM: {
         const taken = near.map((c) => Math.min(c.hp / c.maxHp, c.kind === GOLEM ? CATACLYSM_BOSS_SHARE * 60 : CATACLYSM_SHARE)).sort((a, b) => b - a).slice(0, CATACLYSM_LIMIT);
         return taken.reduce((a, b) => a + b, 0) / 3;

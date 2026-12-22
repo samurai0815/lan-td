@@ -555,7 +555,7 @@ function updateLobby(): void {
     row(...MAP_SIZES.map((size) => button(String(size), () => send({ t: 'size', size }), size === map!.size, !isHost || size < present))),
     text('Difficulty'),
     row(...(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => button(d, () => send({ t: 'difficulty', difficulty: d }), d === difficulty, !isHost))),
-    text("Wizard's cottage: spells for gold (new, not balanced yet)"),
+    text("Wizard's cottage: spells for gold"),
     row(...[false, true].map((on) => button(on ? 'on' : 'off', () => send({ t: 'cottage', on }), on === state!.cottage, !isHost))),
     isHost ? start : text(`${players[host]?.name} starts the game.`),
     ...(test && isHost ? [
@@ -823,7 +823,8 @@ function drawCreeps(m: GameMap, now: number): void {
   healthBars.clear();
   for (let i = 0; i < to.count; i++) {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
-    const dist = j === undefined ? to.dist[i] : from.dist[j] + (to.dist[i] - from.dist[j]) * f;
+    const banished = j !== undefined && to.dist[i] < from.dist[j] - 1; // back at the entrance, without flying there
+    const dist = j === undefined || banished ? to.dist[i] : from.dist[j] + (to.dist[i] - from.dist[j]) * f;
     const look = CREEP_LOOKS[kind];
     let c = creeps.get(id);
     if (!c) {
@@ -837,9 +838,13 @@ function drawCreeps(m: GameMap, now: number): void {
       if (dist < 1.5) throughGate(gates.entrance, kind, now);
     }
     const s = c.sprite, warded = !!to.warded[i];
+    if (dist < c.dist - 1) {
+      effects.burst(c.x, c.y - c.lift, SPELL_COLOR[BANISH], 1.6, now);
+      throughGate(gates.entrance, kind, now);
+    }
     walkTo(m, id, c, dist);
     s.alpha = Math.min(1, dist / GATE_FADE, (m.cellX.length - 1 - dist) / GATE_FADE);
-    if (j !== undefined && to !== from) c.speed = (to.dist[i] - from.dist[j]) / ((to.tick - from.tick) * TICK_MS);
+    if (j !== undefined && to !== from && !banished) c.speed = (to.dist[i] - from.dist[j]) / ((to.tick - from.tick) * TICK_MS);
     const { x, y: ground } = c;
     if (warded !== c.warded) {
       c.warded = warded;
@@ -859,7 +864,6 @@ function drawCreeps(m: GameMap, now: number): void {
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
     }
-    if (dist < c.dist - 0.2) effects.spark(x, ground - c.lift, SPELL_COLOR[BANISH], 3, now); // thrown back
     c.dist = dist;
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {

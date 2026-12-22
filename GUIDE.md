@@ -167,15 +167,16 @@ your gold. A spell is yours for the rest of the game: press its key, then click 
 <!-- spells -->
 | Spell | Key | From wave | Price | Again after | What it does |
 | --- | --- | ---: | ---: | ---: | --- |
-| **Frost** | Q | 3 | 60 | 40 s | Ice that slows everything on it by half for 4 seconds |
-| **Wardbane** | W | 9 | 180 | 60 s | Breaks the ward of up to 10 monsters. For 6 seconds, towers do full damage to them |
-| **Banish** | E | 15 | 400 | 75 s | Throws up to 8 monsters 10 tiles back, but no golems |
-| **Cataclysm** | R | 20 | 900 | 150 s | The power of your first element takes 60% of the health of up to 12 monsters (golems 5%) |
+| **Frost** | Q | 3 | 60 | 40 s | Ice that slows up to 12 monsters at a time by half, for 4 seconds |
+| **Wardbane** | W | 9 | 120 | 60 s | Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them |
+| **Banish** | E | 15 | 150 | 90 s | Sends up to 5 monsters back to the entrance, but no golems, and nobody twice |
+| **Cataclysm** | R | 20 | 750 | 150 s | The power of your first element takes 60% of the health of up to 12 monsters (golems 5%) |
 <!-- end -->
 
+- With the cottage, monsters have 10 to 20% more health in groups of 10 and more, so that the chance to win stays about the same.
 - **The ward does not weaken spells.** Cataclysm does the same damage on the way in and on the way out.
 - **Wardbane** is best where many towers can shoot at the same time, so tell the others before you cast it.
-- **Banish** saves lives just before the exit. It never throws anyone back through the vortex.
+- **Banish** is for the last moment before the exit. Used too early it only wastes the one time it works on a monster.
 - **Cataclysm** looks different for every player: it takes the power of the first element you picked.
 
 You can also study **one** book. It improves all your towers, and you cannot change your mind later.
@@ -183,8 +184,8 @@ You can also study **one** book. It improves all your towers, and you cannot cha
 <!-- books -->
 | Book | Level 1 | Level 2 | Level 3 |
 | --- | ---: | ---: | ---: |
-| **Book of Haste**: attack speed | +6% | +12% | +20% |
-| **Book of Far Sight**: range in tiles | +0.3 | +0.6 | +1 |
+| **Book of Haste**: attack speed | +8% | +16% | +28% |
+| **Book of Far Sight**: range in tiles | +0.3 | +0.6 | +0.9 |
 | Price | 120 | 240 | 480 |
 <!-- end -->
 

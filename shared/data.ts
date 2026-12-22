@@ -119,7 +119,7 @@ export const TOWER_FACTOR = TOWERS.map((t) =>
 export const available = (kind: number, elements: number[]): boolean =>
   TOWERS[kind].elements.every((e) => elements.includes(e));
 
-// ---- spells of the wizard's cottage; all values are estimates until the bots have tried them
+// ---- spells of the wizard's cottage
 
 export interface SpellType {
   name: string; text: string;
@@ -133,22 +133,23 @@ export interface SpellType {
 }
 export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3;
 export const SPELLS: SpellType[] = [
-  { name: 'Frost', text: 'Ice that slows everything on it by half for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
-  { name: 'Wardbane', text: 'Breaks the ward of up to 10 monsters. For 6 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 180, cooldown: 60, radius: 2.5 },
-  { name: 'Banish', text: 'Throws up to 8 monsters 10 tiles back, but no golems', key: 'e', wave: 15, cost: 400, cooldown: 75, radius: 2.5 },
-  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (golems 5%)', key: 'r', wave: 20, cost: 900, cooldown: 150, radius: 3.5 },
+  { name: 'Frost', text: 'Ice that slows up to 12 monsters at a time by half, for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
+  { name: 'Wardbane', text: 'Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 120, cooldown: 60, radius: 2.5 },
+  { name: 'Banish', text: 'Sends up to 5 monsters back to the entrance, but no golems, and nobody twice', key: 'e', wave: 15, cost: 150, cooldown: 90, radius: 2.5 },
+  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (golems 5%)', key: 'r', wave: 20, cost: 750, cooldown: 150, radius: 3.5 },
 ];
-export const FROST_SECONDS = 4, FROST_SLOW = 0.5;
-export const WARDBANE_SECONDS = 6, WARDBANE_LIMIT = 10;
-export const BANISH_TILES = 10, BANISH_LIMIT = 8;
+export const FROST_SECONDS = 4, FROST_SLOW = 0.5, FROST_LIMIT = 12;
+export const WARDBANE_SECONDS = 8, WARDBANE_LIMIT = 12;
+/** Holding up the front of a wave a little makes it denser, and then it is harder to stop. So it is all the way back or nothing. */
+export const BANISH_LIMIT = 5;
 /** Share of the maximum health, how many creeps it hits, and the time until it lands. The ward does not weaken it. */
 export const CATACLYSM_SHARE = 0.6, CATACLYSM_BOSS_SHARE = 0.05, CATACLYSM_LIMIT = 12, CATACLYSM_DELAY = 0.7;
 
 /** Each player may study one book, which improves all their towers. Values per level. */
 export type Book = 'speed' | 'range';
 export const BOOKS: Record<Book, { name: string; bonus: number[] }> = {
-  speed: { name: 'Book of Haste', bonus: [0.06, 0.12, 0.2] },
-  range: { name: 'Book of Far Sight', bonus: [0.3, 0.6, 1] }, // tiles
+  speed: { name: 'Book of Haste', bonus: [0.08, 0.16, 0.28] },
+  range: { name: 'Book of Far Sight', bonus: [0.3, 0.6, 0.9] }, // tiles
 };
 export const BOOK_COST = [120, 240, 480];
 /** What a book adds; `level` 0 means none. */
@@ -226,8 +227,18 @@ export const PLAYER_SCALING: Record<MapSize, [players: number, factor: number][]
   12: [[4, 1.09], [8, 1.28], [10, 1.42], [12, 1.52]],
   16: [[6, 1.12], [12, 1.46], [16, 1.58]],
 };
-export function playerScaling(size: MapSize, players: number): number {
-  const points = PLAYER_SCALING[size];
+/**
+ * The same for games with the cottage, because spells make the players stronger. On the two large maps bots would
+ * need up to 12% more than this for an even game, but people do not cast every spell the moment it is ready.
+ */
+export const COTTAGE_SCALING: typeof PLAYER_SCALING = {
+  4: [[1, 0.65], [2, 1.05], [3, 1.28], [4, 1.47]],
+  8: [[2, 1.05], [4, 1.24], [6, 1.36], [8, 1.53]],
+  12: [[4, 1.14], [8, 1.43], [10, 1.58], [12, 1.7]],
+  16: [[6, 1.24], [12, 1.66], [16, 1.85]],
+};
+export function playerScaling(size: MapSize, players: number, cottage = false): number {
+  const points = (cottage ? COTTAGE_SCALING : PLAYER_SCALING)[size];
   for (let i = 1; i < points.length; i++) {
     const [n0, f0] = points[i - 1], [n1, f1] = points[i];
     if (players <= n1) return f0 + ((f1 - f0) * (players - n0)) / (n1 - n0);

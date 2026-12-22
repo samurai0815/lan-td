@@ -1,8 +1,8 @@
 // The complete game rules, without network, graphics or clock. The server and
 // the balance bots both drive this class.
 import {
-  available, BANISH, BANISH_LIMIT, BANISH_TILES, BOOK_COST, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, ELEMENTS, GOLEM, HEAL_RADIUS,
-  FROST, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
+  available, BANISH, BANISH_LIMIT, BOOK_COST, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, ELEMENTS, GOLEM, HEAL_RADIUS,
+  FROST, FROST_LIMIT, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
   SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Book, type Difficulty, type TargetMode,
@@ -20,6 +20,8 @@ export interface Creep {
   stunUntil: number;
   /** Without its ward until then. */
   bareUntil: number;
+  /** Was sent back to the entrance before. */
+  banished: boolean;
   burns: { by: Tower; perSecond: number; until: number }[];
 }
 export interface Tower {
@@ -220,7 +222,7 @@ export class Game {
       if (this.tick < s.at) continue;
       // The cells are sorted: those closest to the exit come first.
       const reached = s.cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0);
-      if (s.spell === FROST) for (const c of reached) this.slow(s.by, c, FROST_SLOW, 0.25);
+      if (s.spell === FROST) for (const c of reached.slice(0, FROST_LIMIT)) this.slow(s.by, c, FROST_SLOW, 0.25);
       if (s.spell === CATACLYSM) {
         for (const c of reached.slice(0, CATACLYSM_LIMIT)) this.deal(s.by, c, c.maxHp * (c.kind === GOLEM ? CATACLYSM_BOSS_SHARE : CATACLYSM_SHARE));
       }
@@ -228,8 +230,10 @@ export class Game {
         for (const c of reached.filter((c) => c.dist < centre).slice(0, WARDBANE_LIMIT)) c.bareUntil = this.tick + ticks(WARDBANE_SECONDS);
       }
       if (s.spell === BANISH) {
-        // Nobody goes back through the portal, or they would get their ward back.
-        for (const c of reached.filter((c) => c.kind !== GOLEM).slice(0, BANISH_LIMIT)) c.dist = Math.max(c.dist < centre ? 0 : centre, c.dist - BANISH_TILES);
+        for (const c of reached.filter((c) => c.kind !== GOLEM && !c.banished).slice(0, BANISH_LIMIT)) {
+          c.dist = 0;
+          c.banished = true;
+        }
       }
     }
     this.spells = this.spells.filter((s) => this.tick < s.until);
@@ -389,7 +393,7 @@ export class Game {
 
   /** Health of a whole wave per player. */
   private healthOf(wave: number): number {
-    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers) * DIFFICULTY[this.difficulty] * this.healthFactor;
+    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers, this.cottage) * DIFFICULTY[this.difficulty] * this.healthFactor;
   }
 
   // ---- sandbox
@@ -464,7 +468,7 @@ export class Game {
   private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number): void {
     this.creeps.push({
       id: this.nextCreepId, wave: this.wave, kind, element, hp, maxHp: hp, dist, bounty,
-      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, burns: [],
+      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
     });
     this.nextCreepId = (this.nextCreepId + 1) & 0xffff;
   }
