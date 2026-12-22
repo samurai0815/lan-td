@@ -60,6 +60,8 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
     npm run showcase   # adds a lobby button that shows all towers and monsters at once (--test)
     npm run stress     # the same creep load, to look at in a browser
 
+The start screen shows the version from `package.json`: patch for fixes, minor for new features, 1.0.0 for the party.
+
 - `shared/data.ts`: all tunable values
 - `shared/map.ts`: the spiral and the plots
 - `shared/game.ts`: the rules, without network or graphics

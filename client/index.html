@@ -126,6 +126,7 @@
   @keyframes ember { 10% { opacity: .9; } 70% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--drift), -75vh) scale(.3); } }
   #title h1 { position: relative; z-index: 1; margin: 6.5vh 0 0; font-size: min(8.2vw, 14vh); font-weight: 900; line-height: 1.05; filter: drop-shadow(0 .04em 0 #4a1d05) drop-shadow(0 .06em .12em #000c) drop-shadow(0 0 .35em #7a2bff90); }
   #title p { position: relative; z-index: 1; margin: .6vh 0 3vh; font: 600 min(2.1vw, 3.4vh) Cinzel, serif; color: #f3e6ff; text-shadow: 0 2px 6px #000, 0 0 16px #6a24ff; }
+  #version { position: absolute; right: 14px; bottom: 10px; z-index: 1; color: #d9cdf0; text-shadow: 0 1px 4px #000; }
   #join { position: relative; z-index: 1; display: flex; gap: 10px; }
   #join input { width: 230px; font-size: 21px; }
   #join button { font-size: 20px; min-width: 130px; }
@@ -156,6 +157,7 @@
     <input id="name" maxlength="16" placeholder="Your name" autofocus required>
     <button class="main" disabled>Loading…</button>
   </form>
+  <span id="version">v{{version}}</span>
 </div>
 <div id="message" class="panel" hidden></div>
 <script type="module" src="/main.js"></script>

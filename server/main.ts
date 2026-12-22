@@ -29,8 +29,10 @@ const bundle = await build({
   entryPoints: [new URL('client/main.ts', root).pathname],
   bundle: true, write: false, format: 'esm', target: 'es2022', minify: true, legalComments: 'none',
 });
+const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
+const page = await readFile(new URL('client/index.html', root), 'utf8');
 const files: Record<string, { type: string; body: string | Uint8Array }> = {
-  '/': { type: 'text/html; charset=utf-8', body: await readFile(new URL('client/index.html', root)) },
+  '/': { type: 'text/html; charset=utf-8', body: page.replace('{{version}}', version) },
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
 const TYPES: Record<string, string> = { webp: 'image/webp', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
