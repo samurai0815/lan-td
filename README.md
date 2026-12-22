@@ -1,7 +1,7 @@
 # LAN TD
 
 Co-op tower defence for LAN parties: 1-16 players, one double spiral, everything in the browser.
-Current state: **step 1, technical prototype** (2 towers, placeholder numbers and graphics).
+Current state: **step 2, complete rules and balance simulation** (placeholder graphics).
 
 ## Start
 
@@ -14,13 +14,29 @@ Needs Node.js 20 or newer. Internet is only needed for `npm install`.
 The server prints the addresses that guests open in their browser. It listens on the whole network
 and has no password, so only run it on a network you trust.
 
+## Rules
+
+- Everyone shares one pool of lives. Survive 25 waves; every 5th brings golems that cost 5 lives each.
+- Creeps walk to the centre and back out. On the way in a **ward** absorbs most of the damage;
+  the portal in the centre removes it.
+- You choose an element at the start, at wave 6 and at wave 12. Two elements together unlock a
+  combined tower, so everyone ends up with 6 of the 21 towers.
+- Every wave has an element. Light beats Dark beats Water beats Fire beats Air beats Earth beats Light:
+  50% more damage in that direction, 35% less against it.
+- Knights take 40% less damage from towers that do not ignore armour. Shamans heal creeps near them,
+  except burning or cursed ones.
+- Kill gold: 75% is split equally, 25% by contribution at the start of the next wave. Contribution
+  counts damage, and the extra damage that slows, weakening and auras enabled.
+- If a player leaves, the others can use that plot and those towers, but not sell them.
+
 ## Controls
 
 | Input | Action |
 |---|---|
-| 1, 2 | pick a tower, then left-click to build |
-| Left-click a tower, then U | select, upgrade |
+| 1-6 | pick a tower, then left-click to build |
+| Left-click a tower | select; then U upgrade, T change target, S sell |
 | Right-click, Esc | cancel |
+| Click a player in the list | give 50 gold |
 | Drag, mouse wheel, minimap | move, zoom, jump |
 | Space | switch between your own plot and the whole map |
 
@@ -39,3 +55,20 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
 - `shared/game.ts`: the rules, without network or graphics
 - `shared/protocol.ts`: messages between server and client
 - `server/main.ts`, `client/main.ts`: server and browser client
+- `sim/`: bots and balance reports
+
+### Balancing
+
+Bots play complete games on all but two processor cores:
+
+    npm run balance -- groups      # chance to win, wave progress and plots, by group size
+    npm run balance -- towers      # contribution per gold of every tower
+    npm run balance -- owners      # is any element better for the team than others?
+    npm run balance -- gold        # equal split against payment by contribution
+    npm run balance -- skills      # weak, average and strong bots on every difficulty
+    npm run balance -- ward        # outer against inner plots
+    npm run balance -- tune        # suggests tower damage
+    npm run balance -- calibrate   # suggests PLAYER_SCALING
+
+`--games n` sets the number of games per case. `tune` and `calibrate` only print values; copy them
+into `shared/data.ts`. After changing rules or towers, run `tune` first and `calibrate` last.

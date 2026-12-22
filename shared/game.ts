@@ -1,117 +1,206 @@
 // The complete game rules, without network, graphics or clock. The server and
-// (from step 2) the balance bots both drive this class.
+// the balance bots both drive this class.
 import {
-  CREEPS, SECONDS_BETWEEN_SPAWNS, SECONDS_BETWEEN_WAVES, START_GOLD, START_LIVES,
-  TICKS_PER_SECOND, TOWERS, WAVES, waveCreeps, waveHealth,
+  available, BURN_SECONDS, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, HEAL_RADIUS,
+  HEAL_SHARE, KNIGHT, KNIGHT_ARMOUR, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, PICK_WAVES, playerScaling,
+  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, SHAMAN, SLOW_SECONDS, SPAWN_SECONDS, SPLASH_LIMIT, START_GOLD,
+  startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
+  waveKillGold, WAVES, WEAKEN_SECONDS, WARD, type Difficulty, type TargetMode,
 } from './data.ts';
 import { BUILD, createMap, type GameMap, type MapSize } from './map.ts';
 import type { Phase } from './protocol.ts';
+import { seeded, shuffled } from './random.ts';
 
 export interface Creep {
-  id: number; kind: number; hp: number; maxHp: number; dist: number; slow: number; slowUntil: number;
+  id: number; wave: number; kind: number; element: number; hp: number; maxHp: number; dist: number; bounty: number;
+  slow: number; slowUntil: number; slowBy: Tower | null;
+  weaken: number; weakenUntil: number; weakenBy: Tower | null;
+  stunUntil: number;
+  burns: { by: Tower; perSecond: number; until: number }[];
 }
 export interface Tower {
-  id: number; kind: number; level: number; x: number; y: number; owner: number;
+  id: number; kind: number; level: number; x: number; y: number; owner: number; mode: TargetMode;
   readyAt: number;
-  /** Track cells in range, furthest along first. */
+  invested: number;
+  /** Damage dealt, minus what others enabled, plus what this tower enabled for others. */
+  credit: number;
+  /** Track cells in range: furthest along first, and nearest to the tower first. */
   cells: number[];
+  nearCells: number[];
+  damageAura: { bonus: number; by: Tower } | null;
+  speedAura: { bonus: number; by: Tower } | null;
 }
-export interface Player { name: string; gold: number; plot: number; online: boolean }
+export interface Player {
+  name: string; gold: number; plot: number; online: boolean; elements: number[];
+  /** Credit of all this player's towers, over the game and since the last payout. */
+  score: number; waveScore: number;
+}
 
-const SPAWN_TICKS = Math.round(SECONDS_BETWEEN_SPAWNS * TICKS_PER_SECOND);
-const WAVE_TICKS = SECONDS_BETWEEN_WAVES * TICKS_PER_SECOND;
+const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
+const BURN_TICKS = TICKS_PER_SECOND / 2;
+
+export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number }
 
 export class Game {
   readonly map: GameMap;
+  /** May change until the game starts. */
+  difficulty: Difficulty;
+  /** > 0 keeps that many unkillable creeps on the map and makes everything free. */
+  readonly stress: number;
+  /** Creep element of every wave; index 0 is wave 1. */
+  readonly waveElements: number[];
   phase: Phase = 'waiting';
   tick = 0;
   wave = 0;
-  lives = START_LIVES;
+  lives = 0;
   creeps: Creep[] = [];
-  towers: Tower[] = [];
+  towers = new Map<number, Tower>();
   players: Player[] = [];
   /** Shots of the last step as pairs of tower id, creep id. */
   shots: number[] = [];
+  /** Factor on creep health for calibration runs. */
+  healthFactor = 1;
+  contributionShare = CONTRIBUTION_SHARE;
+  ward = WARD;
 
   private nextWaveAt = 0;
-  private spawnQueue: { kind: number; hp: number }[] = [];
-  private nextSpawnAt = 0;
+  private spawnQueue: { at: number; kind: number; element: number; hp: number; bounty: number }[] = [];
   private nextCreepId = 0;
+  private nextTowerId = 0;
+  private contributionPool = 0;
+  /** What a player who was there from the start has earned so far. */
+  private earned = 0;
   private occupied = new Set<number>();
   /** Creeps per track cell, rebuilt every step. */
   private byCell: Creep[][];
+  /** Number of creeps per cell; checking this is much faster than looking into `byCell`. */
+  private crowd: Uint16Array;
 
-  /** `stress` > 0 keeps that many unkillable creeps on the map and makes everything free. */
-  constructor(size: MapSize, readonly stress = 0) {
+  constructor({ size, difficulty = 'normal', seed = 1, stress = 0 }: GameOptions) {
     this.map = createMap(size);
+    this.difficulty = difficulty;
+    this.stress = stress;
     this.byCell = Array.from({ length: this.map.cellX.length }, () => []);
+    this.crowd = new Uint16Array(this.map.cellX.length);
+    const random = seeded(seed);
+    // Every block of 6 waves brings every element once, so no element is luckier than another.
+    this.waveElements = [];
+    while (this.waveElements.length < WAVES) this.waveElements.push(...shuffled([0, 1, 2, 3, 4, 5], random));
+    this.waveElements.length = WAVES;
   }
+
+  // ---- players
 
   /** Returns the player index, or -1 if every plot is taken. */
   addPlayer(name: string): number {
     if (this.players.length >= this.map.size) return -1;
     // Plots are handed out evenly across the spiral, so a small group is not all on the outside.
     const taken = new Set(this.players.map((p) => p.plot));
-    const order = plotOrder(this.map.size);
-    const plot = order.find((p) => !taken.has(p))!;
-    return this.players.push({ name, gold: START_GOLD, plot, online: true }) - 1;
+    const plot = plotOrder(this.map.size).find((p) => !taken.has(p))!;
+    const gold = START_GOLD + this.earned * LATE_JOIN_SHARE;
+    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0 }) - 1;
   }
 
   start(): void {
     if (this.phase !== 'waiting') return;
     this.phase = 'running';
-    this.nextWaveAt = this.tick;
+    this.lives = startLives(this.activePlayers);
+    this.nextWaveAt = this.tick + (this.stress ? 0 : ticks(SECONDS_TO_FIRST_WAVE));
   }
+
+  /** Before the start: the lives the group would get now. */
+  get livesLeft(): number { return this.phase === 'waiting' ? startLives(this.activePlayers) : Math.ceil(this.lives); }
+
+  get activePlayers(): number { return Math.max(1, this.players.filter((p) => p.online).length); }
 
   get secondsToNextWave(): number {
     if (this.phase !== 'running' || this.wave >= WAVES) return 0;
     return Math.max(0, Math.ceil((this.nextWaveAt - this.tick) / TICKS_PER_SECOND));
   }
 
+  /** How many elements this player may still choose now. */
+  openPicks(player: number): number {
+    return PICK_WAVES.filter((w) => this.wave >= w).length - this.players[player].elements.length;
+  }
+
+  pick(player: number, element: number): boolean {
+    const { elements } = this.players[player];
+    if (!ELEMENTS[element] || elements.includes(element) || this.openPicks(player) <= 0) return false;
+    elements.push(element);
+    return true;
+  }
+
+  gift(from: number, to: number, amount: number): boolean {
+    const a = this.players[from], b = this.players[to];
+    if (!b || from === to || amount <= 0 || a.gold < amount) return false;
+    a.gold -= amount;
+    b.gold += amount;
+    return true;
+  }
+
+  // ---- towers
+
+  /** Own plot, unclaimed plots, and plots of players who left. */
   canBuildAt(player: number, x: number, y: number): boolean {
     const { map } = this;
     if (x < 0 || y < 0 || x >= map.dim || y >= map.dim) return false;
     const t = y * map.dim + x;
     if (map.tile[t] !== BUILD || this.occupied.has(t)) return false;
     const owner = this.players.findIndex((p) => p.plot === map.plot[t]);
-    return owner === -1 || owner === player;
+    return owner === -1 || this.controls(player, owner);
   }
 
   build(player: number, kind: number, x: number, y: number): Tower | null {
     const type = TOWERS[kind];
     if (!type || this.over || !this.canBuildAt(player, x, y)) return null;
-    if (!this.pay(player, type.levels[0].cost)) return null;
+    if (!this.stress && !available(kind, this.players[player].elements)) return null;
+    const cost = levelCost(kind)[0];
+    if (!this.pay(player, cost)) return null;
     this.occupied.add(y * this.map.dim + x);
+    const cells = cellsInRange(this.map, x, y, type.range);
+    const { cellX, cellY } = this.map;
+    const far = (i: number) => Math.hypot(cellX[i] - x, cellY[i] - y);
     const tower: Tower = {
-      id: this.towers.length, kind, level: 0, x, y, owner: player, readyAt: 0,
-      cells: cellsInRange(this.map, x, y, type.range),
+      id: this.nextTowerId++, kind, level: 0, x, y, owner: player, mode: 'exit', readyAt: 0, invested: cost, credit: 0,
+      cells, nearCells: [...cells].sort((a, b) => far(a) - far(b) || b - a), damageAura: null, speedAura: null,
     };
-    this.towers.push(tower);
+    this.towers.set(tower.id, tower);
+    this.updateAuras();
     return tower;
   }
 
   upgrade(player: number, id: number): Tower | null {
-    const tower = this.towers[id];
-    if (!tower || this.over || tower.owner !== player) return null;
-    const next = TOWERS[tower.kind].levels[tower.level + 1];
-    if (!next || !this.pay(player, next.cost)) return null;
-    tower.level++;
-    return tower;
+    const t = this.towers.get(id);
+    if (!t || this.over || !this.controls(player, t.owner)) return null;
+    const cost = levelCost(t.kind)[t.level + 1];
+    if (cost === undefined || !this.pay(player, cost)) return null;
+    t.level++;
+    t.invested += cost;
+    if (TOWERS[t.kind].aura) this.updateAuras();
+    return t;
   }
 
-  step(): void {
-    this.shots = [];
-    if (this.phase !== 'running') return;
-    this.tick++;
-    if (this.stress) this.refillStress(); else this.spawn();
-    this.move();
-    if (this.lives <= 0) { this.lives = 0; this.phase = 'lost'; return; }
-    this.fire();
-    if (!this.stress) this.removeDead();
-    if (this.wave >= WAVES && !this.spawnQueue.length && !this.creeps.length && !this.stress) this.phase = 'won';
+  /** Only the owner may sell; helpers of a player who left cannot cash in on the towers. */
+  sell(player: number, id: number): boolean {
+    const t = this.towers.get(id);
+    if (!t || this.over || t.owner !== player) return false;
+    if (!this.stress) this.players[player].gold += t.invested * SELL_REFUND;
+    this.towers.delete(id);
+    this.occupied.delete(t.y * this.map.dim + t.x);
+    this.updateAuras();
+    return true;
   }
 
-  private get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
+  setMode(player: number, id: number, mode: TargetMode): Tower | null {
+    const t = this.towers.get(id);
+    if (!t || !this.controls(player, t.owner)) return null;
+    t.mode = mode;
+    return t;
+  }
+
+  private controls(player: number, owner: number): boolean {
+    return owner === player || !this.players[owner].online;
+  }
 
   private pay(player: number, cost: number): boolean {
     if (this.stress) return true;
@@ -121,104 +210,274 @@ export class Game {
     return true;
   }
 
-  private spawn(): void {
-    if (this.wave < WAVES && this.tick >= this.nextWaveAt) {
-      this.wave++;
-      this.nextWaveAt = this.tick + WAVE_TICKS;
-      const active = Math.max(1, this.players.filter((p) => p.online).length);
-      const base = waveHealth(this.wave);
-      for (const kind of waveCreeps(this.wave, active)) {
-        this.spawnQueue.push({ kind, hp: base * CREEPS[kind].health });
+  /** Auras of the same type do not add up; the strongest counts. */
+  private updateAuras(): void {
+    const auras = [...this.towers.values()].filter((t) => TOWERS[t.kind].aura);
+    for (const t of this.towers.values()) {
+      t.damageAura = t.speedAura = null;
+      if (TOWERS[t.kind].aura) continue;
+      for (const by of auras) {
+        const { aura, range } = TOWERS[by.kind];
+        if (Math.hypot(by.x - t.x, by.y - t.y) > range) continue;
+        const key = aura!.type === 'damage' ? 'damageAura' : 'speedAura', bonus = aura!.bonus[by.level];
+        if (bonus > (t[key]?.bonus ?? 0)) t[key] = { bonus, by };
       }
     }
-    if (this.spawnQueue.length && this.tick >= this.nextSpawnAt) {
-      const { kind, hp } = this.spawnQueue.shift()!;
-      this.addCreep(kind, hp, 0);
-      // Large groups face more creeps, so they come faster rather than for longer.
-      const active = Math.max(1, this.players.filter((p) => p.online).length);
-      this.nextSpawnAt = this.tick + Math.max(1, Math.round((SPAWN_TICKS * 4) / Math.max(4, active)));
+  }
+
+  // ---- one tick
+
+  step(): void {
+    this.shots = [];
+    if (this.phase !== 'running') return;
+    this.tick++;
+    if (this.stress) this.refillStress(); else this.spawn();
+    this.move();
+    if (this.lives <= 0) { this.lives = 0; this.phase = 'lost'; return; }
+    if (this.tick % BURN_TICKS === 0) this.burn();
+    if (this.tick % TICKS_PER_SECOND === 0) this.heal();
+    this.fire();
+    if (this.stress) return;
+    this.removeDead();
+    if (this.wave >= WAVES && !this.spawnQueue.length && !this.creeps.length) this.phase = 'won';
+  }
+
+  private get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
+
+  private spawn(): void {
+    if (this.wave < WAVES && this.tick >= this.nextWaveAt) this.startWave();
+    while (this.spawnQueue.length && this.tick >= this.spawnQueue[0].at) {
+      const { kind, element, hp, bounty } = this.spawnQueue.shift()!;
+      this.addCreep(kind, element, hp, bounty, 0);
     }
+  }
+
+  private startWave(): void {
+    this.payContribution();
+    this.wave++;
+    this.nextWaveAt = this.tick + ticks(SECONDS_BETWEEN_WAVES);
+    const active = this.activePlayers;
+    const income = waveBaseGold(this.wave);
+    for (const p of this.players) if (p.online) p.gold += income;
+    this.earned += income;
+
+    const health = waveHealth(this.wave) * playerScaling(this.map.size, active) * DIFFICULTY[this.difficulty] * this.healthFactor;
+    const groups = waveGroups(this.wave, active);
+    const gold = waveKillGold(this.wave) * active;
+    const totalHealth = groups.reduce((sum, g) => sum + g.count * g.health, 0);
+    const element = this.waveElements[this.wave - 1];
+    for (const g of groups) {
+      for (let i = 0; i < g.count; i++) {
+        this.spawnQueue.push({
+          at: this.tick + ((i + 0.5) / g.count) * ticks(SPAWN_SECONDS),
+          kind: g.kind, element, hp: health * g.health, bounty: (gold * g.health) / totalHealth,
+        });
+      }
+    }
+    this.spawnQueue.sort((a, b) => a.at - b.at);
   }
 
   private refillStress(): void {
     const first = this.creeps.length === 0;
     while (this.creeps.length < this.stress) {
       const n = this.creeps.length;
-      this.addCreep(n % 20 === 0 ? 2 : n % 2, 1e6, first ? (n / this.stress) * (this.map.cellX.length - 2) : 0);
+      const dist = first ? (n / this.stress) * (this.map.cellX.length - 2) : 0;
+      this.addCreep(n % 40 === 0 ? GOLEM : n % 5, n % 6, 1e9, 0, dist);
     }
   }
 
-  private addCreep(kind: number, hp: number, dist: number): void {
-    this.creeps.push({ id: this.nextCreepId, kind, hp, maxHp: hp, dist, slow: 1, slowUntil: 0 });
+  private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number): void {
+    this.creeps.push({
+      id: this.nextCreepId, wave: this.wave, kind, element, hp, maxHp: hp, dist, bounty,
+      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, burns: [],
+    });
     this.nextCreepId = (this.nextCreepId + 1) & 0xffff;
   }
 
   private move(): void {
     const end = this.map.cellX.length - 1;
-    for (const cell of this.byCell) cell.length = 0;
+    const { crowd } = this;
+    for (let i = 0; i <= end; i++) if (crowd[i]) this.byCell[i].length = crowd[i] = 0;
     let kept = 0;
     for (const c of this.creeps) {
-      const slow = c.slowUntil > this.tick ? c.slow : 1;
-      c.dist += (CREEPS[c.kind].speed * slow) / TICKS_PER_SECOND;
+      if (c.stunUntil <= this.tick) {
+        let slow = c.slowUntil > this.tick ? c.slow : 0;
+        if (c.kind === GOLEM) slow /= 2;
+        c.dist += (CREEPS[c.kind].speed * (1 - slow)) / TICKS_PER_SECOND;
+      }
       if (c.dist >= end) {
         if (!this.stress) this.lives -= CREEPS[c.kind].lives;
         continue;
       }
-      this.byCell[Math.round(c.dist)].push(c);
+      const cell = Math.round(c.dist);
+      this.byCell[cell].push(c);
+      crowd[cell]++;
       this.creeps[kept++] = c;
     }
     this.creeps.length = kept;
   }
 
+  private burn(): void {
+    for (const c of this.creeps) {
+      if (!c.burns.length) continue;
+      for (const b of c.burns) this.damage(b.by, c, (b.perSecond * BURN_TICKS) / TICKS_PER_SECOND);
+      c.burns = c.burns.filter((b) => b.until > this.tick);
+    }
+  }
+
+  private heal(): void {
+    const healed = new Set<Creep>();
+    for (const s of this.creeps) {
+      if (s.kind !== SHAMAN) continue;
+      const at = Math.round(s.dist), last = this.byCell.length - 1;
+      for (let i = Math.max(0, at - HEAL_RADIUS); i <= Math.min(last, at + HEAL_RADIUS); i++) {
+        for (const c of this.byCell[i]) if (c.hp > 0 && !c.burns.length) healed.add(c);
+      }
+    }
+    for (const c of healed) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * HEAL_SHARE);
+  }
+
   private fire(): void {
-    for (const t of this.towers) {
+    for (const t of this.towers.values()) {
       if (t.readyAt > this.tick) continue;
-      const target = this.findTarget(t);
-      if (!target) continue;
       const type = TOWERS[t.kind];
-      t.readyAt = this.tick + Math.round(type.cooldown * TICKS_PER_SECOND);
-      this.shots.push(t.id, target.id);
-      if (type.splash > 0) this.splash(target, type.splash, type.levels[t.level].damage);
-      else target.hp -= type.levels[t.level].damage;
-      if (type.slow < 1) {
-        // A weaker slow never replaces a stronger one that is still active.
-        if (target.slowUntil <= this.tick || type.slow <= target.slow) {
-          target.slow = type.slow;
-          target.slowUntil = this.tick + Math.round(type.slowSeconds * TICKS_PER_SECOND);
-        }
+      if (type.aura) continue;
+      const targets = this.findTargets(t, type.targets ?? 1, !!type.burn);
+      if (!targets.length) continue;
+      // Fractions carry over, so that small speed bonuses are not lost to rounding.
+      const wait = (type.cooldown * TICKS_PER_SECOND) / (1 + (t.speedAura?.bonus ?? 0));
+      t.readyAt = Math.max(t.readyAt, this.tick - 1) + wait;
+      for (const target of targets) {
+        this.shots.push(t.id, target.id);
+        if (type.splash) this.splash(t, target, type.splash);
+        else this.hit(t, target);
       }
     }
   }
 
-  private findTarget(t: Tower): Creep | null {
-    for (const cell of t.cells) {
-      for (const c of this.byCell[cell]) if (c.hp > 0) return c;
+  private findTargets(t: Tower, count: number, avoidOwnBurn: boolean): Creep[] {
+    const found: Creep[] = [], skipped: Creep[] = [], { crowd } = this;
+    for (const cell of t.mode === 'near' ? t.nearCells : t.cells) {
+      if (!crowd[cell]) continue;
+      for (const c of this.byCell[cell]) {
+        if (c.hp <= 0) continue;
+        // Spread damage over time instead of refreshing it on the same creep.
+        if (avoidOwnBurn && c.burns.some((b) => b.by === t)) { skipped.push(c); continue; }
+        found.push(c);
+        if (t.mode !== 'strong' && found.length === count) return found;
+      }
     }
-    return null;
+    if (t.mode === 'strong') found.sort((a, b) => b.hp - a.hp);
+    return found.concat(skipped).slice(0, count);
   }
 
-  private splash(target: Creep, radius: number, damage: number): void {
+  /** Hits the target first and then its neighbours, from the inside out. */
+  private splash(t: Tower, target: Creep, radius: number): void {
     const { cellX, cellY } = this.map;
     const at = Math.round(target.dist), reach = Math.ceil(radius * 2);
-    for (let i = Math.max(0, at - reach); i <= Math.min(cellX.length - 1, at + reach); i++) {
-      if (Math.hypot(cellX[i] - cellX[at], cellY[i] - cellY[at]) > radius) continue;
-      for (const c of this.byCell[i]) c.hp -= damage;
+    this.hit(t, target);
+    let left = SPLASH_LIMIT - 1;
+    for (let step = 0; step <= 2 * reach; step++) {
+      const i = at + (step % 2 ? (step + 1) / 2 : -step / 2);
+      if (i < 0 || i >= cellX.length || Math.hypot(cellX[i] - cellX[at], cellY[i] - cellY[at]) > radius) continue;
+      for (const c of this.byCell[i]) {
+        if (c.hp <= 0 || c === target) continue;
+        this.hit(t, c);
+        if (--left === 0) return;
+      }
     }
+  }
+
+  private hit(t: Tower, c: Creep): void {
+    const type = TOWERS[t.kind], boss = c.kind === GOLEM;
+    const base = type.damage * LEVEL_DAMAGE[t.level] * (1 + (t.damageAura?.bonus ?? 0));
+    this.damage(t, c, base + (type.percent ? (boss ? type.percent / 5 : type.percent) * c.hp : 0));
+    if (type.burn) {
+      const burn = { by: t, perSecond: (base * type.burn) / BURN_SECONDS, until: this.tick + ticks(BURN_SECONDS) };
+      const i = c.burns.findIndex((b) => b.by === t);
+      if (i === -1) c.burns.push(burn); else c.burns[i] = burn;
+    }
+    // A weaker effect never replaces a stronger one that is still active.
+    if (type.slow && (c.slowUntil <= this.tick || type.slow[t.level] >= c.slow)) {
+      c.slow = type.slow[t.level];
+      c.slowUntil = this.tick + ticks(SLOW_SECONDS);
+      c.slowBy = t;
+    }
+    if (type.weaken && (c.weakenUntil <= this.tick || type.weaken[t.level] >= c.weaken)) {
+      c.weaken = type.weaken[t.level];
+      c.weakenUntil = this.tick + ticks(WEAKEN_SECONDS);
+      c.weakenBy = t;
+    }
+    if (type.stun && !boss && c.stunUntil + ticks(STUN_IMMUNITY_SECONDS) <= this.tick) {
+      c.stunUntil = this.tick + ticks(type.stun[t.level]);
+    }
+  }
+
+  private damage(t: Tower, c: Creep, amount: number): void {
+    if (c.hp <= 0) return;
+    let factor = TOWER_FACTOR[t.kind][c.element];
+    if (c.kind === KNIGHT && !TOWERS[t.kind].pierce) factor *= KNIGHT_ARMOUR;
+    if (c.dist < this.map.centre) factor *= this.ward;
+    const weaken = c.weakenUntil > this.tick ? c.weaken : 0;
+    const dealt = Math.min(c.hp, amount * factor * (1 + weaken));
+    c.hp -= dealt;
+
+    // Support towers get the part that would not have happened without them. A slow gets
+    // only a quarter of its share: busy towers would have hit another creep instead.
+    let rest = dealt;
+    const share = (by: Tower, part: number) => { this.addCredit(by, rest * part); rest -= rest * part; };
+    if (weaken) share(c.weakenBy!, weaken / (1 + weaken));
+    if (t.damageAura) share(t.damageAura.by, t.damageAura.bonus / (1 + t.damageAura.bonus));
+    if (t.speedAura) share(t.speedAura.by, t.speedAura.bonus / (1 + t.speedAura.bonus));
+    if (c.slowUntil > this.tick) share(c.slowBy!, c.slow / 4);
+    this.addCredit(t, rest);
+  }
+
+  private addCredit(t: Tower, amount: number): void {
+    t.credit += amount;
+    const p = this.players[t.owner];
+    p.score += amount;
+    p.waveScore += amount;
   }
 
   private removeDead(): void {
     let kept = 0, bounty = 0;
     for (const c of this.creeps) {
-      if (c.hp <= 0) bounty += CREEPS[c.kind].bounty;
+      if (c.hp <= 0) bounty += c.bounty;
       else this.creeps[kept++] = c;
     }
     this.creeps.length = kept;
-    // Prototype: equal split only. The 25% contribution share comes with the full rules.
-    if (bounty) for (const p of this.players) p.gold += bounty / this.players.length;
+    if (!bounty) return;
+    this.contributionPool += bounty * this.contributionShare;
+    this.splitEqually(bounty * (1 - this.contributionShare));
+    this.earned += bounty / this.activePlayers;
+  }
+
+  private splitEqually(gold: number): void {
+    const active = this.activePlayers;
+    for (const p of this.players) if (p.online) p.gold += gold / active;
+  }
+
+  /** Pays the contribution gold of the past wave. What the cap cuts off is split equally. */
+  private payContribution(): void {
+    const online = this.players.filter((p) => p.online);
+    const total = online.reduce((sum, p) => sum + p.waveScore, 0);
+    if (total > 0) {
+      const cap = (CONTRIBUTION_CAP * this.contributionPool) / online.length;
+      let left = this.contributionPool;
+      for (const p of online) {
+        const gold = Math.min(cap, (this.contributionPool * p.waveScore) / total);
+        p.gold += gold;
+        left -= gold;
+      }
+      this.splitEqually(left);
+      this.contributionPool = 0;
+    }
+    for (const p of this.players) p.waveScore = 0;
   }
 }
 
-function cellsInRange(map: GameMap, x: number, y: number, range: number): number[] {
+export function cellsInRange(map: GameMap, x: number, y: number, range: number): number[] {
   const cells: number[] = [];
   for (let i = map.cellX.length - 1; i >= 0; i--) {
     if (Math.hypot(map.cellX[i] - x, map.cellY[i] - y) <= range) cells.push(i);

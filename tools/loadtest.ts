@@ -64,7 +64,7 @@ const sockets = Array.from({ length: clientCount }, (_, n) => {
 });
 
 await new Promise((ok) => setTimeout(ok, 2000));
-sockets[0].send(JSON.stringify({ t: 'start' }));
+sockets[0].send(JSON.stringify({ t: 'start', difficulty: 'normal' }));
 await new Promise((ok) => setTimeout(ok, 3000));
 measuring = true;
 await new Promise((ok) => setTimeout(ok, seconds * 1000));

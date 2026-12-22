@@ -1,0 +1,78 @@
+import { ELEMENTS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { Game, type Tower } from '../shared/game.ts';
+import type { MapSize } from '../shared/map.ts';
+import { seeded } from '../shared/random.ts';
+import { Bot, type Skill } from './bot.ts';
+
+export interface Job {
+  size: MapSize; players: number; seed: number;
+  /** 'mixed' alternates weak, average and strong players. */
+  skill?: Skill | 'mixed'; difficulty?: Difficulty; healthFactor?: number; contributionShare?: number; ward?: number;
+  /** Elements that every bot takes. */
+  mustHave?: number[];
+  /** Replaces the damage of every tower type while tuning. */
+  damage?: number[];
+}
+export interface Result {
+  won: boolean; wave: number; lives: number; livesShare: number; minutes: number;
+  /** Lives lost while each wave was the newest one. */
+  lost: number[];
+  /** How far the best creep of each wave got, 0.5 = centre, 1 = escaped. */
+  reach: number[];
+  /** Per tower type: sum over waves of its share of credit, and of its share of invested gold. */
+  credit: number[]; gold: number[];
+  /** Per plot: credit relative to the average player. */
+  plots: [plot: number, share: number][];
+  /** Best and worst player's credit, relative to the average. */
+  spread: [number, number];
+  peakCreeps: number;
+  /** Number of players who own each element. */
+  owners: number[];
+}
+
+const MIX: Skill[] = ['weak', 'average', 'strong'];
+
+export function run(job: Job): Result {
+  const { size, players, seed, skill = 'average' } = job;
+  job.damage?.forEach((d, k) => { TOWERS[k].damage = d; });
+  const g = new Game({ size, difficulty: job.difficulty, seed });
+  g.healthFactor = job.healthFactor ?? 1;
+  g.contributionShare = job.contributionShare ?? g.contributionShare;
+  g.ward = job.ward ?? g.ward;
+  for (let i = 0; i < players; i++) g.addPlayer(`Bot ${i + 1}`);
+  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave));
+  g.start();
+
+  const startLives = g.lives;
+  const lost = new Array<number>(WAVES + 1).fill(0);
+  const reach = new Array<number>(WAVES + 1).fill(0), end = g.map.cellX.length - 2;
+  const credit = TOWERS.map(() => 0), gold = TOWERS.map(() => 0);
+  let before = new Map<Tower, number>(), wave = 0, peakCreeps = 0;
+  const measure = () => {
+    const towers = [...g.towers.values()];
+    const delta = towers.map((t) => t.credit - (before.get(t) ?? 0));
+    const allCredit = delta.reduce((a, b) => a + b, 0), allGold = towers.reduce((a, t) => a + t.invested, 0);
+    if (allCredit > 0) towers.forEach((t, i) => {
+      credit[t.kind] += delta[i] / allCredit;
+      gold[t.kind] += t.invested / allGold;
+    });
+    before = new Map(towers.map((t) => [t, t.credit]));
+  };
+  while (g.phase === 'running') {
+    for (const b of bots) b.act();
+    const lives = g.lives;
+    g.step();
+    for (const c of g.creeps) if (c.dist > reach[c.wave]) reach[c.wave] = c.dist;
+    lost[g.wave] += lives - g.lives;
+    peakCreeps = Math.max(peakCreeps, g.creeps.length);
+    if (g.wave !== wave) { wave = g.wave; measure(); }
+  }
+  const average = g.players.reduce((sum, p) => sum + p.score, 0) / players;
+  const shares = g.players.map((p) => p.score / average);
+  return {
+    won: g.phase === 'won', wave: g.wave, lives: g.lives, livesShare: g.lives / startLives, minutes: g.tick / 1200,
+    lost, reach: reach.map((d) => Math.min(1, d / end)), credit, gold, plots: g.players.map((p, i) => [p.plot, shares[i]]),
+    spread: [Math.max(...shares), Math.min(...shares)], peakCreeps,
+    owners: ELEMENTS.map((_, e) => g.players.filter((p) => p.elements.includes(e)).length),
+  };
+}

@@ -9,7 +9,8 @@
     "start": "tsx server/main.ts",
     "stress": "tsx server/main.ts --size 16 --stress 500",
     "loadtest": "tsx tools/loadtest.ts",
-    "test": "tsx --test test/*.test.ts",
+    "balance": "tsx sim/balance.ts",
+    "test": "tsx --test --test-timeout=20000 test/*.test.ts",
     "check": "tsc"
   },
   "dependencies": {

@@ -4,7 +4,7 @@ import { networkInterfaces } from 'node:os';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { WebSocket, WebSocketServer } from 'ws';
-import { TICKS_PER_SECOND, TICKS_PER_SNAPSHOT } from '../shared/data.ts';
+import { DIFFICULTY, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import { MAP_SIZES, type MapSize } from '../shared/map.ts';
 import { encodeSnapshot, type ClientMessage, type ServerMessage, type TowerView } from '../shared/protocol.ts';
@@ -38,7 +38,9 @@ const http = createServer((req, res) => {
   res.writeHead(200, { 'content-type': file.type, 'cache-control': 'no-store' }).end(file.body);
 });
 
-let game = new Game(size, stress);
+let difficulty: Difficulty = 'normal';
+const newGame = () => new Game({ size, difficulty, stress, seed: Math.floor(Math.random() * 2 ** 32) });
+let game = newGame();
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
 interface Client { ws: WebSocket; key: string; name: string; player: number }
@@ -49,7 +51,7 @@ const broadcast = (m: ServerMessage) => {
   const text = JSON.stringify(m);
   for (const c of clients) c.ws.send(text);
 };
-const view = ({ id, kind, level, x, y, owner }: Tower): TowerView => ({ id, kind, level, x, y, owner });
+const view = ({ id, kind, level, x, y, owner, mode }: Tower): TowerView => ({ id, kind, level, x, y, owner, mode });
 
 function join(c: Client): void {
   let player = keys.get(c.key);
@@ -62,14 +64,17 @@ function join(c: Client): void {
   game.players[player].online = true;
   game.players[player].name = c.name;
   clients.add(c);
-  send(c.ws, { t: 'welcome', you: player, size, towers: game.towers.map(view) });
+  send(c.ws, {
+    t: 'welcome', you: player, size, difficulty: game.difficulty, stress: stress > 0,
+    waveElements: game.waveElements, towers: [...game.towers.values()].map(view),
+  });
   sendState();
 }
 
 function restart(): void {
   const present = [...clients];
   clients.clear();
-  game = new Game(size, stress);
+  game = newGame();
   keys = new Map();
   present.forEach(join);
 }
@@ -81,11 +86,34 @@ function parse(data: string): ClientMessage | null {
   const int = (v: unknown) => Number.isInteger(v);
   switch (m.t) {
     case 'hello': return typeof m.name === 'string' && typeof m.key === 'string' ? (m as ClientMessage) : null;
-    case 'start': return { t: 'start' };
+    case 'start': return typeof m.difficulty === 'string' && Object.hasOwn(DIFFICULTY, m.difficulty) ? (m as ClientMessage) : null;
+    case 'pick': return int(m.element) ? (m as ClientMessage) : null;
     case 'build': return int(m.kind) && int(m.x) && int(m.y) ? (m as ClientMessage) : null;
-    case 'upgrade': return int(m.id) ? (m as ClientMessage) : null;
+    case 'upgrade':
+    case 'sell': return int(m.id) ? (m as ClientMessage) : null;
+    case 'mode': return int(m.id) && (TARGET_MODES as readonly unknown[]).includes(m.mode) ? (m as ClientMessage) : null;
+    case 'gift': return int(m.to) && int(m.amount) ? (m as ClientMessage) : null;
     default: return null;
   }
+}
+
+function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void {
+  let changed: Tower | null = null;
+  switch (m.t) {
+    case 'start':
+      if (game.phase === 'running') return;
+      if (game.phase !== 'waiting') { difficulty = m.difficulty; restart(); return; }
+      game.difficulty = difficulty = m.difficulty;
+      game.start();
+      return;
+    case 'pick': game.pick(player, m.element); return;
+    case 'gift': game.gift(player, m.to, m.amount); return;
+    case 'sell': if (game.sell(player, m.id)) broadcast({ t: 'sold', id: m.id }); return;
+    case 'build': changed = game.build(player, m.kind, m.x, m.y); break;
+    case 'upgrade': changed = game.upgrade(player, m.id); break;
+    case 'mode': changed = game.setMode(player, m.id, m.mode); break;
+  }
+  if (changed) broadcast({ t: 'tower', tower: view(changed) });
 }
 
 const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
@@ -102,14 +130,7 @@ wss.on('connection', (ws) => {
       return;
     }
     if (!client || !clients.has(client)) return;
-    if (m.t === 'start') {
-      if (game.phase === 'waiting') game.start();
-      else if (game.phase !== 'running') restart();
-    } else {
-      const tower = m.t === 'build' ? game.build(client.player, m.kind, m.x, m.y) : game.upgrade(client.player, m.id);
-      if (!tower) return;
-      broadcast({ t: 'tower', tower: view(tower) });
-    }
+    handle(client.player, m);
     sendState();
   });
   ws.on('close', () => {
@@ -124,8 +145,11 @@ let costs: number[] = [];
 let tickAvg = 0, tickMax = 0;
 function sendState(): void {
   broadcast({
-    t: 'state', phase: game.phase, wave: game.wave, lives: game.lives, nextWaveIn: game.secondsToNextWave,
-    players: game.players.map((p) => ({ ...p, gold: Math.floor(p.gold) })), tickAvg, tickMax,
+    t: 'state', phase: game.phase, wave: game.wave, lives: game.livesLeft, nextWaveIn: game.secondsToNextWave,
+    players: game.players.map(({ name, gold, plot, online, elements, score }, i) => ({
+      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score), picks: game.openPicks(i),
+    })),
+    tickAvg, tickMax,
   });
 }
 
@@ -139,7 +163,8 @@ function loop(): void {
     next += TICK_MS;
     loops++;
     const begin = performance.now();
-    game.step();
+    // Nobody there: the game waits for the first player to come back.
+    if (clients.size) game.step();
     for (const s of game.shots) shots.push(s);
     if (loops % TICKS_PER_SNAPSHOT === 0 && game.phase === 'running') {
       const snapshot = encodeSnapshot(game, shots);

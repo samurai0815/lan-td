@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOWERS } from '../shared/data.ts';
+import {
+  beats, EARTH, elementFactor, ELEMENTS, FIRE, SELL_REFUND, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  waveKillGold, WEAK,
+} from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
-import { BUILD, createMap, MAP_SIZES, TRACK } from '../shared/map.ts';
+import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
 import { decodeSnapshot, DIST_SCALE, encodeSnapshot } from '../shared/protocol.ts';
 
 for (const size of MAP_SIZES) {
@@ -58,49 +61,141 @@ function firstTile(g: Game, plot: number): [number, number] {
   return [t % g.map.dim, Math.floor(t / g.map.dim)];
 }
 
-test('building: own and open plots only, costs gold, no stacking', () => {
-  const g = new Game(4);
-  const a = g.addPlayer('a'), b = g.addPlayer('b');
-  const [x, y] = firstTile(g, g.players[a].plot);
-  assert.equal(g.build(b, 0, x, y), null);
-  assert.ok(g.build(a, 0, x, y));
-  assert.equal(g.players[a].gold, 200 - TOWERS[0].levels[0].cost);
-  assert.equal(g.build(a, 0, x, y), null);
+/** A running game in which every player owns the given elements. */
+function game(players: number, elements: number[], size: MapSize = 4): Game {
+  const g = new Game({ size });
+  for (let i = 0; i < players; i++) g.addPlayer(`p${i}`);
+  g.wave = 12; // all three picks are open
+  g.players.forEach((_, i) => elements.forEach((e) => assert.ok(g.pick(i, e))));
+  g.wave = 0;
+  g.start();
+  return g;
+}
+const kindOf = (name: string) => TOWERS.findIndex((t) => t.name === name);
+
+test('building: own and open plots only, needs the elements, costs gold, no stacking', () => {
+  const g = game(2, [FIRE]);
+  const [x, y] = firstTile(g, g.players[0].plot);
+  assert.equal(g.build(1, 0, x, y), null, 'plot of another player');
+  assert.equal(g.build(0, kindOf('Water'), x, y), null, 'element not chosen');
+  assert.ok(g.build(0, 0, x, y));
+  assert.equal(g.players[0].gold, START_GOLD - 60);
+  assert.equal(g.build(0, 0, x, y), null, 'tile is taken');
   const open = [0, 1, 2, 3].find((p) => !g.players.some((q) => q.plot === p))!;
-  assert.ok(g.build(b, 1, ...firstTile(g, open)));
-  assert.equal(g.build(a, 0, g.map.cellX[5], g.map.cellY[5]), null);
-  assert.equal(g.map.tile[g.map.cellY[5] * g.map.dim + g.map.cellX[5]], TRACK);
+  assert.ok(g.build(1, 0, ...firstTile(g, open)));
+  assert.equal(g.build(0, 0, g.map.cellX[5], g.map.cellY[5]), null, 'on the track');
+});
+
+test('element picks open at waves 6 and 12, without repeats', () => {
+  const g = new Game({ size: 4 });
+  g.addPlayer('a');
+  assert.ok(g.pick(0, FIRE));
+  assert.ok(!g.pick(0, WATER));
+  g.wave = 6;
+  assert.ok(!g.pick(0, FIRE));
+  assert.ok(g.pick(0, WATER));
+  assert.equal(g.openPicks(0), 0);
+});
+
+test('every element beats one and is beaten by one', () => {
+  assert.equal(new Set(ELEMENTS.map((_, e) => beats(e))).size, 6);
+  ELEMENTS.forEach((_, e) => assert.equal(elementFactor(beats(e), e), WEAK));
+});
+
+test('selling refunds a share and frees the tile; helpers cannot sell', () => {
+  const g = game(2, [FIRE]);
+  const [x, y] = firstTile(g, g.players[0].plot);
+  const t = g.build(0, 0, x, y)!;
+  g.players[0].online = false;
+  assert.ok(!g.sell(1, t.id), 'helper must not sell');
+  g.players[1].gold = 500;
+  assert.ok(g.upgrade(1, t.id), 'helper may upgrade while the owner is away');
+  g.players[0].online = true;
+  assert.equal(g.upgrade(1, t.id), null, 'owner is back');
+  const before = g.players[0].gold;
+  assert.ok(g.sell(0, t.id));
+  assert.equal(g.players[0].gold, before + 180 * SELL_REFUND);
+  assert.ok(g.canBuildAt(0, x, y));
+});
+
+test('gifts move gold and cannot create it', () => {
+  const g = game(2, [FIRE]);
+  assert.ok(g.gift(0, 1, 50));
+  assert.deepEqual(g.players.map((p) => p.gold), [150, 250]);
+  assert.ok(!g.gift(0, 1, 151));
+  assert.ok(!g.gift(0, 1, -10));
+  assert.ok(!g.gift(0, 0, 10));
+});
+
+test('kill gold is fully paid out, whatever the contribution', () => {
+  const g = game(4, [FIRE, EARTH]);
+  g.players.forEach((p) => { p.gold = 1e6; });
+  // Only one player builds, so the cap on contribution gold applies.
+  for (let t = 0, n = 0; n < 60; t++) {
+    if (g.map.plot[t] === g.players[0].plot && g.build(0, kindOf('Magma'), t % g.map.dim, Math.floor(t / g.map.dim))) n++;
+  }
+  const gold = () => g.players.reduce((sum, p) => sum + p.gold, 0);
+  const start = gold();
+  while (g.phase === 'running' && g.wave < 3) g.step();
+  assert.equal(g.lives, startLives(4));
+  assert.ok(g.creeps.length === 0);
+  const expected = 4 * (waveKillGold(1) + waveKillGold(2) + waveBaseGold(2) + waveBaseGold(3));
+  assert.ok(Math.abs(gold() - start - expected) < 1e-3, `${gold() - start} instead of ${expected}`);
+});
+
+test('the ward protects creeps only until the centre', () => {
+  const dealt = (dist: number) => {
+    const g = game(1, [EARTH]);
+    g.wave = 1;
+    const c = Math.round(dist * (g.map.cellX.length - 1));
+    const near = [...g.map.tile.keys()].filter((t) => g.map.tile[t] === BUILD)
+      .find((t) => Math.hypot((t % g.map.dim) - g.map.cellX[c], Math.floor(t / g.map.dim) - g.map.cellY[c]) <= 1)!;
+    g.build(0, kindOf('Earth'), near % g.map.dim, Math.floor(near / g.map.dim));
+    (g as unknown as { addCreep(k: number, e: number, hp: number, b: number, d: number): void }).addCreep(0, FIRE, 1000, 0, c);
+    g.step();
+    return 1000 - g.creeps[0].hp;
+  };
+  assert.ok(dealt(0.8) > 0);
+  assert.ok(Math.abs(dealt(0.2) / dealt(0.8) - WARD) < 1e-9);
 });
 
 test('undefended game is lost, and the same inputs give the same result', () => {
-  const run = () => {
-    const g = new Game(4);
-    g.addPlayer('a');
+  const play = () => {
+    const g = game(1, [FIRE]);
     g.build(0, 0, ...firstTile(g, g.players[0].plot));
-    g.start();
     while (g.phase === 'running') g.step();
     return [g.phase, g.tick, g.wave, g.players[0].gold];
   };
-  const r = run();
+  const r = play();
   assert.equal(r[0], 'lost');
-  assert.ok((r[3] as number) > 140, 'the tower earned gold');
-  assert.deepEqual(run(), r);
+  assert.deepEqual(play(), r);
+});
+
+test('late joiners get gold for what they missed', () => {
+  const g = game(1, [FIRE]);
+  const early = g.addPlayer('early');
+  assert.equal(g.players[early].gold, START_GOLD);
+  while (g.phase === 'running' && g.wave < 2) g.step();
+  assert.ok(g.players[g.addPlayer('late')].gold > START_GOLD);
 });
 
 test('snapshot survives the round trip', () => {
-  const g = new Game(16, 500);
+  const g = new Game({ size: 16, stress: 500 });
   g.addPlayer('a');
-  g.build(0, 1, ...firstTile(g, g.players[0].plot));
+  g.build(0, kindOf('Swamp'), ...firstTile(g, g.players[0].plot));
   g.start();
   let shots: number[] = [];
   for (let i = 0; i < 40; i++) { g.step(); if (g.shots.length) shots = g.shots; }
   const s = decodeSnapshot(encodeSnapshot(g, shots));
   assert.equal(s.count, 500);
   assert.equal(s.tick, 40);
+  assert.ok(shots.length > 0);
   assert.deepEqual([...s.shots], shots);
   g.creeps.forEach((c, i) => {
     assert.equal(s.id[i], c.id);
     assert.equal(s.kind[i], c.kind);
+    assert.equal(s.element[i], c.element);
+    assert.equal(s.slowed[i], c.slowUntil > g.tick ? 1 : 0);
     assert.ok(Math.abs(s.dist[i] - c.dist) <= 0.5 / DIST_SCALE + 1e-3);
   });
 });

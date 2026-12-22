@@ -10,11 +10,20 @@
   .panel { position: fixed; background: #171b22e6; border: 1px solid #3a4150; border-radius: 6px; padding: 8px 12px; }
   #top { top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 22px; white-space: nowrap; }
   #top b { font-variant-numeric: tabular-nums; }
-  #players { top: 10px; left: 10px; min-width: 150px; }
-  #players div { display: flex; justify-content: space-between; gap: 14px; }
+  #players { top: 10px; left: 10px; min-width: 230px; }
+  #players div { display: grid; grid-template-columns: 1fr 42px 40px 48px; gap: 8px; align-items: center; cursor: pointer; }
+  #players div > :nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+  #players div.me, #players div.head { cursor: default; }
+  #players .head { color: #98a1b0; font-size: 12px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
   #players .off { opacity: .45; }
   #players .me { color: #ffd479; }
-  #bar { bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; }
+  #bar { bottom: 10px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; }
+  #bar > div { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  #bar .info { color: #b9c0cc; font-size: 13px; min-height: 18px; }
+  #pick { top: 64px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #pick button { margin: 6px 3px 0; }
+  #pick small { display: block; color: #98a1b0; }
   #mini { bottom: 10px; right: 10px; padding: 4px; }
   #perf { bottom: 10px; left: 10px; font-size: 12px; color: #98a1b0; padding: 4px 8px; }
   #join, #message { top: 40%; left: 50%; transform: translate(-50%, -50%); padding: 20px 26px; text-align: center; }
@@ -27,9 +36,10 @@
 </style>
 <div id="top" class="panel" hidden>
   <span>Wave <b id="wave"></b></span><span>Lives <b id="lives"></b></span>
-  <span>Gold <b id="gold"></b></span><span id="nextBox">Next wave <b id="next"></b></span>
+  <span>Gold <b id="gold"></b></span><span id="nextBox">Next in <b id="next"></b>: <b id="nextWhat"></b></span>
 </div>
 <div id="players" class="panel" hidden></div>
+<div id="pick" class="panel" hidden></div>
 <div id="bar" class="panel" hidden></div>
 <div id="mini" class="panel" hidden><canvas width="200" height="200"></canvas></div>
 <div id="perf" class="panel" hidden></div>

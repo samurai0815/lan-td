@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["shared", "server", "client", "tools", "test"]
+  "include": ["shared", "server", "client", "sim", "tools", "test"]
 }

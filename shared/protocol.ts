@@ -1,21 +1,33 @@
+import type { Difficulty, TargetMode } from './data.ts';
 import type { MapSize } from './map.ts';
 
 export type Phase = 'waiting' | 'running' | 'won' | 'lost';
 
 export type ClientMessage =
   | { t: 'hello'; name: string; key: string }
-  | { t: 'start' }
+  | { t: 'start'; difficulty: Difficulty }
+  | { t: 'pick'; element: number }
   | { t: 'build'; kind: number; x: number; y: number }
-  | { t: 'upgrade'; id: number };
+  | { t: 'upgrade'; id: number }
+  | { t: 'sell'; id: number }
+  | { t: 'mode'; id: number; mode: TargetMode }
+  | { t: 'gift'; to: number; amount: number };
 
-export interface TowerView { id: number; kind: number; level: number; x: number; y: number; owner: number }
-export interface PlayerView { name: string; gold: number; plot: number; online: boolean }
+export interface TowerView { id: number; kind: number; level: number; x: number; y: number; owner: number; mode: TargetMode }
+export interface PlayerView {
+  name: string; gold: number; plot: number; online: boolean; elements: number[];
+  /** Elements this player may still choose now. */
+  picks: number;
+  /** Damage dealt and enabled so far. */
+  score: number;
+}
 
 export type ServerMessage =
   /** Sent on join and after a restart; replaces everything the client knows. */
-  | { t: 'welcome'; you: number; size: MapSize; towers: TowerView[] }
+  | { t: 'welcome'; you: number; size: MapSize; difficulty: Difficulty; stress: boolean; waveElements: number[]; towers: TowerView[] }
   | { t: 'full' }
   | { t: 'tower'; tower: TowerView }
+  | { t: 'sold'; id: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
       /** Milliseconds the server spent per tick during the last second. */
@@ -24,14 +36,17 @@ export type ServerMessage =
 
 // Creeps are sent as binary snapshots, because there are hundreds of them:
 //   u32 tick, u16 creepCount, u16 shotCount
-//   per creep: u16 id, u8 kind (bit 7 = slowed), u16 distance * 32, u8 health (1..255)
+//   per creep: u16 id, u8 look (bits 0-2 kind, 3-5 element, 6 weakened, 7 slowed), u16 distance * 32, u8 health (1..255)
 //   per shot:  u16 tower id, u16 creep id
 const HEADER = 8, CREEP = 6, SHOT = 4;
 export const DIST_SCALE = 32;
 
 export interface SnapshotSource {
   tick: number;
-  creeps: { id: number; kind: number; dist: number; hp: number; maxHp: number; slowUntil: number }[];
+  creeps: { 
+    id: number; kind: number; element: number; dist: number; hp: number; maxHp: number;
+    slowUntil: number; weakenUntil: number;
+  }[];
 }
 
 export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffer {
@@ -44,7 +59,7 @@ export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffe
   let o = HEADER;
   for (const c of creeps) {
     v.setUint16(o, c.id);
-    v.setUint8(o + 2, c.kind | (c.slowUntil > tick ? 0x80 : 0));
+    v.setUint8(o + 2, c.kind | (c.element << 3) | (c.weakenUntil > tick ? 0x40 : 0) | (c.slowUntil > tick ? 0x80 : 0));
     v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE));
     v.setUint8(o + 5, Math.max(1, Math.round((c.hp / c.maxHp) * 255)));
     o += CREEP;
@@ -58,6 +73,8 @@ export interface Snapshot {
   count: number;
   id: Uint16Array;
   kind: Uint8Array;
+  element: Uint8Array;
+  weakened: Uint8Array;
   slowed: Uint8Array;
   dist: Float32Array;
   health: Float32Array; // 0..1
@@ -72,7 +89,8 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot {
   const count = v.getUint16(4), shotCount = v.getUint16(6);
   const s: Snapshot = {
     tick: v.getUint32(0), count,
-    id: new Uint16Array(count), kind: new Uint8Array(count), slowed: new Uint8Array(count),
+    id: new Uint16Array(count), kind: new Uint8Array(count), element: new Uint8Array(count),
+    weakened: new Uint8Array(count), slowed: new Uint8Array(count),
     dist: new Float32Array(count), health: new Float32Array(count),
     index: new Map(), shots: new Uint16Array(shotCount * 2),
   };
@@ -80,7 +98,9 @@ export function decodeSnapshot(buf: ArrayBuffer): Snapshot {
   for (let i = 0; i < count; i++, o += CREEP) {
     s.id[i] = v.getUint16(o);
     const k = v.getUint8(o + 2);
-    s.kind[i] = k & 0x7f;
+    s.kind[i] = k & 7;
+    s.element[i] = (k >> 3) & 7;
+    s.weakened[i] = (k >> 6) & 1;
     s.slowed[i] = k >> 7;
     s.dist[i] = v.getUint16(o + 3) / DIST_SCALE;
     s.health[i] = v.getUint8(o + 5) / 255;
