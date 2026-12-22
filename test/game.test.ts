@@ -228,3 +228,16 @@ test('snapshot survives the round trip', () => {
     assert.ok(Math.abs(s.dist[i] - c.dist) <= 0.5 / DIST_SCALE + 1e-3);
   });
 });
+
+test('the showcase has every tower at every level and keeps every creep on the map', () => {
+  for (const size of MAP_SIZES) {
+    const g = new Game({ size, stress: 108, showcase: true });
+    g.addPlayer('a');
+    g.start();
+    g.buildShowcase();
+    assert.equal(new Set([...g.towers.values()].map((t) => `${t.kind} ${t.level}`)).size, TOWERS.length * 3);
+    for (let i = 0; i < 400; i++) g.step();
+    assert.equal(g.phase, 'running');
+    assert.equal(new Set(g.creeps.map((c) => `${c.kind} ${c.element}`)).size >= 30, true);
+  }
+});

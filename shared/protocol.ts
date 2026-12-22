@@ -11,6 +11,8 @@ export type ClientMessage =
   | { t: 'size'; size: MapSize }
   | { t: 'difficulty'; difficulty: Difficulty }
   | { t: 'start' }
+  /** Only with --test: shows all towers and creeps. */
+  | { t: 'showcase' }
   | { t: 'pause' }
   | { t: 'kick'; player: number }
   /** End the game and return to the lobby. */
@@ -35,7 +37,7 @@ export interface PlayerView {
 
 export type ServerMessage =
   /** Sent on join and after a restart; replaces everything the client knows. */
-  | { t: 'welcome'; you: number; size: MapSize; stress: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
+  | { t: 'welcome'; you: number; size: MapSize; stress: boolean; test: boolean; showcase: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
   | { t: 'full' }
   | { t: 'kicked' }
   | { t: 'tower'; tower: TowerView }

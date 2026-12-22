@@ -7,6 +7,7 @@
   },
   "scripts": {
     "start": "tsx server/main.ts",
+    "showcase": "tsx server/main.ts --size 4 --test",
     "stress": "tsx server/main.ts --size 16 --stress 500",
     "loadtest": "tsx tools/loadtest.ts",
     "bake": "tsx tools/render/bake.ts",

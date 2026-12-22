@@ -54,6 +54,10 @@ test('lobby, kick, pause, reconnect', async () => {
   assert.equal(a.state.difficulty, 'normal');
   assert.equal(a.state.phase, 'waiting');
 
+  a.send({ t: 'showcase' });
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.equal(a.state.phase, 'waiting', 'the test mode needs --test');
+
   // Plots and elements survive the players who come later, and a fifth player gets a larger map.
   b.send({ t: 'plot', plot: 2 });
   await b.until('new plot', () => b.state.players[1].plot === 2);

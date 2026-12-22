@@ -37,16 +37,22 @@ export interface Player {
 }
 
 const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
+/** Health of the weakest creeps in the showcase. */
+const SHOWCASE_HEALTH = 600;
 const BURN_TICKS = TICKS_PER_SECOND / 2;
 
-export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number }
+export interface GameOptions { size: MapSize; difficulty?: Difficulty; seed?: number; stress?: number; showcase?: boolean }
 
 export class Game {
   readonly map: GameMap;
   /** May change until the game starts. */
   difficulty: Difficulty;
   /** > 0 keeps that many unkillable creeps on the map and makes everything free. */
+  /** Keeps this many creeps on the map and makes towers free. */
   readonly stress: number;
+  /** With `stress`: shows every tower and every creep, and the creeps can die. */
+  readonly showcase: boolean;
+  private readonly random: () => number;
   /** Creep element of every wave; index 0 is wave 1. */
   readonly waveElements: number[];
   phase: Phase = 'waiting';
@@ -76,13 +82,14 @@ export class Game {
   /** Number of creeps per cell; checking this is much faster than looking into `byCell`. */
   private crowd: Uint16Array;
 
-  constructor({ size, difficulty = 'normal', seed = 1, stress = 0 }: GameOptions) {
+  constructor({ size, difficulty = 'normal', seed = 1, stress = 0, showcase = false }: GameOptions) {
     this.map = createMap(size);
     this.difficulty = difficulty;
     this.stress = stress;
+    this.showcase = showcase;
     this.byCell = Array.from({ length: this.map.cellX.length }, () => []);
     this.crowd = new Uint16Array(this.map.cellX.length);
-    const random = seeded(seed);
+    const random = this.random = seeded(seed);
     // Every block of 6 waves brings every element once, so no element is luckier than another.
     this.waveElements = [];
     while (this.waveElements.length < WAVES) this.waveElements.push(...shuffled([0, 1, 2, 3, 4, 5], random));
@@ -247,14 +254,15 @@ export class Game {
     this.shots = [];
     if (this.phase !== 'running') return;
     this.tick++;
-    if (this.stress) this.refillStress(); else this.spawn();
+    if (this.showcase) this.refillShowcase(); else if (this.stress) this.refillStress(); else this.spawn();
     this.move();
     if (this.lives <= 0) { this.lives = 0; this.phase = 'lost'; return; }
     if (this.tick % BURN_TICKS === 0) this.burn();
     if (this.tick % TICKS_PER_SECOND === 0) this.heal();
     this.fire();
-    if (this.stress) return;
+    if (this.stress && !this.showcase) return;
     this.removeDead();
+    if (this.showcase) return;
     if (this.wave >= WAVES && !this.spawnQueue.length && !this.creeps.length) this.phase = 'won';
   }
 
@@ -301,6 +309,36 @@ export class Game {
       const dist = first ? (n / this.stress) * (this.map.cellX.length - 2) : 0;
       this.addCreep(n % 40 === 0 ? GOLEM : n % 5, n % 6, 1e9, 0, dist);
     }
+  }
+
+  /** Equally many of each creep and element, anywhere on the route, some weak and some tough. */
+  private refillShowcase(): void {
+    const kinds = CREEPS.length * ELEMENTS.length, present = new Array<number>(kinds).fill(0);
+    for (const c of this.creeps) present[c.kind * ELEMENTS.length + c.element]++;
+    for (let n = 0; n < kinds; n++) {
+      for (let i = present[n]; i < this.stress / kinds; i++) {
+        const hp = SHOWCASE_HEALTH * 8 ** this.random();
+        this.addCreep(Math.floor(n / ELEMENTS.length), n % ELEMENTS.length, hp, 0, this.random() * (this.map.cellX.length - 2));
+      }
+    }
+  }
+
+  /** Every tower at every level, in groups of three along the way in. */
+  buildShowcase(): void {
+    const { cellX, cellY, centre, dim, plot } = this.map, step = centre / TOWERS.length;
+    TOWERS.forEach((_, kind) => {
+      for (let i = Math.floor(kind * step) + 3; i < centre - 3; i++) {
+        const dx = cellX[i + 1] - cellX[i], dy = cellY[i + 1] - cellY[i];
+        const spots = [0, 1, 2].map((n) => ({ x: cellX[i] + n * dx + dy, y: cellY[i] + n * dy - dx }));
+        const owners = spots.map(({ x, y }) => Math.max(0, this.players.findIndex((p) => p.plot === plot[y * dim + x])));
+        if (!spots.every(({ x, y }, n) => this.canBuildAt(owners[n], x, y))) continue;
+        spots.forEach(({ x, y }, level) => {
+          const { id } = this.build(owners[level], kind, x, y)!;
+          for (let n = 0; n < level; n++) this.upgrade(owners[level], id);
+        });
+        return;
+      }
+    });
   }
 
   private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number): void {

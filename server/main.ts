@@ -14,6 +14,7 @@ const { values: args } = parseArgs({
     port: { type: 'string', default: '8080' },
     size: { type: 'string', default: '8' },
     stress: { type: 'string', default: '0' },
+    test: { type: 'boolean', default: false },
   },
 });
 const port = Number(args.port), stress = Number(args.stress);
@@ -43,7 +44,8 @@ const http = createServer((req, res) => {
 
 let difficulty: Difficulty = 'normal';
 let paused = false;
-const newGame = (size: MapSize) => new Game({ size, difficulty, stress, seed: Math.floor(Math.random() * 2 ** 32) });
+const newGame = (size: MapSize, showcase = false) =>
+  new Game({ size, difficulty, stress: showcase ? 108 : stress, showcase, seed: Math.floor(Math.random() * 2 ** 32) });
 let game = newGame(firstSize);
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
@@ -66,7 +68,7 @@ const host = () => game.players.findIndex((p) => p.online);
 
 function welcome(c: Client): void {
   send(c.ws, {
-    t: 'welcome', you: c.player, size: game.map.size, stress: stress > 0, addresses,
+    t: 'welcome', you: c.player, size: game.map.size, stress: game.stress > 0, test: args.test, showcase: game.showcase, addresses,
     waveElements: game.waveElements, towers: [...game.towers.values()].map(view),
   });
 }
@@ -93,9 +95,9 @@ function join(c: Client): void {
 }
 
 /** Sets up a new game with everybody who is present, in the same order. */
-function lobby(size: MapSize, keepElements: boolean): void {
+function lobby(size: MapSize, keepElements: boolean, showcase = false): void {
   const old = game, present = [...clients].sort((a, b) => a.player - b.player);
-  game = newGame(size);
+  game = newGame(size, showcase);
   paused = false;
   keys = new Map();
   const seats = new Map<number, number>();
@@ -116,6 +118,7 @@ function lobby(size: MapSize, keepElements: boolean): void {
     for (const [to] of wanted) game.players[to].plot = -1;
     for (const [to, plot] of wanted) game.players[to].plot = plot;
   }
+  if (showcase) { game.start(); game.buildShowcase(); }
   for (const c of present) { c.player = seats.get(c.player)!; welcome(c); }
   sendState();
 }
@@ -128,6 +131,7 @@ function parse(data: string): ClientMessage | null {
   switch (m.t) {
     case 'hello': return typeof m.name === 'string' && typeof m.key === 'string' ? (m as ClientMessage) : null;
     case 'start':
+    case 'showcase':
     case 'pause':
     case 'lobby': return m as ClientMessage;
     case 'plot': return int(m.plot) ? (m as ClientMessage) : null;
@@ -159,7 +163,7 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
   if (changed) broadcast({ t: 'tower', tower: view(changed) });
 }
 
-function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'pause' | 'kick' | 'lobby' }>): void {
+function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'showcase' | 'pause' | 'kick' | 'lobby' }>): void {
   const waiting = game.phase === 'waiting';
   switch (m.t) {
     case 'size':
@@ -173,6 +177,7 @@ function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'dif
       if (game.players.some((p) => !p.online)) lobby(game.map.size, true);
       game.start();
       return;
+    case 'showcase': if (waiting && args.test) lobby(game.map.size, true, true); return;
     case 'pause': if (game.phase === 'running') paused = !paused; return;
     case 'lobby':
       if (waiting) return;

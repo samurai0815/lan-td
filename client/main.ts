@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
   available, beats, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, IMP, LEVEL_DAMAGE, levelCost, PICK_WAVES, SELL_REFUND,
   TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Difficulty, type TargetMode,
@@ -32,8 +32,17 @@ const terrain = new Terrain(things, art), effects = new Effects(art);
 // Glow of the towers; one additive layer, so that it stays one draw call
 const lights = new Container();
 lights.blendMode = 'add';
-world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars);
+// Names of the towers in the showcase
+const names = new Container();
+world.addChild(terrain.layer, marks, things, lights, effects.layer, healthBars, names);
 app.stage.addChild(world);
+
+function nameTag(text: string, x: number, y: number, size = 15): Text {
+  const t = new Text({ text, resolution: 3, style: { fontFamily: 'system-ui, sans-serif', fontSize: size, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x0b0e13, width: 4 } } });
+  t.anchor.set(0.5);
+  t.position.set(x, y);
+  return t;
+}
 
 function stand(texture: Texture): Sprite {
   const s = new Sprite(texture);
@@ -55,6 +64,9 @@ let clockOffset = Infinity;
 let playedShotsUntil = -1;
 let waveElements: number[] = [];
 let stress = false;
+/** The server allows the showcase, and whether it is on. */
+let test = false, showcase = false;
+let namesShown = true;
 let addresses: string[] = [];
 let building = -1; // tower kind being placed
 let selected = -1; // tower id
@@ -99,7 +111,7 @@ function connect(name: string): void {
 
 function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   me = m.you;
-  ({ waveElements, stress, addresses } = m);
+  ({ waveElements, stress, test, showcase, addresses } = m);
   map = createMap(m.size);
   terrain.setMap(map);
   effects.clear();
@@ -118,10 +130,12 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   for (const c of creeps.values()) c.sprite.destroy();
   creeps.clear();
   m.towers.forEach(setTower);
+  for (const l of names.removeChildren()) l.destroy();
+  if (showcase) for (const t of m.towers) if (t.level === 1) names.addChild(nameTag(TOWERS[t.kind].name, screenX(t.x, t.y), screenY(t.x, t.y) + 24));
   state = null;
   needsCentering = true;
   for (const id of ['top', 'left', 'mini']) $(id).hidden = false;
-  $('perf').hidden = !stress;
+  $('perf').hidden = !stress || showcase;
 }
 
 function addSnapshot(s: Snapshot): void {
@@ -277,6 +291,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 's' && selected >= 0) send({ t: 'sell', id: selected });
   else if (e.key === 't' && selected >= 0) nextMode();
   else if (e.key === 'Escape') { building = selected = -1; changingElement = false; updatePick(); }
+  else if (e.key === 'n' && showcase) names.visible = namesShown = !namesShown;
   else if (e.key === 'f') $('perf').hidden = !$('perf').hidden;
   else if (PAN[e.key]) world.position.set(world.x + PAN[e.key][0], world.y + PAN[e.key][1]);
   else if (e.key === ' ') {
@@ -371,7 +386,11 @@ function updateBar(): void {
     info.textContent = `${TOWERS[building].name}: ${describe(building, 0)}`;
     rows.push(info);
   }
-  if (kinds.length) {
+  if (showcase) {
+    const hint = row('N: names on or off. Click a tower for details. Pause to look at a still picture.');
+    hint.className = 'hint';
+    rows.push(hint);
+  } else if (kinds.length) {
     rows.push(row(...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
       const b = button(`${i + 1} ${TOWERS[k].name} (${levelCost(k)[0]})`, () => { building = building === k ? -1 : k; selected = -1; },
         building === k, gold < levelCost(k)[0] && !stress);
@@ -399,7 +418,7 @@ function updatePick(): void {
   const content = `${picks} ${elements} ${changingElement} ${state.phase}`;
   if (content === pickContent) return;
   pickContent = content;
-  $('pick').hidden = (picks <= 0 && !changingElement) || (state.phase !== 'waiting' && state.phase !== 'running');
+  $('pick').hidden = showcase || (picks <= 0 && !changingElement) || (state.phase !== 'waiting' && state.phase !== 'running');
   $('pick').replaceChildren(
     changingElement ? 'Change your element (possible until your first tower)' : `Choose your ${['first', 'second', 'third'][elements.length]} element`,
     row(...ELEMENTS.map((e, i) => {
@@ -433,6 +452,7 @@ function updateLobby(): void {
     text('Difficulty'),
     row(...(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => button(d, () => send({ t: 'difficulty', difficulty: d }), d === difficulty, !isHost))),
     isHost ? button('Start game', () => send({ t: 'start' })) : text(`${players[host]?.name} starts the game.`),
+    ...(test && isHost ? [button('Test mode: show all towers and monsters', () => send({ t: 'showcase' }))] : []),
     ...(addresses.length ? [text(`Others join at ${addresses.join(' or ')}`)] : []),
   );
 
@@ -517,7 +537,7 @@ function updateHud(): void {
   }));
   const best = state.players.reduce((a, b) => (b.score > a.score ? b : a));
   const end = `Best defender: ${best.name} with ${Math.round((best.score / total) * 100)}% of the damage.`;
-  showMessage(state.phase === 'won' ? `You held the spiral!\n${end}` : state.phase === 'lost' ? `Overrun in wave ${state.wave}.\n${end}` : state.paused ? 'Paused' : '');
+  showMessage(state.phase === 'won' ? `You held the spiral!\n${end}` : state.phase === 'lost' ? `Overrun in wave ${state.wave}.\n${end}` : state.paused && !showcase ? 'Paused' : '');
   terrain.setPlayers(state.players, me, state.phase === 'waiting');
   updateBar();
   updatePick();
@@ -563,7 +583,7 @@ const pos = { x: 0, y: 0 };
 /** Tiles a rendered creep walks during one loop of its animation. */
 const STRIDE = 1.1;
 const DEATH_MS = 420, FADE_MS = 500;
-interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble?: Sprite }
+interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble?: Sprite; name?: Text }
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
 
@@ -608,6 +628,7 @@ function drawCreeps(m: GameMap, now: number): void {
         c.bubble.y = -21;
         c.sprite.addChild(c.bubble);
       }
+      if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
     }
     const s = c.sprite, warded = dist < m.centre;
@@ -630,6 +651,7 @@ function drawCreeps(m: GameMap, now: number): void {
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (c.dist < m.centre && !warded) effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350); // the portal takes the ward
     c.dist = dist;
+    if (c.name) { c.name.visible = namesShown; c.name.scale.x = s.scale.x; } // stays readable on mirrored creeps
     if (to.health[i] < 1) {
       const r = CREEPS[kind].radius * UNIT, y = walk ? s.y - 50 : s.y - creepLift(kind) - r - 10, w = Math.max(r, 9);
       healthBars.rect(x - w - 1, y - 1, 2 * w + 2, 5).fill({ color: 0x0b0e13, alpha: 0.8 });
