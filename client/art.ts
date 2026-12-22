@@ -1,11 +1,11 @@
 // Pictures: figures and ground are rendered from 3D models (see tools/render), small things are drawn here.
-import { Assets, Graphics, Rectangle, Texture, type Renderer } from 'pixi.js';
-import { ELEMENTS, LEVEL_DAMAGE, TOWERS } from '../shared/data.ts';
+import { Assets, Graphics, Rectangle, Texture, type Renderer, type WebGLRenderer } from 'pixi.js';
+import { LEVEL_DAMAGE, TOWERS } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
-import { CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
+import { CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
 
 /** Height of a creep's centre above the ground. */
-export const creepLift = (kind: number): number => CREEP_LOOKS[kind].tall / 2;
+export const creepLift = (kind: number, element: number): number => (CREEP_LOOKS[kind][element].tall + CREEP_LOOKS[kind][element].low) / 2;
 /** Height of the tower's crown, where shots start. */
 export const crownHeight = (level: number): number => 34 + level * 10;
 
@@ -36,6 +36,15 @@ const load = async (name: string): Promise<Texture> => {
   t.source.autoGenerateMipmaps = true; // smooth when zoomed out
   return t;
 };
+/** Creeps that appear for the first time would hold up the game for a moment, so their pictures go to the graphics card in the lobby, one by one. */
+export async function uploadCreeps(renderer: Renderer, art: Art): Promise<void> {
+  for (const [first] of art.walk.flat(2)) {
+    if (first.source.autoGarbageCollect === false) continue; // another direction of the same picture
+    first.source.autoGarbageCollect = false; // otherwise it is thrown out after a minute without this creep
+    (renderer as WebGLRenderer).texture.initSource(first.source);
+    await new Promise((r) => setTimeout(r, 60));
+  }
+}
 /** Large, so only the one in use is loaded. */
 export const loadGround = (size: MapSize): Promise<Texture> => load(`ground-${size}`);
 
@@ -52,17 +61,24 @@ function cut(sheet: Texture, f: Frame, row: number, from: number, count: number)
 export async function createArt(renderer: Renderer): Promise<Art> {
   // Text in the game is drawn once, so its fonts must be there before.
   await Promise.all(['700 30px Cinzel', '800 15px "Alegreya Sans"'].map((font) => document.fonts.load(font)));
-  const [towers, entrance, exit, stone, meteor, ice, spikes, ...creeps] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', ...CREEP_LOOKS.map((_, k) => `creep-${k}`)].map(load));
-  const creep = (from: number, count: number) => creeps.map((sheet, kind) =>
-    ELEMENTS.map((_, e) => DIRECTIONS.map((_, d) => cut(sheet, CREEP_LOOKS[kind], e * DIRECTIONS.length + d, from, count))));
+  const [towers, entrance, exit, stone, meteor, ice, spikes] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', ].map(load));
+  const walk: Texture[][][][] = CREEP_LOOKS.map(() => []), death: Texture[][][][] = CREEP_LOOKS.map(() => []);
+  await Promise.all(CREEP_LOOKS.flatMap((row, kind) => row.map(async (look, element) => {
+    const sheet = await load(`creep-${kind}-${element}`);
+    DIRECTIONS.forEach((_, d) => {
+      const lines = (WALK + DEATH) / CREEP_COLUMNS, frames = Array.from({ length: lines }, (_, l) => cut(sheet, look, d * lines + l, 0, CREEP_COLUMNS)).flat();
+      (walk[kind][element] ??= []).push(frames.slice(0, WALK));
+      (death[kind][element] ??= []).push(frames.slice(WALK));
+    });
+  })));
   const draw = (paint: (g: Graphics) => void, frame: Rectangle): Texture => {
     const g = new Graphics();
     paint(g);
     return renderer.generateTexture({ target: g, frame, resolution: 3, antialias: true });
   };
   return {
-    walk: creep(0, WALK),
-    death: creep(WALK, DEATH),
+    walk,
+    death,
     towers: TOWERS.map((_, kind) => LEVEL_DAMAGE.map((_, level) => cut(towers, TOWER, kind, level * TOWER_FRAMES, TOWER_FRAMES))),
     gates: { entrance: cut(entrance, GATE, 0, 0, 2), exit: cut(exit, GATE, 0, 0, 2) },
     runeStone: cut(stone, RUNE_STONE, 0, 0, RUNE_FRAMES),

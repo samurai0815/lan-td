@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  available, BANISH, BANISH_LIMIT, BOOK_COST, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_LIMIT, CATACLYSM_SHARE, FROST, FROST_LIMIT, GOLEM, levelCost, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARDBANE, WARDBANE_LIMIT,
+  available, BANISH, BANISH_LIMIT, BOOK_COST, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_LIMIT, CATACLYSM_SHARE, FROST, FROST_LIMIT, isBoss, levelCost, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARDBANE, WARDBANE_LIMIT,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -122,12 +122,12 @@ export class Bot {
   private value(spell: number, near: Creep[]): number {
     const { centre, cellX } = this.game.map, count = (test: (c: Creep) => boolean, limit: number) => Math.min(limit, near.filter(test).length);
     switch (spell) {
-      case FROST: return count((c) => c.dist > 5, FROST_LIMIT) / 5 + (near.some((c) => c.kind === GOLEM) ? 1 : 0);
-      case WARDBANE: return count((c) => c.dist < centre && c.dist > 5, WARDBANE_LIMIT) / 5 + (near.some((c) => c.kind === GOLEM && c.dist < centre) ? 1 : 0);
+      case FROST: return count((c) => c.dist > 5, FROST_LIMIT) / 5 + (near.some((c) => isBoss(c.kind)) ? 1 : 0);
+      case WARDBANE: return count((c) => c.dist < centre && c.dist > 5, WARDBANE_LIMIT) / 5 + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
       // Only for those who are about to escape
-      case BANISH: return count((c) => c.kind !== GOLEM && !c.banished && c.dist > cellX.length * 0.8, BANISH_LIMIT) / 2;
+      case BANISH: return count((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.8, BANISH_LIMIT) / 2;
       case CATACLYSM: {
-        const taken = near.map((c) => Math.min(c.hp / c.maxHp, c.kind === GOLEM ? CATACLYSM_BOSS_SHARE * 60 : CATACLYSM_SHARE)).sort((a, b) => b - a).slice(0, CATACLYSM_LIMIT);
+        const taken = near.map((c) => Math.min(c.hp / c.maxHp, isBoss(c.kind) ? CATACLYSM_BOSS_SHARE * 60 : CATACLYSM_SHARE)).sort((a, b) => b - a).slice(0, CATACLYSM_LIMIT);
         return taken.reduce((a, b) => a + b, 0) / 3;
       }
       default: return 0;

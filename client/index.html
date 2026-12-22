@@ -114,8 +114,10 @@
   #sandbox > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; align-items: center; text-align: center; }
   #sandbox > div + div { margin-top: 8px; }
   #sandbox > div button { padding: 5px 2px; }
+  #sandbox > .steps { grid-auto-columns: auto; }
   #sandbox > .monsters { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row; }
   #sandbox .monsters button { display: grid; justify-items: center; line-height: 1.2; }
+  #sandbox .monsters button:last-child { grid-column: 1 / -1; grid-auto-flow: column; justify-content: center; align-items: center; gap: 12px; } /* the last boss */
   #sandbox .creep { width: 54px; height: 54px; }
   #sandbox > button { margin-top: 8px; width: 100%; }
 
@@ -147,6 +149,7 @@
 
   #banner { position: fixed; top: 19%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; align-items: center; font-size: 44px; font-weight: 800; opacity: 0; pointer-events: none; filter: drop-shadow(0 3px 5px #000) drop-shadow(0 0 14px #000a); }
   #banner .creep { width: 92px; height: 92px; }
+  #banner .symbol { width: 52px; height: 52px; }
   .golden { background: linear-gradient(#fff3c4 15%, #ffc94e 50%, #c87a1c 85%); background-clip: text; color: transparent; }
   #banner.run { animation: banner 3.2s ease-out; }
   @keyframes banner { 0% { opacity: 0; transform: scale(1.3); } 10%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }

@@ -5,9 +5,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FRAGMENT } from '../../client/vortex-shader.ts';
-import { DARK, EARTH, ELEMENTS, FIRE, GHOUL, GOLEM, IMP, KNIGHT, LIGHT, SHAMAN, WATER, WOLF } from '../../shared/data.ts';
+import { DARK, EARTH, ELEMENTS, FIRE, LIGHT, WATER } from '../../shared/data.ts';
 import { createMap } from '../../shared/map.ts';
-import { creature } from './figures.ts';
+import { actor } from './figures.ts';
 import { island } from './ground.ts';
 import { towards } from './parts.ts';
 import { runeStone, tower } from './towers.ts';
@@ -71,13 +71,12 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     t.position.copy(at(right, near));
     scene.add(t);
   }
-  const horde: [number, number, number, number, number, number][] = [ // kind, element, right, near, turn, step
-    [GOLEM, DARK, 0.2, 1.7, 0.05, 0.12], [GHOUL, WATER, -1.7, 3.5, 0.2, 0.2], [KNIGHT, FIRE, 1.75, 3.3, -0.25, 0.1], [WOLF, EARTH, -0.65, 5.0, 0.3, 0.3],
-    [IMP, FIRE, 0.75, 5.0, -0.2, 0.4], [SHAMAN, LIGHT, 2.5, 1.9, -0.3, 0.6], [GHOUL, DARK, -2.3, 2.1, 0.3, 0.7],
+  const horde: [string, number, number, number, number, number, number][] = [ // model, height, element, right, near, turn, step
+    ['golem', 78, DARK, 0.2, 1.7, 0.05, 0.12], ['ghoul', 42, WATER, -1.7, 3.5, 0.2, 0.2], ['knight', 48, FIRE, 1.75, 3.3, -0.25, 0.1], ['wolf', 32, EARTH, -0.65, 5.0, 0.3, 0.3],
+    ['demon', 37, FIRE, 0.75, 5.0, -0.2, 0.4], ['shaman', 48, LIGHT, 2.5, 1.9, -0.3, 0.6], ['ghoul', 42, DARK, -2.3, 2.1, 0.3, 0.7],
   ];
-  for (const [kind, element, right, near, turn, step] of horde) {
-    const c = await creature(kind);
-    c.color.set(ELEMENTS[element].color);
+  for (const [file, tall, element, right, near, turn, step] of horde) {
+    const c = await actor(file, ELEMENTS[element].color, tall);
     c.walk(step);
     c.object.position.copy(at(right, near));
     c.object.rotation.y = Math.PI / 4 + turn;

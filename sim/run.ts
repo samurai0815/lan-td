@@ -7,7 +7,7 @@ import { Bot, type Skill, type Ware } from './bot.ts';
 export interface Job {
   size: MapSize; players: number; seed: number;
   /** 'mixed' alternates weak, average and strong players. */
-  skill?: Skill | 'mixed'; difficulty?: Difficulty; healthFactor?: number; contributionShare?: number; ward?: number;
+  skill?: Skill | 'mixed'; difficulty?: Difficulty; healthFactor?: number; lastBossFactor?: number; contributionShare?: number; ward?: number;
   /** What the bots may buy in the cottage; without it the cottage is closed. */
   wares?: Ware[];
   /** Elements that every bot takes. */
@@ -41,6 +41,7 @@ export function run(job: Job): Result {
   job.damage?.forEach((d, k) => { TOWERS[k].damage = d; });
   const g = new Game({ size, difficulty: job.difficulty, seed, cottage: !!job.wares });
   g.healthFactor = job.healthFactor ?? 1;
+  g.lastBossFactor = job.lastBossFactor ?? 1;
   g.contributionShare = job.contributionShare ?? g.contributionShare;
   g.ward = job.ward ?? g.ward;
   for (let i = 0; i < players; i++) g.addPlayer(`Bot ${i + 1}`);

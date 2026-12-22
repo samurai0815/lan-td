@@ -1,28 +1,39 @@
 // Layout of the rendered pictures, shared by the render tool and the client.
 // Sizes are pixels at zoom 1; the files hold SCALE times as many.
+import { FRAMES } from './frames.ts';
+
 export const SCALE = 2;
 
 export interface Frame { width: number; height: number; anchorX: number; anchorY: number }
 
-/** Columns of a creep picture: first the walking frames, then the dying ones. Rows: for each element the four directions. */
-export const WALK = 12, DEATH = 8;
+/**
+ * Frames of a creep for each of the four directions: first walking, then dying. They fill CREEP_COLUMNS
+ * columns, then the next row, because not every graphics card takes pictures wider than 8192.
+ */
+export const WALK = 12, DEATH = 8, CREEP_COLUMNS = 10;
 /** Order of the directions: walking towards +x, -x, +y, -y on the map. */
 export const DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 export interface CreepLook extends Frame {
-  /** Height of the figure. */
+  /** From the ground to the top of the figure. */
   tall: number;
+  /** From the ground to its lowest point; flying ones hover. */
+  low: number;
   /** Tiles it walks during one loop of the animation. */
   stride: number;
+  /** Longer than high, like a wolf. */
+  long: boolean;
 }
-/** By creep kind. */
-export const CREEP_LOOKS: CreepLook[] = [
-  { width: 84, height: 72, anchorX: 36, anchorY: 54, tall: 42, stride: 1.1 },
-  { width: 92, height: 80, anchorX: 44, anchorY: 54, tall: 32, stride: 1.7 },
-  { width: 76, height: 68, anchorX: 34, anchorY: 52, tall: 37, stride: 0.8 },
-  { width: 88, height: 80, anchorX: 38, anchorY: 60, tall: 48, stride: 1.2 },
-  { width: 88, height: 80, anchorX: 38, anchorY: 60, tall: 48, stride: 1.2 },
-  { width: 130, height: 126, anchorX: 58, anchorY: 94, tall: 78, stride: 1.9 },
-];
+const look = (tall: number, stride: number, long = false) => ({ tall, stride, long });
+/** By creep kind and element. How much space each one needs in its picture is measured, see frames.ts. */
+export const CREEP_LOOKS: CreepLook[][] = [
+  [look(44, 1.1), look(44, 1.1), look(44, 1.1), look(45, 1.1), look(44, 1.2), look(42, 1.1)],
+  [look(36, 1.7, true), look(25, 1.9, true), look(38, 1.7, true), look(43, 1.9, true), look(48, 1.9, true), look(32, 1.7, true)],
+  [look(46, 0.9), look(54, 0.9), look(24, 0.9, true), look(46, 0.7), look(46, 0.9), look(46, 0.8)],
+  [look(48, 1.2), look(38, 1), look(50, 1.2), look(54, 0.9), look(48, 1.2), look(48, 1.2)],
+  [look(54, 1), look(52, 1), look(48, 1.1), look(56, 0.9), look(50, 1.2), look(48, 1.2)],
+  [look(92, 2), look(86, 2.4, true), look(80, 1.9), look(96, 2.2), look(98, 2.4), look(94, 2)],
+  Object.assign([], { 6: look(150, 2.6) }),
+].map((row, kind) => row.map((l, element) => ({ ...l, ...FRAMES[`${kind}-${element}`] })));
 
 /** All towers in one picture: a row per type; columns are level * TOWER_FRAMES + frame. */
 export const TOWER: Frame = { width: 100, height: 126, anchorX: 42, anchorY: 102 };
