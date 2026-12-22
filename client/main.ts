@@ -9,7 +9,10 @@ import {
 } from '../shared/protocol.ts';
 import { BUBBLE_TALL, createArt, creepLift, crownHeight } from './art.ts';
 import { Effects } from './effects.ts';
-import { getVolume, play, setVolume, startSound, type Sound } from './sound.ts';
+import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
+import {
+  getVolume, mixSounds, play, playBoss, playDrums, playElement, playPlacing, playUpgrade, setVolume, startSound, stopBoss, type Sound,
+} from './sound.ts';
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
@@ -175,7 +178,7 @@ function setTower(t: TowerView): void {
   if (!before || before.level < t.level) {
     effects.ring(x, y, before ? 1.1 : 0.8, color, now, 400);
     effects.spark(x, y - 12, before ? 0xffe08a : 0xa09a8c, before ? 14 : 8, now);
-    if (t.owner === me) play(before ? 'upgrade' : 'build');
+    if (t.owner === me) { if (before) playUpgrade(t.kind, t.level, side(x)); else playPlacing(t.kind, side(x)); }
   }
 }
 
@@ -264,6 +267,29 @@ function towerAt(x: number, y: number): TowerView | undefined {
   return [...towers.values()].find((t) => t.x === x && t.y === y);
 }
 
+/** Where something is on the screen, from left (-1) to right (1). */
+const side = (x: number): number => ((world.x + x * world.scale.x) / app.screen.width) * 2 - 1;
+
+/** Test mode: a click makes a thing heard. A second click on a tower is its upgrade. */
+let demo = 0;
+function listen(tower: TowerView | undefined, px: number, py: number): void {
+  clearTimeout(demo);
+  stopBoss();
+  shakeUntil = 0;
+  if (tower) {
+    const pan = side(screenX(tower.x, tower.y));
+    if (tower.id === selected) { playUpgrade(tower.kind, Math.max(1, tower.level), pan); return; }
+    playPlacing(tower.kind, pan);
+    if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => play(`shot${TOWERS[tower.kind].elements[0]}` as Sound), 2000);
+    return;
+  }
+  const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
+  const hit = [...creeps.values()].filter(({ sprite: s, kind }) => Math.abs(x - s.x) < Math.max(12, CREEP_LOOKS[kind].tall * 0.45) && y < s.y + 8 && y > s.y - CREEP_LOOKS[kind].tall - 6)
+    .sort((a, b) => b.sprite.y - a.sprite.y)[0];
+  if (!hit) return;
+  if (hit.kind === GOLEM) { playDrums(2.7); bossEntrance(2.7); } else play('death');
+}
+
 function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = -1; updateBar(); return; }
   if (button !== 0 || !state || !map) return;
@@ -275,6 +301,7 @@ function click(button: number, px: number, py: number): void {
     return;
   }
   const tower = building >= 0 ? towerAt(at.x, at.y) : towerUnder(px, py);
+  if (showcase) listen(tower, px, py);
   if (tower) { selected = tower.id; building = -1; }
   else if (building >= 0) send({ t: 'build', kind: building, ...at });
   else selected = -1;
@@ -374,7 +401,7 @@ function updateBar(): void {
     }
     chosen(t.kind, t.level, t.owner === me ? '' : el('small', 'dim', state.players[t.owner].name), actions);
   } else if (building >= 0) chosen(building, 0, '');
-  if (showcase) rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower for details. Pause to look at a still picture.'));
+  if (showcase) rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: the golem is the boss.'));
   else if (kinds.length) {
     tools.push(el('div', 'cards', ...(stress ? kinds.slice(0, 9) : kinds).map((k, i) => {
       const cost = levelCost(k)[0], { name, text, elements } = TOWERS[k];
@@ -409,7 +436,7 @@ function updatePick(): void {
     el('h3', '', changingElement ? 'Change your element (possible until your first tower)' : `Choose your ${['first', 'second', 'third'][elements.length]} element`),
     row(...ELEMENTS.map((e, i) => {
       const small = el('small', '', 'beats ', elementIcon(beats(i)));
-      return button([elementIcon(i), e.name, small], () => { send({ t: 'pick', element: i }); play('pick'); changingElement = false; }, false, elements.includes(i));
+      return button([elementIcon(i), e.name, small], () => { send({ t: 'pick', element: i }); playElement(i); changingElement = false; }, false, elements.includes(i));
     })),
   );
 }
@@ -460,15 +487,26 @@ function confirmButton(label: string, onClick: () => void): HTMLButtonElement {
   return b;
 }
 
+let drumming = false;
+/** Horn, roar and a shaking screen, `delay` seconds from now. */
+function bossEntrance(delay = 0): void {
+  playBoss(delay);
+  shake(1400, (delay + ROAR_AT) * 1000);
+}
+
 /** Sounds and banners for what changed since the last state. */
 function announce(before: NonNullable<typeof state>, now: NonNullable<typeof state>): void {
   if (now.wave > before.wave) {
     const boss = waveKind(now.wave) === GOLEM;
-    play(boss ? 'boss' : 'wave');
+    if (boss) bossEntrance(); else play('wave');
     const kind = waveKind(now.wave), e = waveElements[now.wave - 1];
     $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${now.wave}: ${ELEMENTS[e].name} ${CREEPS[kind].name}`));
     restartAnimation($('banner'));
   }
+  const bossNext = now.phase === 'running' && !now.paused && now.wave < WAVES && waveKind(now.wave + 1) === GOLEM && now.nextWaveIn > 0 && now.nextWaveIn <= DRUM_SECONDS;
+  if (bossNext && !drumming) playDrums(now.nextWaveIn);
+  else if (!bossNext && drumming && now.wave === before.wave) stopBoss(); // paused or ended
+  drumming = bossNext;
   if (now.phase === 'running' && now.lives < before.lives) {
     play('leak', 250);
     restartAnimation($('hurt'));
@@ -573,15 +611,19 @@ mini.addEventListener('pointermove', miniJump);
 
 const pos = { x: 0, y: 0 };
 const DEATH_MS = 420, FADE_MS = 500;
-/** The screen shakes until then, after a boss has fallen. */
-let shakeUntil = 0;
+/** The screen shakes when a boss arrives or falls. */
+let shakeFrom = 0, shakeUntil = 0;
+function shake(length: number, delay = 0): void {
+  shakeFrom = performance.now() + delay;
+  shakeUntil = shakeFrom + length;
+}
 interface ShownCreep { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text }
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
 
 function animate(now: number): void {
-  const shake = Math.max(0, shakeUntil - now) / 350 * 5;
-  app.stage.position.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  const strength = now < shakeFrom || now >= shakeUntil ? 0 : 6 * (shakeUntil - now) / (shakeUntil - shakeFrom);
+  app.stage.position.set((Math.random() - 0.5) * strength, (Math.random() - 0.5) * strength);
   for (const [id, light] of towerLights) {
     const t = towers.get(id)!;
     towerSprites.get(id)!.texture = art.towers[t.kind][t.level][Math.floor(now / 85 + id * 3) % TOWER_FRAMES];
@@ -658,7 +700,7 @@ function drawCreeps(m: GameMap, now: number): void {
       const x = screenX(t.x, t.y), y = screenY(t.x, t.y) - crownHeight(t.level);
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
       effects.shoot(t.kind, x, y, c.sprite.x, c.sprite.y - creepLift(c.kind), now);
-      if (world.scale.x > 0.6) play(`shot${TOWERS[t.kind].elements[0]}` as Sound, 90);
+      if (world.scale.x > 0.6 && !showcase) play(`shot${TOWERS[t.kind].elements[0]}` as Sound, 90);
     }
   }
   // After the shots, so that a killing shot still finds its target.
@@ -668,8 +710,8 @@ function drawCreeps(m: GameMap, now: number): void {
     const { x, y } = c.sprite, boss = c.kind === GOLEM;
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
-      play(boss ? 'bossDeath' : 'death', 60);
-      if (boss && !showcase) shakeUntil = now + 350;
+      if (!showcase) play(boss ? 'bossDeath' : 'death', 60);
+      if (boss && !showcase) shake(350);
       const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
       sprite.position.copyFrom(c.sprite.position);
       sprite.zIndex = c.sprite.zIndex;
@@ -740,6 +782,7 @@ $('join').addEventListener('submit', (e) => {
   startSound();
   connect(nameInput.value);
 });
+void mixSounds();
 const join = $('join').querySelector('button')!;
 join.textContent = 'Join';
 join.disabled = false;

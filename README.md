@@ -57,7 +57,7 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
     npm run check      # types
     npm test           # map, rules, network format
     npm run loadtest   # 16 simulated players, 640 towers, 500 creeps
-    npm run showcase   # adds a lobby button that shows all towers and monsters at once (--test)
+    npm run showcase   # adds a lobby button that shows all towers and monsters at once, click them to hear them (--test)
     npm run stress     # the same creep load, to look at in a browser
 
 The start screen shows the version from `package.json`: patch for fixes, minor for new features, 1.0.0 for the party.
