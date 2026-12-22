@@ -1,0 +1,155 @@
+// Short-lived effects: projectiles, beams, explosions, sparks. Nothing here affects the game.
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { AIR, ELEMENTS, LIGHT, TOWERS } from '../shared/data.ts';
+import type { Art } from './art.ts';
+import { CIRCLE_H, CIRCLE_W } from './view.ts';
+
+interface Particle {
+  sprite: Sprite; born: number; life: number;
+  x: number; y: number; vx: number; vy: number; gravity: number; scale: number; grow: number;
+}
+interface Shot { sprite: Sprite; x1: number; y1: number; x2: number; y2: number; arc: number; born: number; life: number; kind: number }
+interface Line { x1: number; y1: number; x2: number; y2: number; color: number; born: number; life: number; jagged: boolean }
+interface Ring { x: number; y: number; radius: number; color: number; born: number; life: number }
+
+/** Beyond this the screen is full anyway. */
+const MAX_PARTICLES = 1500;
+type Style = 'orb' | 'beam' | 'bolt';
+const STYLE: Style[] = TOWERS.map((t) =>
+  t.splash || t.burn ? 'orb' : t.elements.includes(LIGHT) && !t.elements.includes(AIR) ? 'beam' : t.elements.includes(AIR) ? 'bolt' : 'orb');
+const COLOR = TOWERS.map((t) => ELEMENTS[t.elements[0]].color);
+
+export class Effects {
+  readonly layer = new Container();
+  private readonly lines = new Graphics();
+  private readonly sprites = new Container();
+  private readonly spare: Sprite[] = [];
+  private particles: Particle[] = [];
+  private shots: Shot[] = [];
+  private beams: Line[] = [];
+  private rings: Ring[] = [];
+
+  constructor(private readonly art: Art) {
+    this.sprites.blendMode = 'add';
+    this.layer.addChild(this.lines, this.sprites);
+  }
+
+  shoot(kind: number, x1: number, y1: number, x2: number, y2: number, now: number): void {
+    const style = STYLE[kind], color = COLOR[kind];
+    if (style !== 'orb') {
+      this.beams.push({ x1, y1, x2, y2, color, born: now, life: style === 'beam' ? 170 : 130, jagged: style === 'bolt' });
+      this.spark(x2, y2, color, 2, now);
+      return;
+    }
+    const splash = TOWERS[kind].splash ?? 0;
+    const sprite = this.sprite(this.art.glow, color);
+    sprite.scale.set(splash ? 0.8 : 0.5);
+    this.shots.push({ sprite, x1, y1, x2, y2, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
+  }
+
+  spark(x: number, y: number, color: number, count: number, now: number, speed = 60): void {
+    for (let i = 0; i < count && this.particles.length < MAX_PARTICLES; i++) {
+      const angle = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random());
+      this.particle(this.art.shard, x, y, Math.cos(angle) * v, Math.sin(angle) * v * 0.6 - speed * 0.6, color, now, 260 + Math.random() * 260, 0.9, -0.7, speed * 4);
+    }
+  }
+
+  /** A creep dies. */
+  burst(x: number, y: number, color: number, size: number, now: number): void {
+    this.glow(x, y, color, size, now, 240);
+    this.spark(x, y, color, Math.round(4 + size * 6), now, 50 + size * 50);
+  }
+
+  glow(x: number, y: number, color: number, size: number, now: number, life: number): void {
+    this.particle(this.art.glow, x, y, 0, 0, color, now, life, size * 1.6, size * 0.8, 0);
+  }
+
+  ring(x: number, y: number, radius: number, color: number, now: number, life = 300): void {
+    this.rings.push({ x, y, radius, color, born: now, life });
+  }
+
+  /** Embers that rise, for the portal and the gates. */
+  ember(x: number, y: number, color: number, now: number): void {
+    this.particle(this.art.glow, x, y, (Math.random() - 0.5) * 12, -22 - Math.random() * 20, color, now, 1100, 0.28, -0.2, 0);
+  }
+
+  clear(): void {
+    for (const p of [...this.particles, ...this.shots]) this.release(p.sprite);
+    this.particles = [];
+    this.shots = [];
+    this.beams = [];
+    this.rings = [];
+  }
+
+  update(now: number): void {
+    this.lines.clear();
+    this.shots = this.shots.filter((s) => {
+      const f = (now - s.born) / s.life;
+      if (f >= 1) {
+        const color = COLOR[s.kind], splash = TOWERS[s.kind].splash;
+        if (splash) {
+          this.ring(s.x2, s.y2 + 10, splash, color, now);
+          this.glow(s.x2, s.y2, color, 1.1, now, 200);
+        }
+        this.spark(s.x2, s.y2, color, splash ? 4 : 2, now);
+        this.release(s.sprite);
+        return false;
+      }
+      s.sprite.position.set(s.x1 + (s.x2 - s.x1) * f, s.y1 + (s.y2 - s.y1) * f - s.arc * 4 * f * (1 - f));
+      return true;
+    });
+    this.particles = this.particles.filter((p) => {
+      const age = now - p.born, f = age / p.life, t = age / 1000;
+      if (f >= 1) { this.release(p.sprite); return false; }
+      p.sprite.position.set(p.x + p.vx * t, p.y + p.vy * t + (p.gravity * t * t) / 2);
+      p.sprite.scale.set(Math.max(0, p.scale + p.grow * f));
+      p.sprite.alpha = 1 - f;
+      return true;
+    });
+    this.beams = this.beams.filter((b) => {
+      const f = (now - b.born) / b.life;
+      if (f >= 1) return false;
+      this.lines.moveTo(b.x1, b.y1);
+      if (b.jagged) {
+        const steps = 4, dx = b.x2 - b.x1, dy = b.y2 - b.y1, length = Math.hypot(dx, dy) || 1;
+        for (let i = 1; i < steps; i++) {
+          const off = (Math.random() - 0.5) * length * 0.18;
+          this.lines.lineTo(b.x1 + (dx * i) / steps - (dy / length) * off, b.y1 + (dy * i) / steps + (dx / length) * off);
+        }
+      }
+      this.lines.lineTo(b.x2, b.y2).stroke({ width: b.jagged ? 2 : 4 * (1 - f) + 1, color: b.color, alpha: 0.9 * (1 - f) });
+      if (!b.jagged) this.lines.moveTo(b.x1, b.y1).lineTo(b.x2, b.y2).stroke({ width: 1.2, color: 0xffffff, alpha: 0.8 * (1 - f) });
+      return true;
+    });
+    this.rings = this.rings.filter((r) => {
+      const f = (now - r.born) / r.life;
+      if (f >= 1) return false;
+      const size = r.radius * (0.35 + 0.65 * f);
+      this.lines.ellipse(r.x, r.y, size * CIRCLE_W, size * CIRCLE_H)
+        .fill({ color: r.color, alpha: 0.16 * (1 - f) }).stroke({ width: 2, color: r.color, alpha: 0.8 * (1 - f) });
+      return true;
+    });
+  }
+
+  private particle(
+    texture: Texture, x: number, y: number, vx: number, vy: number, color: number, born: number,
+    life: number, scale: number, grow: number, gravity: number,
+  ): void {
+    this.particles.push({ sprite: this.sprite(texture, color), x, y, vx, vy, born, life, scale, grow, gravity });
+  }
+
+  private sprite(texture: Texture, color: number): Sprite {
+    const s = this.spare.pop() ?? new Sprite();
+    s.texture = texture;
+    s.anchor.set(0.5);
+    s.tint = color;
+    s.alpha = 1;
+    this.sprites.addChild(s);
+    return s;
+  }
+
+  private release(s: Sprite): void {
+    this.sprites.removeChild(s);
+    this.spare.push(s);
+  }
+}

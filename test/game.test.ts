@@ -90,11 +90,40 @@ test('element picks open at waves 6 and 12, without repeats', () => {
   const g = new Game({ size: 4 });
   g.addPlayer('a');
   assert.ok(g.pick(0, FIRE));
-  assert.ok(!g.pick(0, WATER));
+  assert.equal(g.openPicks(0), 0);
   g.wave = 6;
   assert.ok(!g.pick(0, FIRE));
   assert.ok(g.pick(0, WATER));
   assert.equal(g.openPicks(0), 0);
+});
+
+test('the first element can be swapped until the first tower stands', () => {
+  const g = new Game({ size: 4 });
+  g.addPlayer('a');
+  g.pick(0, FIRE);
+  assert.ok(g.pick(0, WATER));
+  assert.deepEqual(g.players[0].elements, [WATER]);
+  g.start();
+  assert.ok(g.build(0, kindOf('Water'), ...firstTile(g, g.players[0].plot)));
+  assert.ok(!g.pick(0, EARTH));
+  g.wave = 6;
+  assert.ok(g.pick(0, EARTH), 'the second pick adds an element');
+  assert.deepEqual(g.players[0].elements, [WATER, EARTH]);
+  g.sell(0, 0);
+  assert.ok(!g.pick(0, FIRE), 'no swapping with two elements');
+});
+
+test('lobby: free plots can be chosen, and nothing is built before the start', () => {
+  const g = new Game({ size: 4 });
+  g.addPlayer('a');
+  g.addPlayer('b');
+  assert.ok(!g.choosePlot(0, g.players[1].plot));
+  assert.ok(g.choosePlot(0, 2));
+  g.pick(0, FIRE);
+  assert.equal(g.build(0, 0, ...firstTile(g, 2)), null);
+  g.start();
+  assert.ok(!g.choosePlot(0, 1));
+  assert.ok(g.build(0, 0, ...firstTile(g, 2)));
 });
 
 test('every element beats one and is beaten by one', () => {

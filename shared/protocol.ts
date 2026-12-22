@@ -5,7 +5,16 @@ export type Phase = 'waiting' | 'running' | 'won' | 'lost';
 
 export type ClientMessage =
   | { t: 'hello'; name: string; key: string }
-  | { t: 'start'; difficulty: Difficulty }
+  /** Lobby: move to a free plot. */
+  | { t: 'plot'; plot: number }
+  // Only the host may send these.
+  | { t: 'size'; size: MapSize }
+  | { t: 'difficulty'; difficulty: Difficulty }
+  | { t: 'start' }
+  | { t: 'pause' }
+  | { t: 'kick'; player: number }
+  /** End the game and return to the lobby. */
+  | { t: 'lobby' }
   | { t: 'pick'; element: number }
   | { t: 'build'; kind: number; x: number; y: number }
   | { t: 'upgrade'; id: number }
@@ -18,18 +27,22 @@ export interface PlayerView {
   name: string; gold: number; plot: number; online: boolean; elements: number[];
   /** Elements this player may still choose now. */
   picks: number;
+  /** The first element can still be swapped. */
+  canChange: boolean;
   /** Damage dealt and enabled so far. */
   score: number;
 }
 
 export type ServerMessage =
   /** Sent on join and after a restart; replaces everything the client knows. */
-  | { t: 'welcome'; you: number; size: MapSize; difficulty: Difficulty; stress: boolean; waveElements: number[]; towers: TowerView[] }
+  | { t: 'welcome'; you: number; size: MapSize; stress: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
   | { t: 'full' }
+  | { t: 'kicked' }
   | { t: 'tower'; tower: TowerView }
   | { t: 'sold'; id: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
+      host: number; paused: boolean; difficulty: Difficulty;
       /** Milliseconds the server spent per tick during the last second. */
       tickAvg: number; tickMax: number;
     };

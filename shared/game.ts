@@ -123,10 +123,26 @@ export class Game {
     return PICK_WAVES.filter((w) => this.wave >= w).length - this.players[player].elements.length;
   }
 
+  /** The first element may be swapped as long as the player owns no tower. */
+  canChangeElement(player: number): boolean {
+    return this.players[player].elements.length === 1 && this.openPicks(player) <= 0
+      && ![...this.towers.values()].some((t) => t.owner === player);
+  }
+
   pick(player: number, element: number): boolean {
     const { elements } = this.players[player];
-    if (!ELEMENTS[element] || elements.includes(element) || this.openPicks(player) <= 0) return false;
-    elements.push(element);
+    if (!ELEMENTS[element] || elements.includes(element)) return false;
+    if (this.openPicks(player) > 0) elements.push(element);
+    else if (this.canChangeElement(player)) elements[0] = element;
+    else return false;
+    return true;
+  }
+
+  /** Moves a player to a free plot; only before the start. */
+  choosePlot(player: number, plot: number): boolean {
+    if (this.phase !== 'waiting' || plot < 0 || plot >= this.map.size) return false;
+    if (this.players.some((p) => p.plot === plot)) return false;
+    this.players[player].plot = plot;
     return true;
   }
 
@@ -152,7 +168,7 @@ export class Game {
 
   build(player: number, kind: number, x: number, y: number): Tower | null {
     const type = TOWERS[kind];
-    if (!type || this.over || !this.canBuildAt(player, x, y)) return null;
+    if (!type || !this.open || !this.canBuildAt(player, x, y)) return null;
     if (!this.stress && !available(kind, this.players[player].elements)) return null;
     const cost = levelCost(kind)[0];
     if (!this.pay(player, cost)) return null;
@@ -171,7 +187,7 @@ export class Game {
 
   upgrade(player: number, id: number): Tower | null {
     const t = this.towers.get(id);
-    if (!t || this.over || !this.controls(player, t.owner)) return null;
+    if (!t || !this.open || !this.controls(player, t.owner)) return null;
     const cost = levelCost(t.kind)[t.level + 1];
     if (cost === undefined || !this.pay(player, cost)) return null;
     t.level++;
@@ -183,7 +199,7 @@ export class Game {
   /** Only the owner may sell; helpers of a player who left cannot cash in on the towers. */
   sell(player: number, id: number): boolean {
     const t = this.towers.get(id);
-    if (!t || this.over || t.owner !== player) return false;
+    if (!t || !this.open || t.owner !== player) return false;
     if (!this.stress) this.players[player].gold += t.invested * SELL_REFUND;
     this.towers.delete(id);
     this.occupied.delete(t.y * this.map.dim + t.x);
@@ -242,7 +258,8 @@ export class Game {
     if (this.wave >= WAVES && !this.spawnQueue.length && !this.creeps.length) this.phase = 'won';
   }
 
-  private get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
+  /** Whether towers may be changed. */
+  private get open(): boolean { return this.phase === 'running' || (this.stress > 0 && this.phase === 'waiting'); }
 
   private spawn(): void {
     if (this.wave < WAVES && this.tick >= this.nextWaveAt) this.startWave();

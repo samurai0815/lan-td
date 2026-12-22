@@ -1,25 +1,33 @@
 # LAN TD
 
 Co-op tower defence for LAN parties: 1-16 players, one double spiral, everything in the browser.
-Current state: **step 2, complete rules and balance simulation** (placeholder graphics).
+Current state: **step 3, complete game**, ready for the first playtest. All graphics and sounds are
+made in code, so nothing has to be downloaded or licensed.
 
 ## Start
 
 Needs Node.js 20 or newer. Internet is only needed for `npm install`.
 
     npm install
-    npm start                  # map for 8 players
-    npm start -- --size 12     # map for 4, 8, 12 or 16 players; --port changes the port (8080)
+    npm start                  # --port changes the port (8080)
 
 The server prints the addresses that guests open in their browser. It listens on the whole network
 and has no password, so only run it on a network you trust.
+
+## Lobby
+
+Whoever joins first is the host and sets map size and difficulty, starts, pauses, removes players
+and ends the game. If the host leaves, the next player takes over. The map grows by itself when it is
+full. Click a free plot to move there. Players who join a running game get gold for what they
+missed; after a crash or reload you get your plot and towers back.
 
 ## Rules
 
 - Everyone shares one pool of lives. Survive 25 waves; every 5th brings golems that cost 5 lives each.
 - Creeps walk to the centre and back out. On the way in a **ward** absorbs most of the damage;
   the portal in the centre removes it.
-- You choose an element at the start, at wave 6 and at wave 12. Two elements together unlock a
+- You choose an element at the start, at wave 6 and at wave 12. You can still change the first one
+  until you build your first tower. Two elements together unlock a
   combined tower, so everyone ends up with 6 of the 21 towers.
 - Every wave has an element. Light beats Dark beats Water beats Fire beats Air beats Earth beats Light:
   50% more damage in that direction, 35% less against it.
@@ -37,8 +45,9 @@ and has no password, so only run it on a network you trust.
 | Left-click a tower | select; then U upgrade, T change target, S sell |
 | Right-click, Esc | cancel |
 | Click a player in the list | give 50 gold |
-| Drag, mouse wheel, minimap | move, zoom, jump |
+| Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
 | Space | switch between your own plot and the whole map |
+| F | show frame rate and server load |
 
 Your plot is yellow. Green plots are unclaimed and open to everyone.
 To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so on.
@@ -54,7 +63,8 @@ To play as several people in one browser, open tabs with `?p=1`, `?p=2` and so o
 - `shared/map.ts`: the spiral and the plots
 - `shared/game.ts`: the rules, without network or graphics
 - `shared/protocol.ts`: messages between server and client
-- `server/main.ts`, `client/main.ts`: server and browser client
+- `server/main.ts`: lobby, network and clock
+- `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 
 ### Balancing

@@ -6,7 +6,7 @@ export const TICKS_PER_SECOND = 20;
 export const TICKS_PER_SNAPSHOT = 2;
 
 export const WAVES = 25;
-export const SECONDS_TO_FIRST_WAVE = 30;
+export const SECONDS_TO_FIRST_WAVE = 45;
 export const SECONDS_BETWEEN_WAVES = 75;
 /** A wave always enters over this time, no matter how many creeps it has. */
 export const SPAWN_SECONDS = 25;

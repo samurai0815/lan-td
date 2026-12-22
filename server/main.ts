@@ -17,8 +17,8 @@ const { values: args } = parseArgs({
   },
 });
 const port = Number(args.port), stress = Number(args.stress);
-const size = Number(args.size) as MapSize;
-if (!MAP_SIZES.includes(size)) {
+const firstSize = Number(args.size) as MapSize;
+if (!MAP_SIZES.includes(firstSize)) {
   console.error(`--size must be one of ${MAP_SIZES.join(', ')}`);
   process.exit(1);
 }
@@ -39,10 +39,13 @@ const http = createServer((req, res) => {
 });
 
 let difficulty: Difficulty = 'normal';
-const newGame = () => new Game({ size, difficulty, stress, seed: Math.floor(Math.random() * 2 ** 32) });
-let game = newGame();
+let paused = false;
+const newGame = (size: MapSize) => new Game({ size, difficulty, stress, seed: Math.floor(Math.random() * 2 ** 32) });
+let game = newGame(firstSize);
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
+/** Kicked browsers stay out until the next lobby. */
+const banned = new Set<string>();
 interface Client { ws: WebSocket; key: string; name: string; player: number }
 const clients = new Set<Client>();
 
@@ -52,9 +55,27 @@ const broadcast = (m: ServerMessage) => {
   for (const c of clients) c.ws.send(text);
 };
 const view = ({ id, kind, level, x, y, owner, mode }: Tower): TowerView => ({ id, kind, level, x, y, owner, mode });
+const addresses = Object.values(networkInterfaces()).flatMap((list) => list ?? [])
+  .filter((a) => a.family === 'IPv4' && !a.internal).map((a) => `http://${a.address}:${port}`);
+
+/** The first player who is present: whoever joined first, or the next one if they leave. */
+const host = () => game.players.findIndex((p) => p.online);
+
+function welcome(c: Client): void {
+  send(c.ws, {
+    t: 'welcome', you: c.player, size: game.map.size, stress: stress > 0, addresses,
+    waveElements: game.waveElements, towers: [...game.towers.values()].map(view),
+  });
+}
 
 function join(c: Client): void {
+  if (banned.has(c.key)) { send(c.ws, { t: 'kicked' }); c.ws.close(); return; }
   let player = keys.get(c.key);
+  if (player === undefined && game.players.length >= game.map.size && game.phase === 'waiting') {
+    // The lobby makes room: first by dropping players who left, then with a larger map.
+    const present = game.players.filter((p) => p.online).length;
+    lobby(present < game.map.size ? game.map.size : MAP_SIZES.find((s) => s > present) ?? game.map.size, true);
+  }
   if (player === undefined) {
     player = game.addPlayer(c.name);
     if (player === -1) { send(c.ws, { t: 'full' }); c.ws.close(); return; }
@@ -64,19 +85,36 @@ function join(c: Client): void {
   game.players[player].online = true;
   game.players[player].name = c.name;
   clients.add(c);
-  send(c.ws, {
-    t: 'welcome', you: player, size, difficulty: game.difficulty, stress: stress > 0,
-    waveElements: game.waveElements, towers: [...game.towers.values()].map(view),
-  });
+  welcome(c);
   sendState();
 }
 
-function restart(): void {
-  const present = [...clients];
-  clients.clear();
-  game = newGame();
+/** Sets up a new game with everybody who is present, in the same order. */
+function lobby(size: MapSize, keepElements: boolean): void {
+  const old = game, present = [...clients].sort((a, b) => a.player - b.player);
+  game = newGame(size);
+  paused = false;
   keys = new Map();
-  present.forEach(join);
+  const seats = new Map<number, number>();
+  for (const c of present) {
+    // Two tabs with the same key are the same player.
+    let player = seats.get(c.player);
+    if (player === undefined) {
+      const before = old.players[c.player];
+      player = game.addPlayer(before.name);
+      seats.set(c.player, player);
+      if (keepElements) for (const e of before.elements.slice(0, 1)) game.pick(player, e);
+    }
+    keys.set(c.key, player);
+  }
+  // Wanted plots come second, when nobody is given one automatically any more.
+  if (size === old.map.size) {
+    const wanted = [...seats].map(([from, to]) => [to, old.players[from].plot]);
+    for (const [to] of wanted) game.players[to].plot = -1;
+    for (const [to, plot] of wanted) game.players[to].plot = plot;
+  }
+  for (const c of present) { c.player = seats.get(c.player)!; welcome(c); }
+  sendState();
 }
 
 function parse(data: string): ClientMessage | null {
@@ -86,7 +124,13 @@ function parse(data: string): ClientMessage | null {
   const int = (v: unknown) => Number.isInteger(v);
   switch (m.t) {
     case 'hello': return typeof m.name === 'string' && typeof m.key === 'string' ? (m as ClientMessage) : null;
-    case 'start': return typeof m.difficulty === 'string' && Object.hasOwn(DIFFICULTY, m.difficulty) ? (m as ClientMessage) : null;
+    case 'start':
+    case 'pause':
+    case 'lobby': return m as ClientMessage;
+    case 'plot': return int(m.plot) ? (m as ClientMessage) : null;
+    case 'kick': return int(m.player) ? (m as ClientMessage) : null;
+    case 'size': return (MAP_SIZES as readonly unknown[]).includes(m.size) ? (m as ClientMessage) : null;
+    case 'difficulty': return typeof m.difficulty === 'string' && Object.hasOwn(DIFFICULTY, m.difficulty) ? (m as ClientMessage) : null;
     case 'pick': return int(m.element) ? (m as ClientMessage) : null;
     case 'build': return int(m.kind) && int(m.x) && int(m.y) ? (m as ClientMessage) : null;
     case 'upgrade':
@@ -100,20 +144,51 @@ function parse(data: string): ClientMessage | null {
 function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void {
   let changed: Tower | null = null;
   switch (m.t) {
-    case 'start':
-      if (game.phase === 'running') return;
-      if (game.phase !== 'waiting') { difficulty = m.difficulty; restart(); return; }
-      game.difficulty = difficulty = m.difficulty;
-      game.start();
-      return;
+    case 'plot': game.choosePlot(player, m.plot); return;
     case 'pick': game.pick(player, m.element); return;
     case 'gift': game.gift(player, m.to, m.amount); return;
     case 'sell': if (game.sell(player, m.id)) broadcast({ t: 'sold', id: m.id }); return;
     case 'build': changed = game.build(player, m.kind, m.x, m.y); break;
     case 'upgrade': changed = game.upgrade(player, m.id); break;
     case 'mode': changed = game.setMode(player, m.id, m.mode); break;
+    default: if (player === host()) handleHost(player, m);
   }
   if (changed) broadcast({ t: 'tower', tower: view(changed) });
+}
+
+function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'difficulty' | 'start' | 'pause' | 'kick' | 'lobby' }>): void {
+  const waiting = game.phase === 'waiting';
+  switch (m.t) {
+    case 'size':
+      if (waiting && game.players.filter((p) => p.online).length <= m.size) lobby(m.size, true);
+      return;
+    case 'difficulty':
+      if (waiting) game.difficulty = difficulty = m.difficulty;
+      return;
+    case 'start':
+      if (!waiting) return;
+      if (game.players.some((p) => !p.online)) lobby(game.map.size, true);
+      game.start();
+      return;
+    case 'pause': if (game.phase === 'running') paused = !paused; return;
+    case 'lobby':
+      if (waiting) return;
+      banned.clear();
+      lobby(game.map.size, false);
+      return;
+    case 'kick': {
+      if (m.player === player || !game.players[m.player]) return;
+      for (const c of [...clients]) {
+        if (c.player !== m.player) continue;
+        banned.add(c.key);
+        clients.delete(c);
+        send(c.ws, { t: 'kicked' });
+        c.ws.close();
+      }
+      game.players[m.player].online = false;
+      if (waiting) lobby(game.map.size, true);
+    }
+  }
 }
 
 const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
@@ -147,9 +222,10 @@ function sendState(): void {
   broadcast({
     t: 'state', phase: game.phase, wave: game.wave, lives: game.livesLeft, nextWaveIn: game.secondsToNextWave,
     players: game.players.map(({ name, gold, plot, online, elements, score }, i) => ({
-      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score), picks: game.openPicks(i),
+      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score),
+      picks: game.openPicks(i), canChange: game.canChangeElement(i),
     })),
-    tickAvg, tickMax,
+    host: host(), paused, difficulty: game.difficulty, tickAvg, tickMax,
   });
 }
 
@@ -164,8 +240,8 @@ function loop(): void {
     loops++;
     const begin = performance.now();
     // Nobody there: the game waits for the first player to come back.
-    if (clients.size) game.step();
-    for (const s of game.shots) shots.push(s);
+    if (clients.size && !paused) game.step();
+    if (!paused) for (const s of game.shots) shots.push(s);
     if (loops % TICKS_PER_SNAPSHOT === 0 && game.phase === 'running') {
       const snapshot = encodeSnapshot(game, shots);
       shots = [];
@@ -183,10 +259,7 @@ function loop(): void {
 }
 
 http.listen(port, () => {
-  console.log(`Map for ${size} players${stress ? `, stress test with ${stress} creeps` : ''}. Open in a browser:`);
-  console.log(`  http://localhost:${port}`);
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) console.log(`  http://${a.address}:${port}`);
-  }
+  console.log(`Ready${stress ? `, stress test with ${stress} creeps` : ''}. Open in a browser:`);
+  for (const a of [`http://localhost:${port}`, ...addresses]) console.log(`  ${a}`);
   loop();
 });

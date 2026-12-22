@@ -64,7 +64,8 @@ const sockets = Array.from({ length: clientCount }, (_, n) => {
 });
 
 await new Promise((ok) => setTimeout(ok, 2000));
-sockets[0].send(JSON.stringify({ t: 'start', difficulty: 'normal' }));
+// Only the host's message counts, and any of them may have joined first.
+for (const s of sockets) s.send(JSON.stringify({ t: 'start' }));
 await new Promise((ok) => setTimeout(ok, 3000));
 measuring = true;
 await new Promise((ok) => setTimeout(ok, seconds * 1000));
