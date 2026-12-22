@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Application, Container, Graphics, Rectangle, Sprite, type Texture } from 'pixi.js';
 import {
   available, beats, CREEPS, DIFFICULTY, ELEMENTS, GOLEM, IMP, KNIGHT, LEVEL_DAMAGE, levelCost, SELL_REFUND, SHAMAN,
   TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, WOLF, type Difficulty, type TargetMode,
@@ -8,7 +8,14 @@ import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
 } from '../shared/protocol.ts';
 
-const TILE = 32; // pixels per tile at zoom 1
+// Isometric view: a tile is a diamond, twice as wide as it is high. Everything outside this
+// file only knows tile coordinates.
+const HALF_W = 32, HALF_H = 16; // pixels at zoom 1
+const UNIT = 32; // pixels per tile for things that stand upright
+/** A circle on the ground with radius 1 tile, as seen on screen. */
+const CIRCLE_W = HALF_W * Math.SQRT2, CIRCLE_H = HALF_H * Math.SQRT2;
+const screenX = (x: number, y: number) => (x - y) * HALF_W;
+const screenY = (x: number, y: number) => (x + y) * HALF_H;
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Draw this far in the past, so there is always a newer snapshot to move towards. */
 const DELAY_TICKS = TICKS_PER_SNAPSHOT + 1.5;
@@ -21,36 +28,77 @@ await app.init({ resizeTo: window, background: 0x0d1014, antialias: true, autoDe
 document.body.prepend(app.canvas);
 
 const world = new Container();
-const ground = new Graphics(), towerLayer = new Container(), creepLayer = new Container();
-const healthBars = new Graphics(), beams = new Graphics(), cursor = new Graphics();
-world.addChild(ground, towerLayer, creepLayer, healthBars, beams, cursor);
+// Towers and creeps share a layer, sorted from back to front.
+const ground = new Graphics(), marks = new Graphics(), things = new Container({ sortableChildren: true });
+const beams = new Graphics(), healthBars = new Graphics();
+world.addChild(ground, marks, things, beams, healthBars);
 app.stage.addChild(world);
 
+/** All sprites use the same frame; its anchor is the point where they touch the ground. */
+const FRAME = new Rectangle(-34, -66, 68, 86), ANCHOR_Y = 66 / 86;
 function bake(draw: (g: Graphics) => void): Texture {
   const g = new Graphics();
   draw(g);
-  return app.renderer.generateTexture({ target: g, resolution: 3, antialias: true });
+  return app.renderer.generateTexture({ target: g, frame: FRAME, resolution: 3, antialias: true });
 }
+function stand(texture: Texture): Sprite {
+  const s = new Sprite(texture);
+  s.anchor.set(0.5, ANCHOR_Y);
+  things.addChild(s);
+  return s;
+}
+function place(s: Sprite, x: number, y: number): void {
+  s.position.set(screenX(x, y), screenY(x, y));
+  s.zIndex = x + y;
+}
+/** Mixes a colour with black (amount < 0) or white (amount > 0). */
+function shade(color: number, amount: number): number {
+  const to = amount < 0 ? 0 : 255, k = Math.abs(amount);
+  const mix = (shift: number) => Math.round(((color >> shift) & 255) * (1 - k) + to * k) << shift;
+  return mix(16) | mix(8) | mix(0);
+}
+
+/** Height of a creep's centre above the ground. */
+const creepLift = (kind: number) => CREEPS[kind].radius * UNIT + 3;
 /** [kind][element][0 = free, 1 = still warded] */
 const creepTextures = CREEPS.map((c, kind) => ELEMENTS.map((e) => [false, true].map((ward) => bake((g) => {
-  const r = c.radius * TILE;
-  if (ward) g.circle(0, 0, r + 4).fill({ color: 0xd9c8ff, alpha: 0.25 }).stroke({ width: 1.5, color: 0xd9c8ff, alpha: 0.8 });
-  if (kind === WOLF) g.poly([-r, -r * 1.2, -r * 0.2, -r * 0.6, r * 0.2, -r * 0.6, r, -r * 1.2, r * 0.8, r * 0.6, 0, r * 1.1, -r * 0.8, r * 0.6]);
-  else if (kind === IMP) g.regularPoly(0, 0, r * 1.2, 3);
-  else if (kind === KNIGHT) g.rect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8);
-  else if (kind === GOLEM) g.regularPoly(0, 0, r, 8);
-  else g.circle(0, 0, r);
-  g.fill(e.color).stroke({ width: kind === KNIGHT ? 4 : 2, color: kind === KNIGHT ? 0xc9d1dc : 0x101010 });
-  if (kind === SHAMAN) g.rect(-r * 0.15, -r * 0.6, r * 0.3, r * 1.2).rect(-r * 0.6, -r * 0.15, r * 1.2, r * 0.3).fill(0xffffff);
-  else g.circle(-r * 0.35, -r * 0.1, r * 0.17).circle(r * 0.35, -r * 0.1, r * 0.17).fill(0x1a0505);
+  const r = c.radius * UNIT, y = -creepLift(kind);
+  g.ellipse(0, 0, r * 1.1, r * 0.55).fill({ color: 0, alpha: 0.4 });
+  if (kind === WOLF) g.poly([-r, y - r * 1.2, -r * 0.2, y - r * 0.6, r * 0.2, y - r * 0.6, r, y - r * 1.2, r * 0.8, y + r * 0.6, 0, y + r * 1.1, -r * 0.8, y + r * 0.6]);
+  else if (kind === IMP) g.regularPoly(0, y, r * 1.3, 3);
+  else if (kind === KNIGHT) g.roundRect(-r * 0.85, y - r, r * 1.7, r * 2, 3);
+  else if (kind === GOLEM) g.regularPoly(0, y, r * 1.1, 8);
+  else g.ellipse(0, y, r * 0.95, r * 1.1);
+  g.fill(e.color).stroke({ width: kind === KNIGHT ? 3 : 2, color: kind === KNIGHT ? 0xc9d1dc : 0x101010 });
+  g.ellipse(-r * 0.3, y - r * 0.55, r * 0.3, r * 0.18).fill({ color: 0xffffff, alpha: 0.4 });
+  if (kind === SHAMAN) g.rect(-r * 0.15, y - r * 0.6, r * 0.3, r * 1.2).rect(-r * 0.6, y - r * 0.15, r * 1.2, r * 0.3).fill(0xffffff);
+  else g.circle(-r * 0.35, y - r * 0.05, r * 0.18).circle(r * 0.35, y - r * 0.05, r * 0.18).fill(0x1a0505);
+  if (ward) g.circle(0, y, r + 5).fill({ color: 0xd9c8ff, alpha: 0.22 }).stroke({ width: 1.5, color: 0xd9c8ff, alpha: 0.85 });
 }))));
+
+/** Height of the crystal's centre; low enough that a tower never hides the track behind it. */
+const crystalHeight = (level: number) => 20 + level * 6;
+/** A box on a diamond with half width w, from height `from` to `to`. */
+function block(g: Graphics, w: number, from: number, to: number, color: number): void {
+  const h = w / 2;
+  g.poly([-w, -from, 0, h - from, 0, h - to, -w, -to]).fill(shade(color, -0.35));
+  g.poly([w, -from, 0, h - from, 0, h - to, w, -to]).fill(shade(color, -0.6));
+  g.poly([-w, -to, 0, -h - to, w, -to, 0, h - to]).fill(color);
+}
 const towerTextures = TOWERS.map((t) => LEVEL_DAMAGE.map((_, level) => bake((g) => {
-  const r = TILE * 0.44, [a, b = a] = t.elements.map((e) => ELEMENTS[e].color);
-  g.circle(0, 0, r * 1.05).fill({ color: a, alpha: 0.16 + level * 0.12 });
-  g.regularPoly(0, 0, r, 6).fill(0x3a3f4b).stroke({ width: 2, color: 0x12151b });
-  if (t.aura) g.circle(0, 0, r * 0.62).stroke({ width: 3, color: a });
-  else g.star(0, 0, 4 + level * 2, r * 0.68, r * 0.32).fill(a);
-  g.circle(0, 0, r * 0.26).fill(b);
+  const [a, b = a] = t.elements.map((e) => ELEMENTS[e].color);
+  const top = 9 + level * 6, y = -crystalHeight(level), r = 7 + level * 1.5;
+  block(g, 24, 0, 5, 0x5a6070);
+  // The second element colours the column, so that both can be recognised.
+  block(g, 13 + level, 5, top, shade(b, -0.25));
+  if (t.aura) {
+    g.ellipse(0, y, r * 1.7, r * 0.85).stroke({ width: 3, color: a });
+    g.circle(0, y, r * 0.55).fill(shade(b, 0.35));
+  } else {
+    g.circle(0, y, r * 1.5).fill({ color: a, alpha: 0.16 + level * 0.06 });
+    g.poly([0, y - r * 1.4, -r * 0.8, y, 0, y + r]).fill(shade(a, 0.25));
+    g.poly([0, y - r * 1.4, r * 0.8, y, 0, y + r]).fill(shade(a, -0.25));
+  }
 })));
 const beamColor = TOWERS.map((t) => ELEMENTS[t.elements[0]].color);
 
@@ -143,10 +191,8 @@ function setTower(t: TowerView): void {
   towers.set(t.id, t);
   let s = towerSprites.get(t.id);
   if (!s) {
-    s = new Sprite();
-    s.anchor.set(0.5);
-    s.position.set(t.x * TILE, t.y * TILE);
-    towerLayer.addChild(s);
+    s = stand(towerTextures[t.kind][t.level]);
+    place(s, t.x, t.y);
     towerSprites.set(t.id, s);
   }
   s.texture = towerTextures[t.kind][t.level];
@@ -158,6 +204,12 @@ function removeTower(id: number): void {
   towerSprites.delete(id);
   if (selected === id) selected = -1;
 }
+
+/** Draws one tile as a diamond; `inset` leaves a gap to the neighbours. */
+const diamond = (g: Graphics, x: number, y: number, inset = 0): Graphics => {
+  const cx = screenX(x, y), cy = screenY(x, y), w = HALF_W - 2 * inset, h = HALF_H - inset;
+  return g.poly([cx - w, cy, cx, cy - h, cx + w, cy, cx, cy + h]);
+};
 
 /** Who may build where, as text; the ground is only redrawn when it changes. */
 let groundPlots = '';
@@ -177,7 +229,7 @@ function drawGround(m: GameMap, players: { plot: number; online: boolean }[]): v
       if (m.tile[t] !== BUILD) continue;
       const p = m.plot[t];
       const color = p === mine ? 0x4d4526 : taken.has(p) ? (p % 2 ? 0x1d2430 : 0x232b39) : 0x1f3327;
-      ground.rect((x - 0.5) * TILE + 0.5, (y - 0.5) * TILE + 0.5, TILE - 1, TILE - 1).fill(color);
+      diamond(ground, x, y, 0.5).fill(color);
       mini.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
       mini.fillRect(x, y, 1, 1);
     }
@@ -185,18 +237,19 @@ function drawGround(m: GameMap, players: { plot: number; online: boolean }[]): v
   const last = m.cellX.length - 1;
   for (let i = 0; i <= last; i++) {
     const color = i <= m.centre ? 0x6e5140 : 0x46536e; // warm on the way in, cold on the way out
-    ground.rect((m.cellX[i] - 0.5) * TILE, (m.cellY[i] - 0.5) * TILE, TILE, TILE).fill(color);
+    diamond(ground, m.cellX[i], m.cellY[i]).fill(color);
     mini.fillStyle = `#${color.toString(16)}`;
     mini.fillRect(m.cellX[i], m.cellY[i], 1, 1);
     if (i % 6 === 3 && i < last) { // direction arrows
       const dx = m.cellX[i + 1] - m.cellX[i], dy = m.cellY[i + 1] - m.cellY[i];
-      const x = m.cellX[i] * TILE, y = m.cellY[i] * TILE;
-      ground.poly([x + dx * 6, y + dy * 6, x - dx * 4 - dy * 5, y - dy * 4 + dx * 5, x - dx * 4 + dy * 5, y - dy * 4 - dx * 5])
+      const x = m.cellX[i], y = m.cellY[i];
+      const corners = [[x + dx * 0.2, y + dy * 0.2], [x - dx * 0.12 - dy * 0.16, y - dy * 0.12 + dx * 0.16], [x - dx * 0.12 + dy * 0.16, y - dy * 0.12 - dx * 0.16]];
+      ground.poly(corners.flatMap(([u, v]) => [screenX(u, v), screenY(u, v)]))
         .fill({ color: 0xffffff, alpha: 0.18 });
     }
   }
   const c = m.centre;
-  ground.circle(m.cellX[c] * TILE, m.cellY[c] * TILE, TILE * 0.9).fill({ color: 0x9d5cff, alpha: 0.35 })
+  ground.ellipse(screenX(m.cellX[c], m.cellY[c]), screenY(m.cellX[c], m.cellY[c]), CIRCLE_W * 0.9, CIRCLE_H * 0.9).fill({ color: 0x9d5cff, alpha: 0.35 })
     .stroke({ width: 3, color: 0xc79bff });
 }
 
@@ -207,11 +260,11 @@ let keepOwnPlot = false;
 const clampZoom = (z: number) => Math.max(0.25, Math.min(3, z));
 
 function lookAt(x: number, y: number): void {
-  world.position.set(app.screen.width / 2 - x * TILE * world.scale.x, app.screen.height / 2 - y * TILE * world.scale.y);
+  world.position.set(app.screen.width / 2 - screenX(x, y) * world.scale.x, app.screen.height / 2 - screenY(x, y) * world.scale.y);
 }
 function showWholeMap(m: GameMap): void {
   // Leave room for the bars at the top and bottom.
-  world.scale.set(clampZoom(Math.min(app.screen.width, app.screen.height - 140) / (m.dim * TILE)));
+  world.scale.set(clampZoom(Math.min(app.screen.width / HALF_W, (app.screen.height - 140) / HALF_H) / (2 * m.dim)));
   lookAt((m.dim - 1) / 2, (m.dim - 1) / 2);
 }
 /** A plot can bend around a corner, so aim at its tile closest to the average position. */
@@ -242,7 +295,7 @@ canvas.addEventListener('pointermove', (e) => {
   world.position.set(world.x + dx, world.y + dy);
 });
 canvas.addEventListener('pointerup', (e) => {
-  if (drag && !drag.moved) click(e.button, tileAt(e.clientX, e.clientY));
+  if (drag && !drag.moved) click(e.button, e.clientX, e.clientY);
   drag = null;
 });
 canvas.addEventListener('wheel', (e) => {
@@ -255,17 +308,34 @@ canvas.addEventListener('wheel', (e) => {
   world.scale.set(after);
 }, { passive: false });
 
+/** Tile coordinates of a point on the screen, not rounded. */
+function groundAt(px: number, py: number): { x: number; y: number } {
+  const a = (px - world.x) / world.scale.x / HALF_W, b = (py - world.y) / world.scale.y / HALF_H;
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
 function tileAt(px: number, py: number): { x: number; y: number } {
-  return { x: Math.round((px - world.x) / world.scale.x / TILE), y: Math.round((py - world.y) / world.scale.y / TILE) };
+  const { x, y } = groundAt(px, py);
+  return { x: Math.round(x), y: Math.round(y) };
+}
+/** The tower drawn at a point on the screen, including the part that stands in front of other tiles. */
+function towerUnder(px: number, py: number): TowerView | undefined {
+  const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
+  let best: TowerView | undefined;
+  for (const t of towers.values()) {
+    const dx = Math.abs(x - screenX(t.x, t.y)), up = screenY(t.x, t.y) - y;
+    if (dx < 16 && up > -10 && up < crystalHeight(t.level) + 12 && (!best || t.x + t.y > best.x + best.y)) best = t;
+  }
+  return best;
 }
 function towerAt(x: number, y: number): TowerView | undefined {
   return [...towers.values()].find((t) => t.x === x && t.y === y);
 }
 
-function click(button: number, at: { x: number; y: number }): void {
+function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = -1; updateBar(); return; }
   if (button !== 0) return;
-  const tower = towerAt(at.x, at.y);
+  // While building only the tile counts, so that tall towers do not block the tiles behind them.
+  const at = tileAt(px, py), tower = building >= 0 ? towerAt(at.x, at.y) : towerUnder(px, py);
   if (tower) { selected = tower.id; building = -1; }
   else if (building >= 0) send({ t: 'build', kind: building, ...at });
   else selected = -1;
@@ -450,26 +520,30 @@ function updateHud(): void {
 const mini = $('mini').querySelector('canvas')!;
 const mini2d = mini.getContext('2d')!;
 function drawMinimap(m: GameMap): void {
-  const k = mini.width / m.dim;
-  mini2d.imageSmoothingEnabled = false;
+  const k = mini.width / (2 * m.dim); // pixels per half tile
+  mini2d.setTransform(1, 0, 0, 1, 0, 0);
   mini2d.clearRect(0, 0, mini.width, mini.height);
-  mini2d.drawImage(miniGround, 0, 0, mini.width, mini.height);
+  // From here on in tile coordinates, seen from the same angle as the map.
+  mini2d.setTransform(k, k / 2, -k, k / 2, mini.width / 2, 0);
+  mini2d.drawImage(miniGround, 0, 0);
   const s = snapshots.at(-1);
   if (s) {
     for (let i = 0; i < s.count; i++) {
       positionAt(m, s.dist[i], pos);
-      mini2d.fillStyle = s.kind[i] === GOLEM ? '#e2b3ff' : '#ff5a4d';
-      mini2d.fillRect((pos.x + 0.5) * k - 1, (pos.y + 0.5) * k - 1, 3, 3);
+      mini2d.fillStyle = s.kind[i] === GOLEM ? '#ffffff' : '#ff5a4d';
+      mini2d.fillRect(pos.x, pos.y, 1.2, 1.2);
     }
   }
-  const z = world.scale.x * TILE;
+  mini2d.setTransform(1, 0, 0, 1, 0, 0);
+  const z = k / world.scale.x / HALF_W;
   mini2d.strokeStyle = '#ffffffaa';
-  mini2d.strokeRect((-world.x / z + 0.5) * k, (-world.y / z + 0.5) * k, (app.screen.width / z) * k, (app.screen.height / z) * k);
+  mini2d.strokeRect(mini.width / 2 - world.x * z, k / 2 - world.y * z, app.screen.width * z, app.screen.height * z);
 }
 function miniJump(e: PointerEvent): void {
   if (!map || !e.buttons) return;
-  const r = mini.getBoundingClientRect();
-  lookAt(((e.clientX - r.left) / r.width) * map.dim - 0.5, ((e.clientY - r.top) / r.height) * map.dim - 0.5);
+  const r = mini.getBoundingClientRect(), k = mini.width / (2 * map.dim);
+  const a = (e.clientX - r.left - mini.width / 2) / k, b = (e.clientY - r.top) / (k / 2);
+  lookAt((a + b) / 2 - 0.5, (b - a) / 2 - 0.5);
 }
 mini.addEventListener('pointerdown', miniJump);
 mini.addEventListener('pointermove', miniJump);
@@ -494,18 +568,16 @@ function drawCreeps(m: GameMap, now: number): void {
     positionAt(m, dist, pos);
     let s = creepSprites.get(id);
     if (!s) {
-      s = new Sprite();
-      s.anchor.set(0.5);
-      creepLayer.addChild(s);
+      s = stand(creepTextures[to.kind[i]][to.element[i]][0]);
       creepSprites.set(id, s);
     }
-    s.position.set(pos.x * TILE, pos.y * TILE);
+    place(s, pos.x, pos.y);
     s.texture = creepTextures[to.kind[i]][to.element[i]][dist < m.centre ? 1 : 0];
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (to.health[i] < 1) {
-      const r = CREEPS[to.kind[i]].radius * TILE;
-      healthBars.rect(s.x - r, s.y - r - 6, 2 * r, 3).fill(0x401010);
-      healthBars.rect(s.x - r, s.y - r - 6, 2 * r * to.health[i], 3).fill(0x67d154);
+      const r = CREEPS[to.kind[i]].radius * UNIT, y = s.y - creepLift(to.kind[i]) - r - 8;
+      healthBars.rect(s.x - r, y, 2 * r, 3).fill(0x401010);
+      healthBars.rect(s.x - r, y, 2 * r * to.health[i], 3).fill(0x67d154);
     }
   }
 
@@ -514,7 +586,7 @@ function drawCreeps(m: GameMap, now: number): void {
     playedShotsUntil = s.tick;
     for (let i = 0; i < s.shots.length; i += 2) {
       const t = towers.get(s.shots[i]), c = creepSprites.get(s.shots[i + 1]);
-      if (t && c) shots.push({ x1: t.x * TILE, y1: t.y * TILE, x2: c.x, y2: c.y, color: beamColor[t.kind], at: now });
+      if (t && c) shots.push({ x1: screenX(t.x, t.y), y1: screenY(t.x, t.y) - crystalHeight(t.level), x2: c.x, y2: c.y - 12, color: beamColor[t.kind], at: now });
     }
   }
   // After the shots, so that a killing shot still finds its target.
@@ -536,10 +608,14 @@ function drawBeams(now: number): void {
   shots.length = kept;
 }
 
+function rangeRing(x: number, y: number, range: number, color: number): void {
+  marks.ellipse(screenX(x, y), screenY(x, y), range * CIRCLE_W, range * CIRCLE_H).fill({ color, alpha: 0.06 }).stroke({ width: 2, color, alpha: 0.8 });
+}
+
 function drawCursor(m: GameMap): void {
-  cursor.clear();
+  marks.clear();
   const t = towers.get(selected);
-  if (t) cursor.circle(t.x * TILE, t.y * TILE, TOWERS[t.kind].range * TILE).stroke({ width: 2, color: 0xffd479 });
+  if (t) rangeRing(t.x, t.y, TOWERS[t.kind].range, 0xffd479);
   if (building < 0 || !hover || !state) return;
   const { x, y } = hover, i = y * m.dim + x;
   const inside = x >= 0 && y >= 0 && x < m.dim && y < m.dim;
@@ -547,8 +623,8 @@ function drawCursor(m: GameMap): void {
   const owner = state.players.findIndex((p) => p.online && p.plot === m.plot[i]);
   const ok = m.tile[i] === BUILD && !towerAt(x, y) && (owner === -1 || owner === me);
   const color = ok ? 0x7dff8a : 0xff5050;
-  cursor.rect((x - 0.5) * TILE, (y - 0.5) * TILE, TILE, TILE).fill({ color, alpha: 0.35 });
-  if (ok) cursor.circle(x * TILE, y * TILE, TOWERS[building].range * TILE).stroke({ width: 2, color, alpha: 0.7 });
+  diamond(marks, x, y).fill({ color, alpha: 0.4 });
+  if (ok) rangeRing(x, y, TOWERS[building].range, color);
 }
 
 let frames = 0, work = 0, worst = 0, lastFrame = performance.now(), perfSince = lastFrame;
