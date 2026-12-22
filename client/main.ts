@@ -664,7 +664,10 @@ function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
 }
-interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text }
+interface ShownCreep extends Target { sprite: Sprite; kind: number; element: number; dist: number; direction: number; bubble: Sprite; name?: Text;
+  /** Tiles per millisecond, to walk on until the deadly shot arrives. */
+  speed: number; hitAt: number;
+}
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number }[] = [];
 
@@ -690,6 +693,21 @@ const onScreen = (x: number, y: number): boolean => {
   return px > 0 && py > 0 && px < app.screen.width && py < app.screen.height;
 };
 
+/** Puts a creep on the track. */
+function walkTo(m: GameMap, id: number, c: ShownCreep, dist: number): void {
+  const { sprite: s, kind, element } = c;
+  positionAt(m, dist + 0.3, pos);
+  const aheadX = pos.x, aheadY = pos.y;
+  positionAt(m, dist, pos);
+  const dx = aheadX - pos.x, dy = aheadY - pos.y;
+  if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
+  [c.x, c.y] = [screenX(pos.x, pos.y), screenY(pos.x, pos.y)];
+  s.position.set(c.x, c.y);
+  s.zIndex = pos.x + pos.y;
+  s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / CREEP_LOOKS[kind].stride + id * 0.37) % 1) * WALK)];
+}
+
+let drawnAt = 0;
 function drawCreeps(m: GameMap, now: number): void {
   const at = (now - clockOffset) / TICK_MS - DELAY_TICKS;
   let b = snapshots.findIndex((s) => s.tick >= at);
@@ -708,22 +726,15 @@ function drawCreeps(m: GameMap, now: number): void {
       bubble.anchor.set(0.5);
       bubble.scale.set(kind === WOLF ? size * 1.5 : size, size); // the wolf is longer than high
       bubble.y = -look.tall / 2;
-      c = { x: 0, y: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble };
       c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(CREEPS[kind].name, 0, 9, 9));
       creeps.set(id, c);
     }
     const s = c.sprite, warded = dist < m.centre;
-    positionAt(m, dist + 0.3, pos);
-    const aheadX = pos.x, aheadY = pos.y;
-    positionAt(m, dist, pos);
-    const x = screenX(pos.x, pos.y), ground = screenY(pos.x, pos.y);
-    const dx = aheadX - pos.x, dy = aheadY - pos.y;
-    if (dx || dy) c.direction = DIRECTIONS.findIndex(([x, y]) => (Math.abs(dx) > Math.abs(dy) ? x === Math.sign(dx) : y === Math.sign(dy)));
-    s.position.set(x, ground);
-    [c.x, c.y] = [x, ground];
-    s.zIndex = pos.x + pos.y;
-    s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
+    walkTo(m, id, c, dist);
+    if (j !== undefined && to !== from) c.speed = (to.dist[i] - from.dist[j]) / ((to.tick - from.tick) * TICK_MS);
+    const { x, y: ground } = c;
     c.bubble.visible = warded;
     s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (c.dist < m.centre && !warded) { // the vortex takes the ward
@@ -743,22 +754,28 @@ function drawCreeps(m: GameMap, now: number): void {
     }
   }
 
+  // Including those of `to`: who dies from them is missing there already.
   for (const s of snapshots) {
-    if (s.tick <= playedShotsUntil || s.tick > at) continue;
+    if (s.tick <= playedShotsUntil || s.tick > to.tick) continue;
     playedShotsUntil = s.tick;
     for (let i = 0; i < s.shots.length; i += 2) {
       const t = towers.get(s.shots[i]), c = creeps.get(s.shots[i + 1]);
       if (!t || !c) continue;
       const x = screenX(t.x, t.y), y = screenY(t.x, t.y) - crownHeight(t.level);
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
-      effects.shoot(t.kind, x, y, c, now);
+      const hitAt = effects.shoot(t.kind, x, y, c, now), splash = TOWERS[t.kind].splash ?? 0;
+      c.hitAt = Math.max(c.hitAt, hitAt);
+      if (splash) for (const near of creeps.values()) if (Math.abs(near.dist - c.dist) <= splash) near.hitAt = Math.max(near.hitAt, hitAt);
       if (world.scale.x > 0.6 && !showcase) playShot(t.kind, side(x));
     }
   }
-  // After the shots, so that a killing shot still finds its target.
   const end = m.cellX.length - 2;
   for (const [id, c] of creeps) {
     if (to.index.has(id)) continue;
+    if (now < c.hitAt && c.dist < end) {
+      walkTo(m, id, c, c.dist += c.speed * (now - drawnAt));
+      continue;
+    }
     const { x, y } = c.sprite, boss = c.kind === GOLEM;
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - creepLift(c.kind), ELEMENTS[c.element].color, CREEPS[c.kind].radius * (boss ? 5 : 3), now);
@@ -772,6 +789,7 @@ function drawCreeps(m: GameMap, now: number): void {
     c.sprite.destroy({ children: true });
     creeps.delete(id);
   }
+  drawnAt = now;
 }
 
 function rangeRing(x: number, y: number, range: number, color: number): void {

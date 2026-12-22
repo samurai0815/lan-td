@@ -42,17 +42,19 @@ export class Effects {
     this.layer.addChild(this.lines, this.sprites);
   }
 
-  shoot(kind: number, x1: number, y1: number, to: Target, now: number): void {
+  /** Returns when it hits. */
+  shoot(kind: number, x1: number, y1: number, to: Target, now: number): number {
     const style = STYLE[kind], color = COLOR[kind];
     if (style !== 'orb') {
       this.beams.push({ x1, y1, to, color, born: now, life: style === 'beam' ? 170 : 130, jagged: style === 'bolt' });
       this.spark(to.x, to.y - to.lift, color, 2, now);
-      return;
+      return now;
     }
-    const splash = TOWERS[kind].splash ?? 0;
+    const splash = TOWERS[kind].splash ?? 0, life = splash ? 230 : 160;
     const sprite = this.sprite(this.art.glow, color);
     sprite.scale.set(splash ? 1.1 : 0.75);
-    this.shots.push({ sprite, x1, y1, to, arc: splash ? 26 : 6, born: now, life: splash ? 230 : 160, kind });
+    this.shots.push({ sprite, x1, y1, to, arc: splash ? 26 : 6, born: now, life, kind });
+    return now + life;
   }
 
   spark(x: number, y: number, color: number, count: number, now: number, speed = 60): void {

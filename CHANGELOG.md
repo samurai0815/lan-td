@@ -4,7 +4,7 @@ Shown on the start screen. Newest version first.
 
 ## 0.7.0 (22 December 2026)
 - Sandbox: build every tower for free and send any monster or wave at the push of a button
-- Shots follow their target instead of landing behind it
+- Shots follow their target instead of landing behind it, and the deadly shot is always visible
 - This changelog
 
 ## 0.6.0 (22 December 2026)
