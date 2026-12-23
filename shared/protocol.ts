@@ -83,15 +83,15 @@ export const DIST_SCALE = 30;
 
 export interface SnapshotSource {
   tick: number;
-  map: { centre: number };
-  creeps: { 
+  warded(c: SnapshotSource['creeps'][number]): boolean;
+  creeps: {
     id: number; kind: number; element: number; dist: number; hp: number; maxHp: number;
-    slowUntil: number; weakenUntil: number; bareUntil: number;
+    slowUntil: number; weakenUntil: number;
   }[];
 }
 
 export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffer {
-  const { creeps, tick, map } = src;
+  const { creeps, tick } = src;
   const buf = new ArrayBuffer(HEADER + creeps.length * CREEP + (shots.length / 2) * SHOT);
   const v = new DataView(buf);
   v.setUint32(0, tick);
@@ -101,7 +101,7 @@ export function encodeSnapshot(src: SnapshotSource, shots: number[]): ArrayBuffe
   for (const c of creeps) {
     v.setUint16(o, c.id);
     v.setUint8(o + 2, c.kind | (c.element << 3) | (c.weakenUntil > tick ? 0x40 : 0) | (c.slowUntil > tick ? 0x80 : 0));
-    v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE) | (c.dist < map.centre && c.bareUntil <= tick ? 0x8000 : 0));
+    v.setUint16(o + 3, Math.round(c.dist * DIST_SCALE) | (src.warded(c) ? 0x8000 : 0));
     v.setUint8(o + 5, Math.max(1, Math.round((c.hp / c.maxHp) * 255)));
     o += CREEP;
   }

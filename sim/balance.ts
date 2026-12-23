@@ -1,6 +1,6 @@
 // Balance reports from simulated games. Usage: npm run balance -- <report> [--games n]
 import { parseArgs } from 'node:util';
-import { COTTAGE_SCALING, DIFFICULTY, ELEMENTS, PLAYER_SCALING, playerScaling, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { BOSS, COTTAGE_SCALING, CREEPS, DIFFICULTY, ELEMENTS, PLAYER_SCALING, playerScaling, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
 import { MAGE, WARES } from './bot.ts';
 import { runAll, stopPool } from './pool.ts';
@@ -142,6 +142,22 @@ const reports: Record<string, () => Promise<void>> = {
     ELEMENTS.forEach(({ name }, e) => {
       const [without, with_] = [0, 1].map((k) => crossing(health, results[e * 2 + k].map((r) => r.won))), r = results[e * 2 + 1];
       console.log(`${SPELLS[e].name.padEnd(9)} (${name}) ${players}p: strength ${pct(with_ / without)} (${without.toFixed(2)} -> ${with_.toFixed(2)}), won ${pct(winRate(results[e * 2]))} -> ${pct(winRate(r))}, gold ${pct(mean(r.map((x) => x.spent)))}, casts ${mean(r.map((x) => x.casts[e])).toFixed(1)}`);
+    });
+  },
+
+  /**
+   * Whether every boss is equally hard: how far it gets with its power and without,
+   * where 100% plus the health it has left means that it escaped. `BOSS_POWERS` holds the health that
+   * makes up for the difference.
+   */
+  async bosses() {
+    const [size, players] = GROUPS[0];
+    const results = await runBatches(ELEMENTS.flatMap((_, element) => [false, true].map((power) => batch(games, { size, players, healthFactor, wares, boss: { element, power } }, 7000))));
+    ELEMENTS.forEach((_, e) => {
+      const [without, with_] = [0, 1].map((k) => results[e * 2 + k]);
+      const both = (value: (r: Result[]) => string) => `${value(without)} -> ${value(with_)}`, all = (r: Result[]) => r.flatMap((x) => x.bosses);
+      console.log(`${CREEPS[BOSS].names[e].padEnd(10)}${players}p: gets ${both((r) => (mean(all(r)) * 100).toFixed(1))}% of the way, escapes ${both((r) => pct(mean(all(r).map((d) => (d > 1 ? 1 : 0)))))}, `
+        + `costs ${both((r) => mean(r.map((x) => x.bossLives)).toFixed(2))} lives, won ${both((r) => pct(winRate(r)))}`);
     });
   },
 

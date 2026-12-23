@@ -154,7 +154,7 @@ export class Bot {
     switch (spell) {
       // They work on everyone, but do more where nobody has done the same.
       case DARK: return share((c) => c.weakenUntil <= tick) + (bosses ? 1 : 0);
-      case LIGHT: return share((c) => c.dist < centre && c.bareUntil <= tick) + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
+      case LIGHT: return share((c) => this.game.warded(c)) + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
       case AIR: return share((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.5);
       default: return share(() => true) + (bosses ? 1 : 0);
     }

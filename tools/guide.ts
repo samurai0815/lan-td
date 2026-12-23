@@ -1,6 +1,7 @@
 // Fills the tables in GUIDE.md from shared/data.ts. Usage: npm run guide
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  BOSS, BOSS_POWERS, DASH_EVERY, DASH_SPEED, DASH_TILES, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE,
   beats, BOOK_COST, BOOKS, BURN_SECONDS, CATACLYSMS, COMBINATIONS, CREEPS, ELEMENTS, ARMOUR, FINAL_BOSS, LEVEL_COST, NEUTRAL, LEVEL_DAMAGE, playerScaling, SPELL_COST, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
   waveBaseGold, waveGroups, waveHealth, waveKillGold, waveKind, WAVES, type TowerType,
 } from '../shared/data.ts';
@@ -54,6 +55,14 @@ const parts: Record<string, () => string> = {
     ['', 'fast', 'come in large numbers', `take ${percent(1 - ARMOUR)} less damage, unless the tower ignores armour`, 'heal the monsters around them', 'very tough, cannot be stunned, slowed only half as much',
       'comes alone and slowly behind its guards; no element is strong or weak against it'][i]])),
   families: () => table(['Element', ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.role)], ELEMENTS.map((e, i) => [`**${e.name}**`, ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.names[i])])),
+  bosses: () => table(['Boss', 'Element', 'Weak against', 'What it does', 'What helps'], BOSS_POWERS.map((b, e) => [`**${CREEPS[BOSS].names[e]}**`, ELEMENTS[e].name, ELEMENTS.find((_, o) => beats(o) === e)!.name, ...[
+    [`Towers within ${HEAT_RADIUS} tiles shoot ${percent(HEAT_SLOW)} slower`, 'Towers with a long range'],
+    [`Heals ${percent(REGROW_SHARE)} of its health on the whole way`, 'Anything that burns: Dark, Magma, Wildfire, Plague, Blaze'],
+    [`Has armour until half its health is gone: ${percent(1 - ARMOUR)} less damage`, 'Towers and spells that ignore armour, like Quake'],
+    [`Dashes ${DASH_TILES} of every ${DASH_EVERY} tiles, ${DASH_SPEED} times as fast`, 'Slowing it. It works during the dash, too'],
+    ['Has its ward again for a quarter of the way out', 'Wardbane, or towers near the centre and the exit'],
+    [`Sets ${GHOSTS} ghosts free when it dies. They are of the light element`, 'Splash damage, and not killing it right at the exit'],
+  ][e]])),
   waves: () => table(['Wave ', 'Monsters', 'Number ', 'Health each ', 'Gold per player '], waves.map((w) => {
     const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8), last = waveKind(w) === FINAL_BOSS;
     return [String(w), groups.map((g) => (g.kind === FINAL_BOSS ? CREEPS[g.kind].names[NEUTRAL] : CREEPS[g.kind].role + (last ? ' of all elements' : ''))).join(' + '),

@@ -269,6 +269,37 @@ export const ARMOUR = 0.6;
 /** Share of maximum health per second for creeps near a shaman. Several shamans do not add up. */
 export const HEAL_SHARE = 0.03, HEAL_RADIUS = 2;
 
+/**
+ * What the boss of each element can do. `health` makes up for it, so that no boss is harder than another, from
+ * `npm run balance -- bosses`.
+ */
+export const BOSS_POWERS: { text: string; health: number }[] = [
+  { text: 'towers near it shoot slower', health: 0.87 },
+  { text: 'heals itself unless it burns', health: 0.84 },
+  { text: 'has armour until half its health is gone', health: 0.82 },
+  { text: 'dashes forward again and again', health: 0.85 },
+  { text: 'gets its ward back for a while on the way out', health: 0.91 },
+  { text: 'sets ghosts free when it dies', health: 0.98 },
+];
+/** The heat of the Infernal: tiles around it, and by how much towers there are slower. */
+export const HEAT_RADIUS = 3.5, HEAT_SLOW = 0.35;
+/** Share of its health that the Leviathan heals on its way from the entrance to the exit, on every map the same. */
+export const REGROW_SHARE = 0.35;
+/** The Roc flies this many tiles out of every DASH_EVERY so much faster. */
+export const DASH_TILES = 4, DASH_EVERY = 14, DASH_SPEED = 2.5;
+/** By place, not by time, so that slowing it always helps. Several Rocs do not dash together. */
+export const dashes = (id: number, dist: number): boolean => (dist + id * 5) % DASH_EVERY < DASH_TILES;
+/** The part of the way out on which the Seraph has its ward again. */
+export const SECOND_WARD = [0.3, 0.55];
+export const GHOSTS = 5, GHOST_HEALTH = 0.06;
+
+/** Whether creeps have their ward at this place, if no spell took it. `last` is the end of the track. */
+export function wardedAt(kind: number, element: number, dist: number, centre: number, last: number): boolean {
+  if (dist < centre) return true;
+  const out = (dist - centre) / (last - centre);
+  return kind === BOSS && element === LIGHT && out >= SECOND_WARD[0] && out < SECOND_WARD[1];
+}
+
 /** Main creep type of a wave (1-based). Every 5th wave brings bosses, the last one its own. */
 export function waveKind(wave: number): number {
   if (wave === WAVES) return FINAL_BOSS;

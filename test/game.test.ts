@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  AIR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
+  AIR, ARMOUR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
   FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  STRONG, TICKS_PER_SECOND, waveKillGold, waveKind, WEAK,
+  GHOSTS, HEAT_SLOW, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -487,6 +487,7 @@ test('bosses: every one in a game has another element, and is weak to the one th
   assert.equal(seen.size, 6, 'every boss turns up in some game');
   ELEMENTS.forEach((_, tower) => {
     const { g, at, out, seconds } = spellGame({ sandbox: true }, 0), hurt = (element: number) => {
+      g.bossPowers = false;
       g.creeps = [spellCreep(0, BOSS, out, element)];
       g.cast(0, tower === AIR ? EARTH : tower, ...at, { level: 1, element: 0 });
       seconds(BLAZE_SECONDS + 1);
@@ -495,6 +496,70 @@ test('bosses: every one in a game has another element, and is weak to the one th
     if (tower !== AIR) assert.ok(Math.abs(hurt(beats(tower)) / hurt(NEUTRAL) - STRONG) < 0.01, 'spells'); // Banish does not work on bosses
     assert.equal(TOWER_FACTOR[tower][beats(tower)], STRONG);
   });
+});
+
+test('bosses: each one has its power', () => {
+  const boss = (element: number, at?: number, powers = true) => {
+    const { g, out, seconds } = spellGame({ sandbox: true }, 0);
+    g.bossPowers = powers;
+    g.creeps = [spellCreep(0, BOSS, at ?? out, element)];
+    return { g, c: g.creeps[0], out, seconds };
+  };
+  { // Infernal: a tower next to it shoots less often
+    const shots = (powers: boolean) => {
+      const { g, c } = boss(FIRE, undefined, powers), { cellX, cellY, centre, dim, plot } = g.map;
+      const tile = plot.findIndex((p) => p === g.players[0].plot), x = tile % dim, y = Math.floor(tile / dim);
+      const start = cellX.findIndex((_, i) => i > centre && Math.hypot(cellX[i] - x, cellY[i] - y) < 3);
+      assert.ok(start > 0 && g.build(0, AIR, x, y), 'a tower near the track');
+      let n = 0;
+      for (let i = 0; i < 200; i++) { c.dist = start; g.step(); n += g.shots.length / 2; }
+      return n;
+    };
+    assert.ok(Math.abs(shots(true) / shots(false) - (1 - HEAT_SLOW)) < 0.05, 'towers in the heat are slower');
+  }
+  { // Leviathan
+    const { c, seconds } = boss(WATER);
+    c.hp = 5e4;
+    seconds(5);
+    const healed = c.hp;
+    assert.ok(healed > 5e4, 'it heals');
+    c.burns = [{ by: { owner: 0, credit: 0 }, perSecond: 0, until: 1e9 }];
+    seconds(5);
+    assert.equal(c.hp, healed, 'not while it burns');
+  }
+  { // Golem: a spell shows the armour, because it always does the same damage
+    const hurt = (hp: number) => {
+      const { g, out, c, seconds } = boss(EARTH);
+      c.hp = hp;
+      g.cast(0, DARK, g.map.cellX[Math.round(out)], g.map.cellY[Math.round(out)], { level: 1, element: 0 });
+      seconds(1);
+      return hp - c.hp;
+    };
+    assert.ok(Math.abs(hurt(9e4) / hurt(4e4) - ARMOUR) < 0.01, 'the armour is gone at half its health');
+  }
+  { // Roc
+    const way = (powers: boolean) => { const { c, seconds } = boss(AIR, 2, powers); seconds(10); return c.dist - 2; };
+    assert.ok(way(true) > way(false) * 1.15 && way(true) < way(false) * 1.35, 'it is faster in dashes');
+  }
+  { // Seraph
+    const { g, c } = boss(LIGHT), { centre } = g.map, last = g.map.cellX.length - 1, at = (out: number) => { c.dist = centre + out * (last - centre); return g.warded(c); };
+    assert.deepEqual([at(-0.1), at(0.1), at(0.4), at(0.7)], [true, false, true, false], 'the ward comes back once');
+    at(0.4);
+    c.bareUntil = 1e9;
+    assert.equal(g.warded(c), false, 'Wardbane takes it');
+    assert.equal(wardedAt(BOSS, DARK, centre + 0.4 * (last - centre), centre, last), false, 'only the Seraph');
+  }
+  { // Reaper
+    const { g, c } = boss(DARK), gold = g.players[0].gold;
+    c.hp = 0;
+    g.step();
+    assert.equal(g.creeps.length, GHOSTS);
+    for (const ghost of g.creeps) {
+      assert.equal(CREEPS[ghost.kind].names[ghost.element], 'Spirits');
+      assert.ok(Math.abs(ghost.dist - c.dist) < 3 && ghost.bounty === 0);
+    }
+    assert.equal(g.players[0].gold, gold);
+  }
 });
 
 test('books: one per player, for all their towers', () => {

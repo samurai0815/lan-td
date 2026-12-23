@@ -2,6 +2,10 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.12.0 (23 December 2026)
+- Every boss has a power of its own: heat that slows towers, healing, armour, dashes, a second ward, ghosts.
+  The bar at the top and the banner tell which one is coming
+
 ## 0.11.1 (23 December 2026)
 - The bosses in waves 5, 10, 15 and 20 are always four different ones. Before, the same boss could come again and again
 

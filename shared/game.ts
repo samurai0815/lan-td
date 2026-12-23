@@ -5,6 +5,7 @@ import {
   combination, COMBINE_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DARK, DIFFICULTY, EARTH, elementFactor, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, FIRE, FROST_SECONDS, FROST_SLOW, HEAL_RADIUS, HEAL_SHARE,
   HEX_SECONDS, HEX_WEAKEN, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, LIGHT, NEUTRAL, PICK_WAVES, playerScaling, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, WATER,
   SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
+  BOSS_POWERS, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Aura, type Blow, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
@@ -98,6 +99,8 @@ export class Game {
   /** The same for the last boss alone. */
   lastBossFactor = 1;
   contributionShare = CONTRIBUTION_SHARE;
+  /** Balance runs switch them off to compare. */
+  bossPowers = true;
   ward = WARD;
 
   private nextWaveAt = 0;
@@ -285,7 +288,7 @@ export class Game {
       if (s.hit.size >= limit) return;
       if (s.hit.has(c) || (element === AIR && (isBoss(c.kind) || c.banished))) continue;
       s.hit.add(c);
-      const damage = value * elementFactor(element, c.element) * (element === EARTH ? 1 : armourOf(c));
+      const damage = value * elementFactor(element, c.element) * (element === EARTH ? 1 : this.armourOf(c));
       if (element === FIRE) { this.ignite(by, c, damage); continue; }
       this.deal(by, c, damage);
       switch (element) {
@@ -321,7 +324,7 @@ export class Game {
       if (blow.slow) this.slow(by[0], c, blow.slow, BLOW_SECONDS);
       if (blow.stun) this.stun(c, blow.stun);
       by.forEach((source, i) => {
-        const damage = ((value * blow.share) / blow.limit / by.length) * elementFactor(elements[i], c.element) * (blow.pierce ? 1 : armourOf(c));
+        const damage = ((value * blow.share) / blow.limit / by.length) * elementFactor(elements[i], c.element) * (blow.pierce ? 1 : this.armourOf(c));
         if (blow.burn) this.ignite(source, c, damage); else this.deal(source, c, damage);
       });
       // Last, so that it does not raise the damage of this blow.
@@ -484,7 +487,7 @@ export class Game {
         this.spawnQueue.push({
           at: this.tick + (g.kind === FINAL_BOSS ? 1 : (i + 0.5) / g.count) * ticks(SPAWN_SECONDS), // behind its guards
           kind: g.kind, element: element === NEUTRAL && g.kind !== FINAL_BOSS ? i % ELEMENTS.length : element,
-          hp: health * g.health * (g.kind === FINAL_BOSS ? this.lastBossFactor : 1), bounty: (gold * g.health) / totalHealth, dist: 0,
+          hp: health * g.health * (g.kind === FINAL_BOSS ? this.lastBossFactor : g.kind === BOSS && this.bossPowers ? BOSS_POWERS[element].health : 1), bounty: (gold * g.health) / totalHealth, dist: 0,
         });
       }
     }
@@ -565,9 +568,19 @@ export class Game {
     });
   }
 
-  private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number): void {
+  /** Whether this is the boss of an element, with its power. */
+  private hasPower(c: Creep, element: number): boolean { return c.kind === BOSS && c.element === element && this.bossPowers; }
+
+  /** Factor on damage that does not ignore armour. */
+  private armourOf(c: Creep): number { return c.kind === ARMOURED || (this.hasPower(c, EARTH) && c.hp > c.maxHp / 2) ? ARMOUR : 1; }
+
+  warded(c: Creep): boolean {
+    return c.bareUntil <= this.tick && wardedAt(this.bossPowers ? c.kind : 0, c.element, c.dist, this.map.centre, this.map.cellX.length - 1);
+  }
+
+  private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number, wave = this.wave): void {
     this.creeps.push({
-      id: this.nextCreepId, wave: this.wave, kind, element, hp, maxHp: hp, dist, bounty,
+      id: this.nextCreepId, wave, kind, element, hp, maxHp: hp, dist, bounty,
       slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
     });
     this.nextCreepId = (this.nextCreepId + 1) & 0xffff;
@@ -582,7 +595,8 @@ export class Game {
       if (c.stunUntil <= this.tick) {
         let slow = c.slowUntil > this.tick ? c.slow : 0;
         if (isBoss(c.kind)) slow /= 2;
-        c.dist += (CREEPS[c.kind].speed * (1 - slow)) / TICKS_PER_SECOND;
+        const speed = CREEPS[c.kind].speed * (this.hasPower(c, AIR) && dashes(c.id, c.dist) ? DASH_SPEED : 1);
+        c.dist += (speed * (1 - slow)) / TICKS_PER_SECOND;
       }
       if (c.dist >= end) {
         if (!this.stress) this.lives -= CREEPS[c.kind].lives;
@@ -616,10 +630,13 @@ export class Game {
         for (const c of this.byCell[i]) if (c.hp > 0 && !c.burns.length) healed.add(c);
       }
     }
+    const regrow = (REGROW_SHARE * CREEPS[BOSS].speed) / this.map.cellX.length;
+    for (const c of this.creeps) if (this.hasPower(c, WATER) && c.hp > 0 && !c.burns.length) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * regrow);
     for (const c of healed) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * HEAL_SHARE);
   }
 
   private fire(): void {
+    const { cellX, cellY } = this.map, hot = this.creeps.filter((c) => this.hasPower(c, FIRE)).map((c) => Math.round(c.dist));
     for (const t of this.towers.values()) {
       if (t.readyAt > this.tick) continue;
       const type = TOWERS[t.kind];
@@ -627,7 +644,8 @@ export class Game {
       const targets = this.findTargets(t, type.targets ?? 1, !!type.burn);
       if (!targets.length) continue;
       // Fractions carry over, so that small speed bonuses are not lost to rounding.
-      const wait = (type.cooldown * TICKS_PER_SECOND) / (1 + (t.speedAura?.bonus ?? 0) + bookBonus(this.players[t.owner].book, 'speed'));
+      const heat = hot.some((i) => Math.hypot(cellX[i] - t.x, cellY[i] - t.y) <= HEAT_RADIUS) ? 1 - HEAT_SLOW : 1;
+      const wait = (type.cooldown * TICKS_PER_SECOND) / (1 + (t.speedAura?.bonus ?? 0) + bookBonus(this.players[t.owner].book, 'speed')) / heat;
       t.readyAt = Math.max(t.readyAt, this.tick - 1) + wait;
       for (const target of targets) {
         this.shots.push(t.id, target.id);
@@ -709,8 +727,8 @@ export class Game {
 
   private damage(t: Tower, c: Creep, amount: number): void {
     let factor = TOWER_FACTOR[t.kind][c.element];
-    if (c.kind === ARMOURED && !TOWERS[t.kind].pierce) factor *= ARMOUR;
-    if (c.dist < this.map.centre && c.bareUntil <= this.tick) factor *= this.ward;
+    if (!TOWERS[t.kind].pierce) factor *= this.armourOf(c);
+    if (this.warded(c)) factor *= this.ward;
     this.deal(t, c, amount * factor, t);
   }
 
@@ -741,11 +759,15 @@ export class Game {
 
   private removeDead(): void {
     let kept = 0, bounty = 0;
+    const reapers: Creep[] = [];
     for (const c of this.creeps) {
-      if (c.hp <= 0) bounty += c.bounty;
+      if (c.hp <= 0) { bounty += c.bounty; if (this.hasPower(c, DARK)) reapers.push(c); }
       else this.creeps[kept++] = c;
     }
     this.creeps.length = kept;
+    for (const c of reapers) {
+      for (let i = 0; i < GHOSTS; i++) this.addCreep(SWARM, LIGHT, c.maxHp * GHOST_HEALTH, 0, Math.max(0, Math.min(this.map.cellX.length - 2, c.dist + (i - (GHOSTS - 1) / 2) * 0.7)), c.wave);
+    }
     if (!bounty) return;
     this.contributionPool += bounty * this.contributionShare;
     this.splitEqually(bounty * (1 - this.contributionShare));
@@ -775,9 +797,6 @@ export class Game {
     for (const p of this.players) p.waveScore = 0;
   }
 }
-
-/** Spells ignore the ward, but not armour. */
-const armourOf = (c: Creep): number => (c.kind === ARMOURED ? ARMOUR : 1);
 
 export function cellsInRange(map: GameMap, x: number, y: number, range: number): number[] {
   const cells: number[] = [];

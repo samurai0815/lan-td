@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
+  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, BOSS, BOSS_POWERS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND, wardedAt,
   SPELL_COOLDOWN, SPELL_COST, SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
@@ -14,6 +14,7 @@ import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
 } from './sound.ts';
+import { Powers } from './powers.ts';
 import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
@@ -47,7 +48,8 @@ const terrain = new Terrain(gates, cottage, vortex);
 const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
-world.addChild(terrain.layer, spells.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, names);
+const powers = new Powers(art, effects, (name, x, y) => { if (!showcase && onScreen(x, y)) play(name, { pan: side(x), gap: 90, vary: 0.1 }); });
+world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -658,6 +660,8 @@ function bossEntrance(element: number, delay = 0): void {
   shake(1400, (delay + ROAR_AT) * 1000);
 }
 
+const capital = (text: string): string => text[0].toUpperCase() + text.slice(1);
+
 /** With `drumSeconds` the drums before a boss are still to come. */
 function waveStarts(wave: number, drumSeconds = 0): void {
   const kind = waveKind(wave), e = waveElements[wave - 1];
@@ -666,7 +670,7 @@ function waveStarts(wave: number, drumSeconds = 0): void {
     if (drumSeconds) { stopBoss(); playDrums(drumSeconds); }
     bossEntrance(e, drumSeconds);
   }
-  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${creepName(kind, e)}`), ...(ELEMENTS[e] ? [elementIcon(e)] : []));
+  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${creepName(kind, e)}`), ...(ELEMENTS[e] ? [elementIcon(e)] : []), ...(kind === BOSS ? [el('small', '', capital(BOSS_POWERS[e].text))] : []));
   restartAnimation($('banner'));
 }
 
@@ -732,7 +736,7 @@ function updateHud(): void {
   if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
   if (state.wave < WAVES && !showcase && !sandbox) {
     const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
-    const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), creepName(kind, e), el('small', '', [CREEPS[kind].trait, 'weak to'].filter(Boolean).join(', ')), counter < 0 ? el('small', '', 'nothing') : elementIcon(counter));
+    const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), creepName(kind, e), el('small', '', [kind === BOSS ? BOSS_POWERS[e].text : CREEPS[kind].trait, 'weak to'].filter(Boolean).join(', ')), counter < 0 ? el('small', '', 'nothing') : elementIcon(counter));
     next.id = 'nextWhat';
     facts.push(next);
   }
@@ -835,6 +839,7 @@ function animate(now: number): void {
     towerSprites.get(id)!.texture = art.towers[t.kind][t.level][Math.floor(now / 85 + id * 3) % TOWER_FRAMES];
     light.scale.set(3.4 + t.level * 0.8 + 0.25 * Math.sin(now / 110 + id * 2));
     light.alpha = 0.14;
+    towerSprites.get(id)!.tint = powers.heats(t.x, t.y) ? 0xff9a70 : 0xffffff;
   }
   for (let i = corpses.length - 1; i >= 0; i--) {
     const { sprite, frames, born, slower } = corpses[i], age = (now - born) / slower;
@@ -879,6 +884,7 @@ function drawCreeps(m: GameMap, now: number): void {
   const f = to === from ? 1 : Math.max(0, Math.min(1, (at - from.tick) / (to.tick - from.tick)));
 
   healthBars.clear();
+  powers.begin();
   for (let i = 0; i < to.count; i++) {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
     const banished = j !== undefined && to.dist[i] < from.dist[j] - 1; // back at the entrance, without flying there
@@ -908,7 +914,7 @@ function drawCreeps(m: GameMap, now: number): void {
     if (warded !== c.warded) {
       c.warded = warded;
       c.wardAt = now;
-      const broken = !warded && dist < m.centre; // by a spell, not by the portal
+      const broken = !warded && wardedAt(kind, element, dist, m.centre, m.cellX.length - 1); // by a spell, not because it ends here
       if (broken) effects.shatter(c, look.tall, now);
       else if (warded) effects.mend(c, look.tall, now);
       if ((broken || warded) && onScreen(x, ground)) play(broken ? 'ward-breaks' : 'ward-returns', { pan: side(x), gap: 90, vary: 0.2 });
@@ -926,6 +932,7 @@ function drawCreeps(m: GameMap, now: number): void {
       vortex.pulse();
     }
     c.dist = dist;
+    powers.show(id, c, to.health[i], now);
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
       const r = CREEPS[kind].radius * UNIT, y = s.y - look.tall - 9, w = Math.max(r, 9);
@@ -960,6 +967,7 @@ function drawCreeps(m: GameMap, now: number): void {
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - c.lift, elementColor(c.element), CREEPS[c.kind].radius * (boss ? 5 : 3), now);
       if (!showcase) play(`death${c.kind}-${c.element}`, { pan: side(x), gap: 80, vary: 0.2 });
+      powers.dies(c, now);
       if (boss && !showcase) shake(c.kind === FINAL_BOSS ? 2200 : 900, 900); // when it hits the ground
       const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
       sprite.position.copyFrom(c.sprite.position);

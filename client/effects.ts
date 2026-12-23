@@ -107,6 +107,11 @@ export class Effects {
     this.particle(this.art.glow, x, y, (Math.random() - 0.5) * 12, -22 - Math.random() * 20, color, now, 1100, 0.28, -0.2, 0);
   }
 
+  /** A splinter of light that stays behind something fast. */
+  wind(x: number, y: number, now: number): void {
+    this.particle(this.art.shard, x, y, 0, -6, 0xd6fff4, now, 420, 1.5, -1.3, 0);
+  }
+
   /** A flame that rises and goes out. */
   flame(x: number, y: number, size: number, now: number): void {
     this.particle(this.art.glow, x + (Math.random() - 0.5) * 14 * size, y, (Math.random() - 0.5) * 20, -30 - Math.random() * 30, [0xff5a1a, 0xff8a2a, 0xffc060][Math.floor(Math.random() * 3)], now, 380 + Math.random() * 220, size, -size * 0.7, 0);

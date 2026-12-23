@@ -29,6 +29,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] Element spells (version 0.11.0) instead of the four shop spells: one per element with three levels, all 15
   combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
   108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
+- [ ] Bosses with powers and a magical forest (version 0.12.0): built, to be tried in the sandbox
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -43,6 +44,7 @@ To watch in the playtest:
 - First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
 - Do people find out about combinations by themselves, and do they talk to each other to make them?
 - Does the last boss feel like a finale? Bots win about every second game against it.
+- With 4 players, bosses escape in about 80% of the cases (bots), with 8 in 40%. Frustrating? Then less health on map 4.
 - Are 45 seconds enough to build before the first wave?
 
 ## Decisions
@@ -72,6 +74,8 @@ To watch in the playtest:
 | Banish goes all the way back to the entrance, once per creep | held up only a little, the front of a wave gets denser and is harder to stop: win chance 5% instead of 45% |
 | Every element has its own creeps, but the roles are the same | the look tells the element, and nobody has to learn 30 sets of rules |
 | Every boss in a game has another element | drawn freely, 72% of all games had the same boss at least twice |
+| Every boss has a power, and a little less health to make up for it | the draw changes how you play, not only what you see; with its power a boss gets as far as without |
+| Powers depend on place and health, not on time | the network format stays small, and slowing the Roc or healing on a long track stays fair |
 | The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | Trees and landscape stay as they are | they are liked |
@@ -82,6 +86,8 @@ Use these words in code, texts and discussions. Where players read another word,
 
 - **creep** (monster): walks the track. Its **kind** is its role: **walker**, **runner** (fast), **swarm** (many), **armoured**,
   **healer**, **boss**. Its element decides look, name and sound: a fire runner is a raptor. All kinds of one element are its **family**.
+- **power**: what a boss can do, by its element. The Infernal's **heat** slows towers, the Leviathan heals, the Golem has
+  armour, the Roc **dashes**, the Seraph gets a second ward, the Reaper leaves **ghosts**.
 - **last boss**: the Walking Citadel in wave 25, element **neutral**. Its **guards** are walkers of all elements.
 - **track**: the path. **Inbound** leads from the **entrance** (orange gate) to the centre, **outbound** back to the **exit** (blue gate).
 - **portal** (vortex): the centre, where inbound becomes outbound.

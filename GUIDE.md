@@ -132,6 +132,21 @@ Every element has its own family of monsters. What a monster can do depends on i
 | Last boss | 1.8 | all | comes alone and slowly behind its guards; no element is strong or weak against it |
 <!-- end -->
 
+### Bosses
+
+They come in waves 5, 10, 15 and 20, always four different ones. Each has a power of its own:
+
+<!-- bosses -->
+| Boss | Element | Weak against | What it does | What helps |
+| --- | --- | --- | --- | --- |
+| **Infernal** | Fire | Water | Towers within 3.5 tiles shoot 35% slower | Towers with a long range |
+| **Leviathan** | Water | Dark | Heals 35% of its health on the whole way | Anything that burns: Dark, Magma, Wildfire, Plague, Blaze |
+| **Golem** | Earth | Air | Has armour until half its health is gone: 40% less damage | Towers and spells that ignore armour, like Quake |
+| **Roc** | Air | Fire | Dashes 4 of every 14 tiles, 2.5 times as fast | Slowing it. It works during the dash, too |
+| **Seraph** | Light | Earth | Has its ward again for a quarter of the way out | Wardbane, or towers near the centre and the exit |
+| **Reaper** | Dark | Light | Sets 5 ghosts free when it dies. They are of the light element | Splash damage, and not killing it right at the exit |
+<!-- end -->
+
 The **Walking Citadel** ends the game in wave 25. One is enough: if it gets out, all lives are lost. It belongs to no
 element, so every tower does its normal damage. Its guards are walkers of all six elements.
 
