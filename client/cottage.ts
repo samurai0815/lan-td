@@ -45,10 +45,10 @@ export class Cottage {
   }
 
   /** Whether a point of the world is on the house. */
-  contains(x: number, y: number): boolean { return Math.abs(x - this.x) < 52 && y < this.y + 36 && y > this.y - 134; }
+  contains(x: number, y: number): boolean { return Math.abs(x - this.x) < 64 && y < this.y + 36 && y > this.y - 155; }
 
-  /** `news`: there is something the player can buy now. */
-  animate(now: number, open: boolean, news: boolean): void {
+  /** `news`: there is something the player can buy now. `pointed`: the mouse is on it. */
+  animate(now: number, open: boolean, news: boolean, pointed: boolean): void {
     const [cx, cy] = this.at(COTTAGE.chimney);
     this.puffs.forEach((s, i) => {
       const f = (now / PUFF_MS + i / PUFFS) % 1;
@@ -62,7 +62,7 @@ export class Cottage {
     });
     const pulse = 0.5 + 0.5 * Math.sin(now / 420);
     this.halo.scale.set(9 + pulse);
-    this.halo.alpha = news ? 0.22 + 0.2 * pulse : 0;
+    this.halo.alpha = pointed ? 0.34 : news ? 0.22 + 0.2 * pulse : 0;
     if (open && Math.random() < 0.05) { // the brew bubbles
       const [kx, ky] = this.at([COTTAGE.kettle[0], 0.31, COTTAGE.kettle[2]]);
       this.effects.ember(kx + (Math.random() - 0.5) * 7, ky, 0x7dff6a, now);

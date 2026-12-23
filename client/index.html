@@ -72,9 +72,13 @@
   .card .elements .icon { width: 20px; height: 20px; }
   .card:disabled .tower { filter: grayscale(.8) brightness(.6); }
   .card:disabled .price { color: #e0705c; }
-  #bar .tip { display: none; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: 230px; padding: 8px 12px; white-space: normal; text-align: left; pointer-events: none; z-index: 1; background: #17132afa; color: #efe7da; border: 1px solid #c4933a; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
-  #bar .card:hover .tip { display: block; }
-  #bar .tip span { display: block; color: #cfc8de; font-size: 15px; }
+  .tip { display: none; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: 230px; padding: 8px 12px; white-space: normal; text-align: left; pointer-events: none; z-index: 1; background: #17132afa; color: #efe7da; border: 1px solid #c4933a; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
+  button:hover > .tip { display: block; }
+  .tip > span { display: block; color: #cfc8de; font-size: 15px; font-weight: 500; }
+  .tip > .dim { color: var(--dim); }
+  .tip > .next { margin-top: 6px; padding-top: 6px; border-top: 1px solid #6d5a9466; }
+  #spells .tip { left: auto; right: -5px; transform: none; bottom: calc(100% + 14px); }
+  #spells button .tip .icon { display: inline-block; width: 18px; height: 18px; filter: none; }
   /* The sandbox offers every tower at once. */
   #bar .cards.all { display: grid; grid-template-columns: repeat(11, 74px); gap: 4px; }
   .all .card { width: auto; padding: 2px 2px 3px; font-size: 14px; }
@@ -127,7 +131,7 @@
   #spells .icon { width: 58px; height: 58px; display: block; }
   #spells kbd { position: absolute; top: 3px; left: 3px; z-index: 1; }
   #spells button:disabled .icon { filter: grayscale(.8) brightness(.45); }
-  #spells b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 24px Cinzel, serif; font-variant-numeric: lining-nums; color: #fff; text-shadow: 0 0 6px #000, 0 2px 2px #000; }
+  #spells .wait { position: absolute; inset: 0; display: grid; place-items: center; font: 800 24px Cinzel, serif; font-variant-numeric: lining-nums; color: #fff; text-shadow: 0 0 6px #000, 0 2px 2px #000; }
   #spells small { position: absolute; left: 0; right: 0; bottom: -3px; text-align: center; font-size: 22px; line-height: 18px; color: var(--gold); text-shadow: 0 0 3px #000, 0 0 3px #000; }
   #spells .levels { display: grid; gap: 3px; }
   #spells .levels button { padding: 0 8px; font-size: 13px; }

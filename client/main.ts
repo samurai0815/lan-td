@@ -236,10 +236,12 @@ function showOwnPlot(): void {
 }
 
 const canvas = app.canvas;
-let drag: { x: number; y: number; moved: boolean } | null = null;
+let drag: { x: number; y: number; moved: boolean; house: boolean } | null = null;
+/** Hands are not steady: a press on the cottage stays a click for longer than elsewhere. */
+const STEADY = 6, STEADY_HOUSE = 40;
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  drag = { x: e.clientX, y: e.clientY, moved: false };
+  drag = { x: e.clientX, y: e.clientY, moved: false, house: atCottage(e.clientX, e.clientY) };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -247,12 +249,14 @@ canvas.addEventListener('pointermove', (e) => {
   mouse = { x: e.clientX, y: e.clientY };
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-  drag = { x: e.clientX, y: e.clientY, moved: true };
+  if (!drag.moved && Math.hypot(dx, dy) < (drag.house ? STEADY_HOUSE : STEADY)) return;
+  drag = { x: e.clientX, y: e.clientY, moved: true, house: false };
   world.position.set(world.x + dx, world.y + dy);
 });
 canvas.addEventListener('pointerup', (e) => {
-  if (drag && !drag.moved) click(e.button, e.clientX, e.clientY);
+  // It only opens, so that a double click does not close it again.
+  if (drag?.house && e.button === 0) { shopOpen = true; building = -1; updateBar(); }
+  else if (drag && !drag.moved) click(e.button, e.clientX, e.clientY);
   drag = null;
 });
 canvas.addEventListener('wheel', (e) => {
@@ -311,7 +315,8 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
   if (isBoss(hit.kind)) { playDrums(2.7); bossEntrance(hit.element, 2.7); } else play(`death${hit.kind}-${hit.element}`, { pan: side(hit.sprite.x) });
 }
 
-const overCottage = (px: number, py: number): boolean => cottage.contains((px - world.x) / world.scale.x, (py - world.y) / world.scale.y);
+/** Whether a click there goes to the cottage. */
+const atCottage = (px: number, py: number): boolean => casting < 0 && hasCottage() && cottage.contains((px - world.x) / world.scale.x, (py - world.y) / world.scale.y);
 
 function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = casting = -1; updateBar(); return; }
@@ -329,7 +334,6 @@ function click(button: number, px: number, py: number): void {
     if (at.x >= 0 && at.x < map.dim && plot >= 0) send({ t: 'plot', plot });
     return;
   }
-  if (building < 0 && hasCottage() && overCottage(px, py)) { shopOpen = !shopOpen; updateBar(); return; }
   const tower = building >= 0 ? towerAt(at.x, at.y) : towerUnder(px, py);
   if (showcase) listen(tower, px, py);
   if (tower) { selected = tower.id; building = -1; }
@@ -438,16 +442,17 @@ function updateSpells(): void {
   spellContent = content;
   // The countdown rebuilds the buttons every second, so they react to pressing, not to a complete click.
   const pressed = (b: HTMLButtonElement, action: () => void) => { b.onclick = null; b.onpointerdown = () => { action(); updateBar(); }; return b; };
-  const house = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
+  const house = pressed(button([key('B'), icon('cottage'), el('div', 'tip', el('b', '', "Wizard's cottage"), el('span', '', 'Learn and improve spells, or study a book.'))], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
   if (news) house.classList.add('news');
   const choose = el('div', 'levels', ...['I', 'II', 'III'].map((name, l) => pressed(button(name, () => {}, l + 1 === sandboxLevel), () => { sandboxLevel = l + 1; })));
   choose.title = 'Level of the element spells';
-  const nameOf = (i: number) => (i === CATACLYSM ? 'Cataclysm' : SPELLS[i].name);
   $('spells').replaceChildren(house, ...(sandbox ? [choose] : []), ...spellKeys().flatMap(([k, i]) => {
     if (!levelOf(i)) return [];
-    const text = i !== CATACLYSM ? SPELLS[i].text[levelOf(i) - 1] : sandbox ? 'The next element with every cast' : CATACLYSMS[elements[0]].text;
-    const b = pressed(button([key(k.toUpperCase()), icon(SPELL_ICON[i], `${nameOf(i)}: ${text}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
-    if (waits[i]) b.append(el('b', '', String(waits[i])));
+    const level = levelOf(i), next = i === CATACLYSM || sandbox ? undefined : SPELLS[i].text[level];
+    const facts = i !== CATACLYSM ? [`${SPELLS[i].name}, level ${level}`, SPELLS[i].text[level - 1]] : sandbox ? ['Cataclysm', 'Every cast shows the next element'] : [`Cataclysm: ${CATACLYSMS[elements[0]].name}`, CATACLYSMS[elements[0]].text];
+    const tip = el('div', 'tip', el('b', '', facts[0]), el('span', '', `${facts[1]}.`), el('span', 'dim', `Radius ${radiusOf(i)} tiles, returns after ${i === CATACLYSM ? CATACLYSM_COOLDOWN : SPELL_COOLDOWN} s`), ...(next ? [el('span', 'next', `Level ${level + 1}: ${next}. `, price(SPELL_COST[level]))] : []));
+    const b = pressed(button([key(k.toUpperCase()), icon(SPELL_ICON[i]), tip], () => {}, casting === i, waits[i] > 0), () => aim(i));
+    if (waits[i]) b.append(el('b', 'wait', String(waits[i])));
     else if (i !== CATACLYSM) b.append(el('small', '', '•'.repeat(levelOf(i))));
     return [b];
   }));
@@ -1014,8 +1019,9 @@ app.ticker.add(() => {
     if (snapshots.length) drawCreeps(map, now);
     vortex.animate(now);
     gates.animate(now);
-    cottage.animate(now, hasCottage(), news);
-    canvas.style.cursor = casting >= 0 ? 'crosshair' : building < 0 && hasCottage() && overCottage(mouse.x, mouse.y) ? 'pointer' : '';
+    const pointed = atCottage(mouse.x, mouse.y);
+    cottage.animate(now, hasCottage(), news, pointed);
+    canvas.style.cursor = casting >= 0 ? 'crosshair' : pointed ? 'pointer' : '';
     if (Math.random() < 0.12) {
       const gate = Math.random() < 0.5 ? gates.entrance : gates.exit, z = Math.random() * 1.6 - 0.8;
       effects.ember(gate.x - z * HALF_W, gate.y + z * HALF_H - Math.random() * 60, gate.color, now);
