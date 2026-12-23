@@ -5,7 +5,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FRAGMENT } from '../../client/vortex-shader.ts';
-import { AIR, ARMOURED, BOSS, DARK, FINAL_BOSS, FIRE, HEALER, LIGHT, NEUTRAL, RUNNER, SWARM, WALKER } from '../../shared/data.ts';
+import { AIR, ARMOURED, BOSS, DARK, FIRE, HEALER, LIGHT, RUNNER, SWARM, WALKER } from '../../shared/data.ts';
 import { createMap } from '../../shared/map.ts';
 import { animal } from './animals.ts';
 import { creature } from './figures.ts';
@@ -73,7 +73,7 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     scene.add(t);
   }
   const horde: [number, number, number, number, number, number][] = [ // kind, element, right, near, turn, step
-    [FINAL_BOSS, NEUTRAL, 0.1, 0.1, 0.05, 0.12], [BOSS, DARK, 2.7, 1.5, -0.3, 0.1],
+    [BOSS, DARK, 2.7, 1.5, -0.3, 0.1],
     [ARMOURED, DARK, -1.5, 4.4, 0.15, 0.2], [ARMOURED, FIRE, 1.35, 4.5, -0.2, 0.1], [HEALER, DARK, -2.5, 2.7, 0.3, 0.6], [RUNNER, FIRE, -0.1, 4.6, 0.35, 0.3],
     [WALKER, DARK, -3.5, 1.7, 0.35, 0.7], [ARMOURED, LIGHT, 2.95, 3.6, -0.35, 0.3], [SWARM, AIR, -1.7, 1.9, 0.3, 0.2], [SWARM, AIR, 1.5, 2.3, -0.3, 0.6],
   ];
@@ -82,7 +82,6 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     c.walk(step);
     c.object.position.copy(at(right, near));
     c.object.rotation.y = Math.PI / 4 + turn;
-    if (kind === FINAL_BOSS) c.object.scale.multiplyScalar(0.92); // below the box for the name
     scene.add(c.object);
   }
 
@@ -94,7 +93,7 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     scene.add(a);
   }
   // Lamps in front of the cottage and in the forest
-  for (const [right, near, high, color, power] of [[-5.0, -5.0, 1.8, 0xffb060, 8], [-9.5, -5, 2, 0x6fe0d0, 9], [3.6, -6, 1.6, 0x5fe8d8, 8], [7.2, -4.6, 1.4, 0xff7fd0, 9], [10, -4.5, 1.8, 0x7fb8ff, 9], [-2.6, -6.6, 1.8, 0x8fe08a, 7]]) {
+  for (const [right, near, high, color, power] of [[-5.0, -5.0, 1.8, 0xffb060, 8], [-9.5, -3.2, 1.2, 0x6fe0d0, 4], [3.6, -6, 1.6, 0x5fe8d8, 8], [7.2, -4.6, 1.4, 0xff7fd0, 9], [10, -4.5, 1.8, 0x7fb8ff, 9], [-2.6, -6.6, 1.8, 0x8fe08a, 7]]) {
     const lamp = new THREE.PointLight(color, power, 6.5, 1.4);
     lamp.position.copy(at(right, near, high));
     scene.add(lamp);
@@ -120,9 +119,30 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
   beam.position.copy(at(0, 0));
   beam.rotation.y = Math.PI / 4;
   scene.add(beam);
+  // Ribbons of light that wind upwards and fade
+  const ribbon = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 at; void main() { gl_FragColor = vec4(mix(vec3(1.0, 0.75, 1.0), vec3(0.45, 0.2, 1.0), at.x) * pow(max(1.0 - at.x, 0.0), 1.4) * smoothstep(0.0, 0.06, at.x) * 0.9, 1.0); }',
+  });
+  for (let i = 0; i < 4; i++) {
+    const path = new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, k) => {
+      const f = k / 39, a = (i / 4) * Math.PI * 2 + f * 7.5, r = 0.95 * (1 - f * 0.72);
+      return at(Math.cos(a) * r, Math.sin(a) * r, 0.15 + f * (3.2 + (i % 2) * 0.7));
+    }));
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(path, 160, 0.024, 6), ribbon));
+  }
+  for (let i = 0; i < 70; i++) { // sparks
+    const f = (i * 0.618) % 1, a = i * 2.4, r = 1.25 * (1 - f * 0.6) * Math.sqrt((i * 0.377) % 1), spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.018 + 0.022 * ((i * 0.71) % 1)), new THREE.MeshBasicMaterial({ color: i % 3 ? 0xd9b0ff : 0xffffff }));
+    spark.position.copy(at(Math.cos(a) * r, Math.sin(a) * r, 0.2 + f * 3.6));
+    scene.add(spark);
+  }
+  const shine = new THREE.PointLight(0xb070ff, 26, 7, 1.4);
+  shine.position.copy(at(0, 0, 1.1));
+  scene.add(shine);
   for (let i = 0; i < 6; i++) {
     const s = runeStone(), a = (i / 6) * Math.PI * 2 + 0.4;
-    s.position.copy(at(Math.cos(a) * 1.7, Math.sin(a) * 1.5, 1.5 + 0.4 * Math.sin(i * 2.1)));
+    s.position.copy(at(Math.cos(a) * 1.75, Math.sin(a) * 1.5, 1.35 + 0.35 * Math.sin(i * 2.1)));
     s.rotation.y = i;
     scene.add(s);
   }
