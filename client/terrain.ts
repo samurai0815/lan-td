@@ -4,6 +4,7 @@ import { BUILD, type GameMap } from '../shared/map.ts';
 import { loadGround } from './art.ts';
 import type { Cottage } from './cottage.ts';
 import type { Gates } from './gates.ts';
+import type { Forest } from './forest.ts';
 import { GROUND } from './sheets.ts';
 import type { Vortex } from './vortex.ts';
 import { css, HALF_H, HALF_W, screenX, screenY } from './view.ts';
@@ -29,7 +30,7 @@ export class Terrain {
   private shown = '';
   private map!: GameMap;
 
-  constructor(private readonly gates: Gates, private readonly cottage: Cottage, private readonly vortex: Vortex) {
+  constructor(private readonly gates: Gates, private readonly cottage: Cottage, private readonly vortex: Vortex, private readonly forest: Forest) {
     this.layer.addChild(this.ground, this.plots, vortex.pit, this.labels);
   }
 
@@ -50,6 +51,7 @@ export class Terrain {
     this.vortex.place(screenX(cx, cy), screenY(cx, cy), cx + cy);
     this.gates.place(map);
     this.cottage.place(map);
+    this.forest.place(map);
   }
 
   /** Colours the plots by owner. Only redraws when something changed. */

@@ -1,8 +1,9 @@
 // Runs in Chrome: builds the 3D scenes and returns pictures as data URLs.
 import * as THREE from 'three';
-import { CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
+import { ANIMAL, ANIMAL_FRAMES, ANIMALS, CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from '../../client/sheets.ts';
 import { TOWERS } from '../../shared/data.ts';
 import { MAP_SIZES } from '../../shared/map.ts';
+import { animal } from './animals.ts';
 import { creature } from './figures.ts';
 import { groundPicture } from './ground.ts';
 import { creepIcons, favicon, framePicture, icons, towerIcons } from './icons.ts';
@@ -111,6 +112,21 @@ function meteorPicture(): string {
   return sheet(METEOR_FRAMES, 1, METEOR, scene, (column) => { rock.rotation.set((column / METEOR_FRAMES) * Math.PI * 2, 0.4, 0); });
 }
 
+function animalPicture(): string {
+  const scene = new THREE.Scene(), place = new THREE.Group();
+  addLights(scene, 4);
+  const shadow = shadowCatcher(0.4);
+  scene.add(shadow, place);
+  return sheet(ANIMAL_FRAMES, ANIMALS.length * DIRECTIONS.length, ANIMAL, scene, (column, row) => {
+    const [dx, dy] = DIRECTIONS[row % DIRECTIONS.length];
+    const kind = ANIMALS[Math.floor(row / DIRECTIONS.length)];
+    shadow.visible = kind !== 'bird'; // it flies high above its shadow
+    place.clear();
+    place.add(animal(kind, column / ANIMAL_FRAMES));
+    place.rotation.y = Math.atan2(dx, dy);
+  });
+}
+
 /** A few objects next to each other, with their shadows. */
 function objects(count: number, frame: Frame, make: (kind: number) => THREE.Object3D): string {
   const scene = new THREE.Scene(), place = new THREE.Group();
@@ -126,6 +142,7 @@ const pictures: Record<string, () => string | Promise<string | { url: string }>>
   meteor: meteorPicture,
   ice: () => objects(ICE_KINDS, ICE, (kind) => { const c = crystals(0x8fdcff, kind * 1.7); c.scale.y = 0.75 + (kind % 3) * 0.2; return c; }),
   spikes: () => objects(SPIKE_KINDS, SPIKE, spikes),
+  animals: animalPicture,
   towers: towerSheet,
   icons: () => icons(renderer),
   'icons-towers': () => towerIcons(renderer),

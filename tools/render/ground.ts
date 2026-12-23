@@ -1,7 +1,10 @@
-// The island for one map size: grass, sunken stone tracks, trees, rocks and cliffs.
+// The island for one map size: grass, sunken stone tracks, rocks and cliffs. The forest behind it is in forest.ts.
 import * as THREE from 'three';
 import { cottage } from './cottage.ts';
+import { Copies, flat, vary } from './copies.ts';
+import { plantForest } from './forest.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { FOREST_DEPTH } from '../../client/forest-plan.ts';
 import { GROUND, SCALE } from '../../client/sheets.ts';
 import { createMap, NONE, TRACK, type GameMap, type MapSize } from '../../shared/map.ts';
 import { addLights, camera, dice, rough } from './studio.ts';
@@ -15,6 +18,7 @@ const NOISE = `
 
 /** 1 on the track, 0 away from it, with a soft and slightly ragged edge. */
 function trackShare(map: GameMap, x: number, y: number): number {
+  if (x < -0.5 || y < -0.5) return 0;
   let away = 9;
   for (let ty = Math.round(y) - 1; ty <= Math.round(y) + 1; ty++) {
     for (let tx = Math.round(x) - 1; tx <= Math.round(x) + 1; tx++) {
@@ -27,13 +31,13 @@ function trackShare(map: GameMap, x: number, y: number): number {
 }
 
 function meadow(map: GameMap): THREE.Mesh {
-  const size = map.dim - 1, n = size * 9;
-  const g = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2).translate(size / 2 - 0.5, 0, size / 2 - 0.5);
+  const size = map.dim - 1 + FOREST_DEPTH, n = size * 9;
+  const g = new THREE.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2).translate(size / 2 - 0.5 - FOREST_DEPTH, 0, size / 2 - 0.5 - FOREST_DEPTH);
   const p = g.attributes.position, share = new Float32Array(p.count), build = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getZ(i);
     share[i] = trackShare(map, x, y);
-    build[i] = map.plot[Math.round(y) * map.dim + Math.round(x)] >= 0 ? 1 : 0;
+    build[i] = x > -0.5 && y > -0.5 && map.plot[Math.round(y) * map.dim + Math.round(x)] >= 0 ? 1 : 0;
     p.setY(i, -0.2 * share[i] + 0.02 * Math.sin(x * 2.3) * Math.sin(y * 1.9) * (1 - share[i]));
   }
   g.setAttribute('share', new THREE.BufferAttribute(share, 1));
@@ -55,6 +59,8 @@ function meadow(map: GameMap): THREE.Mesh {
         vec2 cell = 0.5 - abs(fract(vMap + 0.5) - 0.5); // distance to the edges between tiles
         cell = 0.5 - cell;
         grass *= 1.0 - 0.22 * (1.0 - smoothstep(0.012, 0.035, min(cell.x, cell.y)));
+        float deep = 1.0 - smoothstep(-0.6, 1.5, min(vMap.x, vMap.y)); // shade and moss under the trees
+        wild = mix(wild, mix(vec3(0.035, 0.12, 0.10), vec3(0.08, 0.20, 0.09), fine), deep * 0.8);
         grass = mix(wild, grass, vBuild);
         vec3 soil = mix(vec3(0.10, 0.065, 0.045), vec3(0.17, 0.115, 0.075), fine);
         diffuseColor.rgb = mix(grass, soil, smoothstep(0.25, 0.6, vShare));
@@ -65,27 +71,6 @@ function meadow(map: GameMap): THREE.Mesh {
   mesh.receiveShadow = true;
   return mesh;
 }
-
-/** Many copies of one shape, each with its own place and colour. */
-class Copies {
-  private readonly at: THREE.Matrix4[] = [];
-  private readonly colors: THREE.Color[] = [];
-  constructor(private readonly g: THREE.BufferGeometry, private readonly m: THREE.Material) {}
-  add(x: number, y: number, z: number, size: [number, number, number], turn: number, color: THREE.Color, tilt = 0): void {
-    const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, turn, tilt * 0.6));
-    this.at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), rotation, new THREE.Vector3(...size)));
-    this.colors.push(color);
-  }
-  mesh(): THREE.InstancedMesh {
-    const mesh = new THREE.InstancedMesh(this.g, this.m, this.at.length);
-    this.at.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, this.colors[i]); });
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    return mesh;
-  }
-}
-const vary = (color: number, by: number, r: () => number) => new THREE.Color(color).offsetHSL((r() - 0.5) * 0.03, (r() - 0.5) * by, (r() - 0.5) * by);
-const flat = () => new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
 
 function paving(map: GameMap, scene: THREE.Scene): void {
   const r = dice(3), stones = new Copies(new RoundedBoxGeometry(1, 1, 1, 2, 0.16), new THREE.MeshStandardMaterial({ roughness: 0.85 }));
@@ -110,22 +95,12 @@ function paving(map: GameMap, scene: THREE.Scene): void {
 }
 
 function plants(map: GameMap, scene: THREE.Scene): void {
-  const r = dice(11), edge = map.dim - 2, brown = new THREE.Color(0x6b4730);
-  const crown = new Copies(rough(new THREE.ConeGeometry(0.5, 0.75, 9, 2), 0.09), flat());
+  const r = dice(11), edge = map.dim - 2;
   const leaves = new Copies(rough(new THREE.IcosahedronGeometry(0.5, 1), 0.12), flat());
-  const trunk = new Copies(new THREE.CylinderGeometry(0.06, 0.1, 0.5, 6), flat());
   const rock = new Copies(rough(new THREE.DodecahedronGeometry(0.3), 0.13), flat());
   const blade = new Copies(new THREE.ConeGeometry(0.022, 0.17, 3).translate(0, 0.08, 0), flat());
   const petal = new Copies(new THREE.IcosahedronGeometry(0.032), flat());
 
-  const pine = (x: number, z: number, s: number) => {
-    const green = vary([0x2f8f5b, 0x3aa35a, 0x23786b][Math.floor(r() * 3)], 0.08, r);
-    trunk.add(x, 0.2 * s, z, [s, s, s], 0, brown);
-    for (let i = 0; i < 4; i++) {
-      const w = s * (1.05 - i * 0.22);
-      crown.add(x, s * (0.62 + i * 0.33), z, [w, s * 0.85, w], r() * 6, green.clone().offsetHSL(0, 0, i * 0.028));
-    }
-  };
   const bush = (x: number, z: number, s: number, color: number) => {
     for (let i = 0; i < 3; i++) leaves.add(x + (r() - 0.5) * 0.45 * s, (0.18 + i * 0.1) * s, z + (r() - 0.5) * 0.45 * s, [0.6 * s, 0.5 * s, 0.6 * s], r() * 6, vary(color, 0.07, r));
   };
@@ -149,14 +124,8 @@ function plants(map: GameMap, scene: THREE.Scene): void {
         if (r() < 0.1) rock.add(x + aside(), 0.01, y + aside(), [0.28, 0.2, 0.28], r() * 6, vary(0x9aa2ae, 0.08, r));
         continue;
       }
-      const back = x <= 1 || y <= 1, front = x === edge || y === edge;
-      const nearGate = x < 4 && y > map.cellY[map.cellY.length - 1] - 4;
-      if (back && !nearGate) { // tall trees only behind the map, where they hide nothing
-        // Room for the cottage. The numbers are still drawn, so that all other trees stay as they are.
-        const room = Math.abs(y - map.cottage.y - 0.2) < 1.7 && x < 3 ? 0 : 1;
-        for (let i = 0; i < 2; i++) if (r() < 0.75) pine(x + aside() * 0.6, y + aside() * 0.6, (0.75 + r() * 0.65) * room);
-        if (r() < 0.4) bush(x + 0.2, y + 0.2, 0.55 * room, 0x4a9a3e);
-      } else if (front || nearGate) {
+      if (x <= 1 || y <= 1) continue; // the forest
+      if (x === edge || y === edge) {
         if (r() < 0.45) rock.add(x + aside() * 0.6, 0.05, y + aside() * 0.6, [0.6 + r() * 0.6, 0.5 + r() * 0.4, 0.6 + r() * 0.6], r() * 6, vary(0x8f97a6, 0.08, r));
         else if (r() < 0.5) bush(x, y, 0.5 + r() * 0.2, 0x57a83f);
       } else if (Math.hypot(x - map.cellX[map.centre], y - map.cellY[map.centre]) > 1.7 && r() < 0.6) {
@@ -166,12 +135,12 @@ function plants(map: GameMap, scene: THREE.Scene): void {
       }
     }
   }
-  for (const c of [crown, leaves, trunk, rock, blade, petal]) scene.add(c.mesh());
+  for (const c of [leaves, rock, blade, petal]) scene.add(c.mesh());
 }
 
 /** The two sides of the island that face the camera. */
 function cliffs(map: GameMap, scene: THREE.Scene): void {
-  const r = dice(5), from = -0.5, to = map.dim - 1.5, size = to - from;
+  const r = dice(5), from = -0.5 - FOREST_DEPTH, to = map.dim - 1.5, size = to - from;
   const body = new THREE.Mesh(new THREE.BoxGeometry(size - 0.3, 2.2, size - 0.3), new THREE.MeshStandardMaterial({ color: 0x3a2c2a }));
   body.position.set((from + to) / 2, -1.35, (from + to) / 2);
   scene.add(body);
@@ -199,6 +168,7 @@ export function island(map: GameMap): THREE.Scene {
   scene.add(meadow(map));
   paving(map, scene);
   plants(map, scene);
+  plantForest(map, scene);
   cliffs(map, scene);
   const ring = portalRing();
   ring.position.set(map.cellX[map.centre], 0, map.cellY[map.centre]);

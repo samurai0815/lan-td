@@ -19,6 +19,7 @@ import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK, type CreepLook } from './s
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
+import { Forest } from './forest.ts';
 import { Gates } from './gates.ts';
 import { showIntro } from './intro.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
@@ -44,12 +45,12 @@ const lights = new Container();
 lights.blendMode = 'add';
 const vortex = new Vortex(things, lights, art);
 const effects = new Effects(art), gates = new Gates(things, lights, art), cottage = new Cottage(lights, art, effects);
-const terrain = new Terrain(gates, cottage, vortex);
+const forest = new Forest(things, lights, art), terrain = new Terrain(gates, cottage, vortex, forest);
 const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
 const powers = new Powers(art, effects, (name, x, y) => { if (!showcase && onScreen(x, y)) play(name, { pan: side(x), gap: 90, vary: 0.1 }); });
-world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, names);
+world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -823,6 +824,7 @@ let shakeFrom = 0, shakeUntil = 0;
 function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
+  forest.startle(performance.now());
 }
 interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
@@ -1027,6 +1029,7 @@ app.ticker.add(() => {
     if (snapshots.length) drawCreeps(map, now);
     vortex.animate(now);
     gates.animate(now);
+    forest.animate(now);
     const pointed = atCottage(mouse.x, mouse.y);
     cottage.animate(now, hasCottage(), news, pointed);
     canvas.style.cursor = casting >= 0 ? 'crosshair' : pointed ? 'pointer' : '';

@@ -2,7 +2,7 @@
 import { Assets, Graphics, Rectangle, Texture, type Renderer, type WebGLRenderer } from 'pixi.js';
 import { LEVEL_DAMAGE, TOWERS } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
-import { CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
+import { ANIMAL, ANIMAL_FRAMES, ANIMALS, CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
 
 /** Height of a creep's centre above the ground. */
 export const creepLift = (kind: number, element: number): number => (CREEP_LOOKS[kind][element].tall + CREEP_LOOKS[kind][element].low) / 2;
@@ -26,6 +26,10 @@ export interface Art {
   /** Like `glow`, but soft to the middle: for smoke and dust. */
   cloud: Texture;
   shard: Texture;
+  /** By kind, direction and frame. */
+  animals: Texture[][][];
+  /** Half a butterfly; its middle is on the left. */
+  wing: Texture;
   /** A small whirl of wind. */
   gust: Texture;
   /** Ward around a creep, BUBBLE_TALL high. */
@@ -63,7 +67,7 @@ function cut(sheet: Texture, f: Frame, row: number, from: number, count: number)
 export async function createArt(renderer: Renderer): Promise<Art> {
   // Text in the game is drawn once, so its fonts must be there before.
   await Promise.all(['700 30px Cinzel', '800 15px "Alegreya Sans"'].map((font) => document.fonts.load(font)));
-  const [towers, entrance, exit, stone, meteor, ice, spikes] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', ].map(load));
+  const [towers, entrance, exit, stone, meteor, ice, spikes, animals] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', 'animals'].map(load));
   const walk: Texture[][][][] = CREEP_LOOKS.map(() => []), death: Texture[][][][] = CREEP_LOOKS.map(() => []);
   await Promise.all(CREEP_LOOKS.flatMap((row, kind) => row.map(async (look, element) => {
     const sheet = await load(`creep-${kind}-${element}`);
@@ -87,6 +91,8 @@ export async function createArt(renderer: Renderer): Promise<Art> {
     meteor: cut(meteor, METEOR, 0, 0, METEOR_FRAMES),
     ice: cut(ice, ICE, 0, 0, ICE_KINDS),
     spikes: cut(spikes, SPIKE, 0, 0, SPIKE_KINDS),
+    animals: ANIMALS.map((_, kind) => DIRECTIONS.map((_, d) => cut(animals, ANIMAL, kind * DIRECTIONS.length + d, 0, ANIMAL_FRAMES))),
+    wing: draw((g) => g.poly([0, 0, 3, -5, 7, -5, 7, -1, 4, 1, 6, 4, 3, 5, 0, 1]).fill(0xffffff).poly([3, -3, 6, -4, 5, -1]).fill({ color: 0x000000, alpha: 0.3 }), new Rectangle(0, -6, 8, 12)),
     glow: draw((g) => {
       for (let r = 16; r > 0; r--) g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.018 + 0.1 * (1 - r / 16) ** 2 });
       g.circle(0, 0, 4).fill(0xffffff);

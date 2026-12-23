@@ -1,5 +1,6 @@
 // Layout of the rendered pictures, shared by the render tool and the client.
 // Sizes are pixels at zoom 1; the files hold SCALE times as many.
+import { FOREST_DEPTH } from './forest-plan.ts';
 import { FRAMES } from './frames.ts';
 
 export const SCALE = 2;
@@ -52,13 +53,16 @@ export const ICE_KINDS = 4;
 /** Rocks of the earthquake. */
 export const SPIKE: Frame = { width: 84, height: 104, anchorX: 38, anchorY: 86 };
 export const SPIKE_KINDS = 4;
+/** Animals of the forest: four rows for the directions of each, eight frames of moving. The owl looks around instead. */
+export const ANIMAL: Frame = { width: 84, height: 88, anchorX: 36, anchorY: 66 };
+export const ANIMALS = ['hare', 'fox', 'fawn', 'owl', 'bird'] as const, ANIMAL_FRAMES = 8;
 /** Places on the wizard's cottage, in tiles from its middle: x, height, y. The game adds light and smoke there. */
 export const COTTAGE = {
   chimney: [-0.1, 2.35, 0.52], kettle: [0.95, 0, -0.62],
   windows: [[0.6, 0.68, -0.22], [0.02, 0.68, 0.77], [0.16, 1.62, -0.8]],
 } as const;
 /** Free space around the diamond of the ground picture. */
-export const GROUND = { top: 80, side: 40, bottom: 130 };
+export const GROUND = { top: 150 + FOREST_DEPTH * 32, side: 40 + FOREST_DEPTH * 32, bottom: 130 };
 /** Pictures of the interface, in rows of ICON_COLUMNS; the elements come first. */
 export const ICONS = ['fire', 'water', 'earth', 'air', 'light', 'dark', 'heart', 'coin', 'hourglass', 'swords', 'arrow', 'target', 'crown', 'star',
   'cottage', 'frost', 'cataclysm', 'wardbane', 'banish', 'speed', 'range', 'blaze', 'quake', 'hex'] as const;
