@@ -8,6 +8,7 @@ Shown on the start screen. Newest version first.
 - Point at the heart to see what each kind of monster costs
 - Wardbane draws a new magic circle, a star with seven points
 - In the sandbox, the wizard's cottage shows all six spells and their keys
+- The bar at the top no longer moves while the seconds count down
 
 ## 0.12.0 (23 December 2026)
 - Every boss has a power of its own: heat that slows towers, healing, armour, dashes, a second ward, ghosts.

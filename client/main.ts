@@ -741,13 +741,15 @@ const GIFT = 50;
 let kickArmed = { player: -1, until: 0 };
 function updateHud(): void {
   if (!state || !map) return;
-  const fact = (picture: HTMLElement, text: string | number) => el('span', '', picture, el('b', '', String(text)));
-  lives.children[1].textContent = String(state.lives);
+  // The digits of this font differ in width, and the bar is centred: without cells of one size it would move every second.
+  const cells = (text: string | number) => [...String(text)].map((c) => (c >= '0' && c <= '9' ? el('i', '', c) : c));
+  const fact = (picture: HTMLElement, text: string | number, slot: string) => el('span', slot, picture, el('b', '', ...cells(text)));
+  lives.children[1].replaceChildren(...cells(state.lives));
   lives.classList.toggle('few', state.phase === 'running' && state.lives < FEW_LIVES);
   const facts = [
-    fact(icon('coin', 'Your gold'), state.players[me].gold),
+    fact(icon('coin', 'Your gold'), state.players[me].gold, 'gold'),
   ];
-  if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
+  if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`, 'countdown'));
   if (state.wave < WAVES && !showcase && !sandbox) {
     const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
     const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), creepName(kind, e), el('small', '', [kind === BOSS ? BOSS_POWERS[e].text : CREEPS[kind].trait, 'weak to'].filter(Boolean).join(', ')), counter < 0 ? el('small', '', 'nothing') : elementIcon(counter));
@@ -757,7 +759,7 @@ function updateHud(): void {
   const top = $('top');
   if (lives.parentElement !== top) top.append(lives);
   for (const e of [...top.children]) if (e !== lives) e.remove();
-  lives.before(fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`));
+  lives.before(fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`, 'waves'));
   lives.after(...facts);
   const total = state.players.reduce((sum, p) => sum + p.score, 0) || 1;
   const head = row(...['Player', '', 'Share', 'Gold'].map((text) => Object.assign(document.createElement('span'), { textContent: text })));

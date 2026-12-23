@@ -37,7 +37,13 @@
 
   #top { top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; align-items: center; white-space: nowrap; }
   #top > span { display: flex; gap: 7px; align-items: center; }
-  #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums tabular-nums; }
+  #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums; }
+  /* Room for the longest number, so that the bar keeps its place. */
+  #top b i { display: inline-block; width: .53em; text-align: center; font-style: normal; }
+  #top .waves b { min-width: 2.47em; }
+  #top .gold b { min-width: 2.12em; }
+  #top .countdown b { min-width: 1.6em; text-align: right; }
+  #lives > b { min-width: 1.06em; }
   #top .icon { width: 28px; height: 28px; }
   #lives { position: relative; }
   #lives .tip { top: calc(100% + 18px); bottom: auto; }
