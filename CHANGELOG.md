@@ -2,6 +2,9 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.12.3 (23 December 2026)
+- No more waiting: when no monsters are left, a button calls the next wave (key G). In a group, everyone has to press it
+
 ## 0.12.2 (23 December 2026)
 - The ward is now a glowing purple ring on the ground around the monster, no longer a bubble
 

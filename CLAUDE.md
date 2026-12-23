@@ -81,6 +81,7 @@ To watch in the playtest:
 | A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |
 | Magic signs are heptagrams and alchemists' signs, no religious symbols and no real runes | a six-pointed star is the Star of David, and some real runes are used by neo-Nazis |
+| The next wave can be called early, by all players together and only on an empty map | alone the pauses at the beginning are long; nobody is overruled, and waves cannot be piled up for their gold |
 
 ## Vocabulary
 

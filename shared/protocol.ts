@@ -22,6 +22,8 @@ export type ClientMessage =
   /** End the game and return to the lobby. */
   | { t: 'lobby' }
   | { t: 'pick'; element: number }
+  /** Call the next wave early, or take that back. */
+  | { t: 'hurry' }
   | { t: 'build'; kind: number; x: number; y: number }
   | { t: 'upgrade'; id: number }
   | { t: 'sell'; id: number }
@@ -51,6 +53,8 @@ export interface PlayerView {
   /** Seconds until each can be cast again. */
   waits: number[];
   book: { kind: Book; level: number } | null;
+  /** Does not want to wait for the next wave. */
+  eager: boolean;
 }
 
 export type ServerMessage =
@@ -67,7 +71,7 @@ export type ServerMessage =
   /** Two spells became one, named after a tower. */
   | { t: 'combine'; tower: number; players: [number, number]; x: number; y: number; radius: number; tick: number }
   | {
-      t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
+      t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; canHurry: boolean; players: PlayerView[];
       host: number; paused: boolean; difficulty: Difficulty; cottage: boolean;
       /** Milliseconds the server spent per tick during the last second. */
       tickAvg: number; tickMax: number;

@@ -8,6 +8,8 @@ export const TICKS_PER_SNAPSHOT = 2;
 export const WAVES = 25;
 export const SECONDS_TO_FIRST_WAVE = 45;
 export const SECONDS_BETWEEN_WAVES = 75;
+/** This long until the wave comes when everyone has called it early. */
+export const HURRY_SECONDS = 3;
 /** A wave always enters over this time, no matter how many creeps it has. */
 export const SPAWN_SECONDS = 25;
 

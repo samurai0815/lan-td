@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   AIR, ARMOUR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
   FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  GHOSTS, HEAT_SLOW, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
+  GHOSTS, HEAT_SLOW, HURRY_SECONDS, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -202,6 +202,26 @@ test('undefended game is lost, and the same inputs give the same result', () => 
   const r = play();
   assert.equal(r[0], 'lost');
   assert.deepEqual(play(), r);
+});
+
+test('the next wave comes early when everyone calls it, but only on an empty map', () => {
+  const g = game(2, [FIRE]);
+  const until = () => g.secondsToNextWave;
+  g.hurry(0);
+  g.step();
+  assert.ok(until() > HURRY_SECONDS, 'one of two is not enough');
+  g.hurry(0);
+  g.hurry(1);
+  g.step();
+  assert.ok(until() > HURRY_SECONDS, 'the first one took it back');
+  g.players[0].online = false;
+  g.step();
+  assert.equal(until(), HURRY_SECONDS, 'who left does not count');
+  while (!g.wave) g.step();
+  assert.ok(!g.canHurry && !g.isEager(1), 'a new wave starts with nobody ready');
+  g.hurry(1);
+  g.step();
+  assert.ok(until() > HURRY_SECONDS, 'not while monsters are there');
 });
 
 test('late joiners get gold for what they missed', () => {

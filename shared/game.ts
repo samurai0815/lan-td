@@ -4,7 +4,7 @@ import {
   AIR, available, BLAZE_SECONDS, BLESSING_SECONDS, BLOW_SECONDS, blowOf, BOOK_COST, bossCount, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_DELAY, CATACLYSM_RADIUS, CATACLYSM_VALUE, CATACLYSMS,
   combination, COMBINE_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DARK, DIFFICULTY, EARTH, elementFactor, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, FIRE, FROST_SECONDS, FROST_SLOW, HEAL_RADIUS, HEAL_SHARE,
   HEX_SECONDS, HEX_WEAKEN, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, LIGHT, NEUTRAL, PICK_WAVES, playerScaling, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, WATER,
-  SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
+  HURRY_SECONDS, SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
   BOSS_POWERS, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Aura, type Blow, type Book, type Difficulty, type TargetMode,
@@ -104,6 +104,8 @@ export class Game {
   ward = WARD;
 
   private nextWaveAt = 0;
+  /** Players who do not want to wait for the next wave. */
+  private readonly eager = new Set<number>();
   private spawnQueue: { at: number; kind: number; element: number; hp: number; bounty: number; dist: number }[] = [];
   private nextCreepId = 0;
   private nextTowerId = 0;
@@ -177,6 +179,18 @@ export class Game {
     if (this.phase !== 'running' || this.wave >= WAVES || this.sandbox) return 0;
     return Math.max(0, Math.ceil((this.nextWaveAt - this.tick) / TICKS_PER_SECOND));
   }
+
+  /** Whether players may call the next wave early: only when nothing is left of the last one. */
+  get canHurry(): boolean {
+    return !this.stress && !this.creeps.length && !this.spawnQueue.length && this.secondsToNextWave > HURRY_SECONDS;
+  }
+
+  /** The player does not want to wait, or wants to after all. It counts once everyone agrees. */
+  hurry(player: number): void {
+    if (this.canHurry && !this.eager.delete(player)) this.eager.add(player);
+  }
+
+  isEager(player: number): boolean { return this.eager.has(player); }
 
   /** How many elements this player may still choose now. */
   openPicks(player: number): number {
@@ -461,6 +475,7 @@ export class Game {
   private get open(): boolean { return this.phase === 'running' || (this.stress > 0 && this.phase === 'waiting'); }
 
   private spawn(): void {
+    if (this.eager.size && this.canHurry && this.players.every((p, i) => !p.online || this.eager.has(i))) this.nextWaveAt = this.tick + ticks(HURRY_SECONDS);
     if (!this.sandbox && this.wave < WAVES && this.tick >= this.nextWaveAt) this.startWave();
     while (this.spawnQueue.length && this.tick >= this.spawnQueue[0].at) {
       const { kind, element, hp, bounty, dist } = this.spawnQueue.shift()!;
@@ -470,6 +485,7 @@ export class Game {
 
   private startWave(): void {
     this.payContribution();
+    this.eager.clear();
     this.wave++;
     this.nextWaveAt = this.tick + ticks(SECONDS_BETWEEN_WAVES);
     const active = this.activePlayers;

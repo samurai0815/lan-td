@@ -18,6 +18,7 @@
 | Click a player in the list | give 50 gold |
 | Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
 | Space | switch between your own plot and the whole map |
+| G | call the next wave early, when no monsters are left. Everyone has to press it |
 | B, then Q W E R | wizard's cottage, and your spells |
 | F | show frame rate and server load |
 

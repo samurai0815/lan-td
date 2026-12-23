@@ -35,7 +35,7 @@
   .price { color: var(--gold); font-weight: 700; white-space: nowrap; }
   .price .icon { margin-right: 3px; }
 
-  #top { top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; align-items: center; white-space: nowrap; }
+  #top { z-index: 1; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; align-items: center; white-space: nowrap; }
   #top > span { display: flex; gap: 7px; align-items: center; }
   #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums; }
   /* Room for the longest number, so that the bar keeps its place. */
@@ -107,6 +107,7 @@
   #bar .hint { color: var(--dim); font-size: 15px; }
   #bar .hint button { margin-right: 12px; }
 
+  #hurry { top: 84px; left: 50%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; }
   #pick { top: 84px; left: 50%; transform: translateX(-50%); text-align: center; }
   #pick h3 { margin: 0 0 8px; font-size: 20px; }
   /* No wider than this, or it covers the wizard's cottage. */
@@ -240,6 +241,7 @@
   [hidden] { display: none !important; }
 </style>
 <div id="top" class="panel" hidden></div>
+<div id="hurry" class="small panel" hidden></div>
 <div id="hurt"></div>
 <div id="banner"></div>
 <div id="left" hidden>

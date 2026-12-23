@@ -356,6 +356,7 @@ addEventListener('keydown', (e) => {
   if (kind !== undefined) { building = building === kind ? -1 : kind; selected = casting = -1; }
   else if (pressedKey === 's' && selected >= 0) send({ t: 'sell', id: selected });
   else if (spell !== undefined && hasCottage()) aim(spell);
+  else if (pressedKey === 'g' && !$('hurry').hidden) send({ t: 'hurry' });
   else if (pressedKey === 'b' && hasCottage()) shopOpen = !shopOpen;
   else if (e.key === 'u' && selected >= 0) send({ t: 'upgrade', id: selected });
   else if (e.key === 't' && selected >= 0) nextMode();
@@ -740,6 +741,19 @@ const lives = el('span', '', icon('heart'), el('b', ''), el('div', 'tip',
 lives.id = 'lives';
 const FEW_LIVES = 10;
 
+let hurryContent = '';
+/** The button that calls the next wave. Everyone has to press it, so that nobody is overruled. */
+function updateHurry(): void {
+  const { canHurry, paused, players } = state!, { eager, picks } = players[me];
+  $('hurry').hidden = !canHurry || paused || showcase || picks > 0; // the choice of an element is shown at the same place
+  const here = players.filter((p) => p.online), missing = here.filter((p) => !p.eager).map((p) => p.name);
+  const content = JSON.stringify([eager, here.length, missing]);
+  if (content === hurryContent) return; // a click needs the same button from start to end
+  hurryContent = content;
+  $('hurry').replaceChildren(button([key('G'), here.length === 1 ? ' Next wave now' : eager ? ' Ready' : ' Ready for the next wave'], () => send({ t: 'hurry' }), eager),
+    ...(here.length > 1 ? [el('small', '', eager ? `Waiting for ${missing.length > 3 ? `${missing.length} players` : missing.join(', ')}` : `${here.length - missing.length} of ${here.length} are ready`)] : []));
+}
+
 const GIFT = 50;
 let kickArmed = { player: -1, until: 0 };
 function updateHud(): void {
@@ -764,6 +778,7 @@ function updateHud(): void {
   for (const e of [...top.children]) if (e !== lives) e.remove();
   lives.before(fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`, 'waves'));
   lives.after(...facts);
+  updateHurry();
   const total = state.players.reduce((sum, p) => sum + p.score, 0) || 1;
   const head = row(...['Player', '', 'Share', 'Gold'].map((text) => Object.assign(document.createElement('span'), { textContent: text })));
   head.className = 'head';
