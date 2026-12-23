@@ -130,8 +130,18 @@ export class Game {
     this.crowd = new Uint16Array(this.map.cellX.length);
     const random = this.random = seeded(seed);
     // Every block of 6 waves brings every element once, so no element is luckier than another.
+    // And every boss has another element: there is one in each block, and it changes places with a wave of the same block.
     this.waveElements = [];
-    while (this.waveElements.length < WAVES) this.waveElements.push(...shuffled([0, 1, 2, 3, 4, 5], random));
+    const every = [...ELEMENTS.keys()], bosses = shuffled(every, random);
+    while (this.waveElements.length < WAVES) {
+      const block = shuffled(every, random), at = block.findIndex((_, i) => waveKind(this.waveElements.length + i + 1) === BOSS);
+      if (at >= 0) {
+        const element = bosses.pop()!;
+        block[block.indexOf(element)] = block[at];
+        block[at] = element;
+      }
+      this.waveElements.push(...block);
+    }
     this.waveElements.length = WAVES;
     this.waveElements[WAVES - 1] = NEUTRAL;
   }

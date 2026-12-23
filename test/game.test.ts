@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   AIR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
   FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  TICKS_PER_SECOND, waveKillGold, WEAK,
+  STRONG, TICKS_PER_SECOND, waveKillGold, waveKind, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -470,6 +470,30 @@ test('cataclysm: fixed damage, by the first element', () => {
     assert.ok(Math.abs(lost() - CATACLYSM_VALUE * blow.share) < CATACLYSM_VALUE * 0.02, `${blow.name} ${lost()}`);
     if (blow.strongest) assert.ok(g.creeps.find((c) => c.kind === BOSS)!.hp < 2e5);
     assert.equal(g.combinations.length, 0, 'it never combines');
+  });
+});
+
+test('bosses: every one in a game has another element, and is weak to the one that beats it', () => {
+  const seen = new Set<number>();
+  for (let seed = 1; seed <= 200; seed++) {
+    const { waveElements } = new Game({ size: 4, seed });
+    const bosses = waveElements.filter((_, i) => waveKind(i + 1) === BOSS);
+    assert.equal(bosses.length, 4);
+    assert.equal(new Set(bosses).size, 4, `seed ${seed}: ${bosses}`);
+    for (const e of bosses) seen.add(e);
+    for (let block = 0; block < 4; block++) assert.equal(new Set(waveElements.slice(block * 6, block * 6 + 6)).size, 6, 'every element once in six waves');
+    assert.equal(waveElements[WAVES - 1], NEUTRAL);
+  }
+  assert.equal(seen.size, 6, 'every boss turns up in some game');
+  ELEMENTS.forEach((_, tower) => {
+    const { g, at, out, seconds } = spellGame({ sandbox: true }, 0), hurt = (element: number) => {
+      g.creeps = [spellCreep(0, BOSS, out, element)];
+      g.cast(0, tower === AIR ? EARTH : tower, ...at, { level: 1, element: 0 });
+      seconds(BLAZE_SECONDS + 1);
+      return 1e5 - g.creeps[0].hp;
+    };
+    if (tower !== AIR) assert.ok(Math.abs(hurt(beats(tower)) / hurt(NEUTRAL) - STRONG) < 0.01, 'spells'); // Banish does not work on bosses
+    assert.equal(TOWER_FACTOR[tower][beats(tower)], STRONG);
   });
 });
 

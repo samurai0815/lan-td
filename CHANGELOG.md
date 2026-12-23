@@ -2,6 +2,9 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.11.1 (23 December 2026)
+- The bosses in waves 5, 10, 15 and 20 are always four different ones. Before, the same boss could come again and again
+
 ## 0.11.0 (23 December 2026)
 - Every element you choose now has its own spell, on Q, W and E: Blaze, Frost, Quake, Banish, Wardbane and Hex
 - Spells have three levels, and you can buy them from the first second

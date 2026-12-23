@@ -42,8 +42,6 @@ To watch in the playtest:
 - Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
 - First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
 - Do people find out about combinations by themselves, and do they talk to each other to make them?
-- Is a level 3 spell satisfying in wave 20? It takes about 10% of the health of 8 monsters (Quake 20% of 4). If not:
-  fewer monsters, harder.
 - Does the last boss feel like a finale? Bots win about every second game against it.
 - Are 45 seconds enough to build before the first wave?
 
@@ -73,6 +71,7 @@ To watch in the playtest:
 | Spells ignore the ward | the same spell must do the same everywhere, or it feels broken |
 | Banish goes all the way back to the entrance, once per creep | held up only a little, the front of a wave gets denser and is harder to stop: win chance 5% instead of 45% |
 | Every element has its own creeps, but the roles are the same | the look tells the element, and nobody has to learn 30 sets of rules |
+| Every boss in a game has another element | drawn freely, 72% of all games had the same boss at least twice |
 | The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | Trees and landscape stay as they are | they are liked |
