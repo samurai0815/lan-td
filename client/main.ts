@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, BOSS, BOSS_POWERS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND, wardedAt,
+  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, BOSS, BOSS_POWERS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND, SWARM, WALKER, wardedAt,
   SPELL_COOLDOWN, SPELL_COST, SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
@@ -50,7 +50,7 @@ const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
 const powers = new Powers(art, effects, (name, x, y) => { if (!showcase && onScreen(x, y)) play(name, { pan: side(x), gap: 90, vary: 0.1 }); });
-world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, names);
+world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, gates.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -461,7 +461,8 @@ function updateSpells(): void {
   }));
 
   const line = (picture: HTMLElement, title: Item[], text: string, after: Item, dim = false) => { const e = row(picture, el('div', '', el('h3', '', ...title), el('span', '', text)), after); if (dim) e.className = 'off'; return e; };
-  const own = sandbox ? [] : [0, 1, 2].map((slot) => {
+  const own = sandbox ? spellKeys().filter(([, i]) => i !== CATACLYSM).map(([k, i]) =>
+    line(icon(SPELL_ICON[i]), [`${SPELLS[i].name} `, key(k.toUpperCase()), ' ', el('span', 'pips', '•'.repeat(sandboxLevel), el('i', '', '•'.repeat(SPELL_COST.length - sandboxLevel)))], `${SPELLS[i].text[sandboxLevel - 1]}.`, elementIcon(i))) : [0, 1, 2].map((slot) => {
     const e = elements[slot], k = key('QWE'[slot]);
     if (e === undefined) return line(icon('star'), [`Your ${['first', 'second', 'third'][slot]} element `, k], slot ? `Its spell is for sale as soon as you have chosen it, from wave ${PICK_WAVES[slot]}.` : 'Choose it at the top of the screen.', el('span', ''), true);
     const level = levels[e], cost = SPELL_COST[level], next = Math.min(level, SPELL_COST.length - 1);
@@ -472,7 +473,7 @@ function updateSpells(): void {
   $('shop').replaceChildren(
     el('h2', 'golden', "Wizard's cottage"),
     ...own,
-    ...(sandbox ? [] : [line(icon('cataclysm'), [`Cataclysm${big ? `: ${big.name}` : ''} `, key('R')], `Not for sale. It wakes up when three spells are on level 3.${big ? ` ${big.text}.` : ''}`, el('span', levels[CATACLYSM] ? 'golden' : 'dim', levels[CATACLYSM] ? 'Awake' : `${ready} of 3`), !levels[CATACLYSM])]),
+    ...(sandbox ? [el('p', 'dim', 'In a real game you get the spells of your three elements, on Q, W and E.')] : [line(icon('cataclysm'), [`Cataclysm${big ? `: ${big.name}` : ''} `, key('R')], `Not for sale. It wakes up when three spells are on level 3.${big ? ` ${big.text}.` : ''}`, el('span', levels[CATACLYSM] ? 'golden' : 'dim', levels[CATACLYSM] ? 'Awake' : `${ready} of 3`), !levels[CATACLYSM])]),
     el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. You cannot change it.'),
     row(...(Object.keys(BOOKS) as Book[]).map((b, i) => {
       const { name, bonus } = BOOKS[b], level = book?.kind === b ? book.level : 0, cost = BOOK_COST[level];
@@ -685,6 +686,8 @@ function announce(before: NonNullable<typeof state>, now: NonNullable<typeof sta
   if (now.phase === 'running' && now.lives < before.lives) {
     play('leak', { gap: 1000 });
     restartAnimation($('hurt'));
+    restartAnimation(lives);
+    gates.lose(before.lives - now.lives, performance.now(), () => Object.assign(nameTag('', 0, 0, 40), { tint: 0xff5a4a }));
   }
   if (now.phase !== before.phase && (now.phase === 'won' || now.phase === 'lost')) play(now.phase);
 }
@@ -724,24 +727,40 @@ function updateSandbox(): void {
   );
 }
 
+/** The lives in the bar at the top. It stays the same element, or its animations would start again with every state. */
+const lives = el('span', '', icon('heart'), el('b', ''), el('div', 'tip',
+  el('b', '', 'Lives'), el('span', '', 'Shared by the whole team. At 0 the game is lost. What gets out at the blue gate costs:'),
+  ...([[SWARM, 'Swarm'], [WALKER, 'Other monsters'], [BOSS, 'Boss'], [FINAL_BOSS, creepName(FINAL_BOSS, NEUTRAL)]] as const).map(([kind, name]) => {
+    const cost = CREEPS[kind].lives;
+    return el('span', 'cost', name, el('b', '', kind === FINAL_BOSS ? 'all' : cost === 0.5 ? '\u00bd' : String(cost)));
+  })));
+lives.id = 'lives';
+const FEW_LIVES = 10;
+
 const GIFT = 50;
 let kickArmed = { player: -1, until: 0 };
 function updateHud(): void {
   if (!state || !map) return;
-  const fact = (picture: HTMLElement, text: string | number) => el('span', '', picture, el('b', '', String(text)));
+  // The digits of this font differ in width, and the bar is centred: without cells of one size it would move every second.
+  const cells = (text: string | number) => [...String(text)].map((c) => (c >= '0' && c <= '9' ? el('i', '', c) : c));
+  const fact = (picture: HTMLElement, text: string | number, slot: string) => el('span', slot, picture, el('b', '', ...cells(text)));
+  lives.children[1].replaceChildren(...cells(state.lives));
+  lives.classList.toggle('few', state.phase === 'running' && state.lives < FEW_LIVES);
   const facts = [
-    fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`),
-    fact(icon('heart', 'Lives'), state.lives),
-    fact(icon('coin', 'Your gold'), state.players[me].gold),
+    fact(icon('coin', 'Your gold'), state.players[me].gold, 'gold'),
   ];
-  if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`));
+  if (state.nextWaveIn > 0) facts.push(fact(icon('hourglass', 'Next wave'), `${state.nextWaveIn}s`, 'countdown'));
   if (state.wave < WAVES && !showcase && !sandbox) {
     const e = waveElements[state.wave], kind = waveKind(state.wave + 1), counter = ELEMENTS.findIndex((_, i) => beats(i) === e);
     const next = el('span', '', el('small', '', 'Next'), creepIcon(kind, e), creepName(kind, e), el('small', '', [kind === BOSS ? BOSS_POWERS[e].text : CREEPS[kind].trait, 'weak to'].filter(Boolean).join(', ')), counter < 0 ? el('small', '', 'nothing') : elementIcon(counter));
     next.id = 'nextWhat';
     facts.push(next);
   }
-  $('top').replaceChildren(...facts);
+  const top = $('top');
+  if (lives.parentElement !== top) top.append(lives);
+  for (const e of [...top.children]) if (e !== lives) e.remove();
+  lives.before(fact(icon('swords', 'Wave'), `${state.wave}/${WAVES}`, 'waves'));
+  lives.after(...facts);
   const total = state.players.reduce((sum, p) => sum + p.score, 0) || 1;
   const head = row(...['Player', '', 'Share', 'Gold'].map((text) => Object.assign(document.createElement('span'), { textContent: text })));
   head.className = 'head';
@@ -1028,7 +1047,7 @@ app.ticker.add(() => {
     if (needsCentering) { showWholeMap(map); needsCentering = keepOwnPlot = false; }
     if (snapshots.length) drawCreeps(map, now);
     vortex.animate(now);
-    gates.animate(now);
+    gates.animate(now, world.scale.x);
     forest.animate(now);
     const pointed = atCottage(mouse.x, mouse.y);
     cottage.animate(now, hasCottage(), news, pointed);

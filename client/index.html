@@ -37,8 +37,23 @@
 
   #top { top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; align-items: center; white-space: nowrap; }
   #top > span { display: flex; gap: 7px; align-items: center; }
-  #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums tabular-nums; }
+  #top b { font-size: 22px; line-height: 28px; font-variant-numeric: lining-nums; }
+  /* Room for the longest number, so that the bar keeps its place. */
+  #top b i { display: inline-block; width: .53em; text-align: center; font-style: normal; }
+  #top .waves b { min-width: 2.47em; }
+  #top .gold b { min-width: 2.12em; }
+  #top .countdown b { min-width: 1.6em; text-align: right; }
+  #lives > b { min-width: 1.06em; }
   #top .icon { width: 28px; height: 28px; }
+  #lives { position: relative; }
+  #lives .tip { top: calc(100% + 18px); bottom: auto; }
+  #lives .tip b { font-size: 17px; line-height: 22px; }
+  #lives .cost { display: flex; justify-content: space-between; margin-top: 4px; }
+  #lives.run { animation: shudder .5s; }
+  #lives.few > b { color: #ff6a55; }
+  #lives.few > .icon { animation: heartbeat .9s infinite; }
+  @keyframes shudder { 20%, 60% { transform: translateX(-5px) scale(1.12); } 40%, 80% { transform: translateX(5px) scale(1.12); } }
+  @keyframes heartbeat { 15%, 45% { transform: scale(1.28); } 30% { transform: scale(1.05); } 65% { transform: none; } }
   #top .creep { width: 44px; height: 44px; margin: -8px 0; border-radius: 6px; background-color: #0d0a1880; box-shadow: 0 0 0 1px #8a6a2c; }
   #nextWhat { display: flex; gap: 7px; align-items: center; }
   #nextWhat small, .dim { color: var(--dim); }
@@ -73,7 +88,7 @@
   .card:disabled .tower { filter: grayscale(.8) brightness(.6); }
   .card:disabled .price { color: #e0705c; }
   .tip { display: none; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); width: 230px; padding: 8px 12px; white-space: normal; text-align: left; pointer-events: none; z-index: 1; background: #17132afa; color: #efe7da; border: 1px solid #c4933a; border-radius: 6px; box-shadow: 0 4px 14px #000a; }
-  button:hover > .tip { display: block; }
+  button:hover > .tip, #lives:hover > .tip { display: block; }
   .tip > span { display: block; color: #cfc8de; font-size: 15px; font-weight: 500; }
   .tip > .dim { color: var(--dim); }
   .tip > .next { margin-top: 6px; padding-top: 6px; border-top: 1px solid #6d5a9466; }
@@ -142,6 +157,7 @@
   #shop > div { display: grid; grid-template-columns: 72px 1fr 130px; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid #6d5a9466; }
   #shop > div > .icon { width: 72px; height: 72px; }
   #shop > div > :last-child:not(.book) { text-align: center; }
+  #shop > div > .icon:last-child { width: 40px; height: 40px; justify-self: center; }
   #shop h3 { margin: 0; color: var(--gold); font-size: 20px; }
   #shop p { margin: 8px 0; text-align: center; }
   #shop > .off { opacity: .55; }

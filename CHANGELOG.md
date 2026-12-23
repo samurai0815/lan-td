@@ -2,6 +2,14 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.12.1 (23 December 2026)
+- When a monster gets out, the lives it costs float up at the exit, and the heart at the top shakes
+- With fewer than 10 lives the heart turns red and beats
+- Point at the heart to see what each kind of monster costs
+- Wardbane draws a new magic circle, a star with seven points
+- In the sandbox, the wizard's cottage shows all six spells and their keys
+- The bar at the top no longer moves while the seconds count down
+
 ## 0.12.0 (23 December 2026)
 - Every boss has a power of its own: heat that slows towers, healing, armour, dashes, a second ward, ghosts.
   The bar at the top and the banner tell which one is coming
