@@ -5,6 +5,12 @@ Shown on the start screen. Newest version first.
 ## 0.12.0 (23 December 2026)
 - Every boss has a power of its own: heat that slows towers, healing, armour, dashes, a second ward, ghosts.
   The bar at the top and the banner tell which one is coming
+- The trees have become a magical forest with ferns, giant mushrooms, rune stones and glowing flowers. Foxes, hares and
+  fawns come out to look, and birds take off when a boss arrives
+- The Walking Citadel and the Reaper look a lot less friendly
+- Skeletons, Ghouls and Shamans show their bones. Rangers, Barbarians, Knights and Mages have grown up
+- The crystals around the portal come in many shapes, sizes and colours
+- Wasps fly forwards, no longer sideways
 
 ## 0.11.1 (23 December 2026)
 - The bosses in waves 5, 10, 15 and 20 are always four different ones. Before, the same boss could come again and again

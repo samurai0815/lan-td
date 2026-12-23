@@ -29,7 +29,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] Element spells (version 0.11.0) instead of the four shop spells: one per element with three levels, all 15
   combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
   108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
-- [ ] Bosses with powers and a magical forest (version 0.12.0): built, to be tried in the sandbox
+- [ ] Bosses with powers, a magical forest and scarier monsters (version 0.12.0): built, to be tried in the sandbox
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -78,7 +78,8 @@ To watch in the playtest:
 | Powers depend on place and health, not on time | the network format stays small, and slowing the Roc or healing on a long track stays fair |
 | The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
-| Trees and landscape stay as they are | they are liked |
+| A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
+| Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |
 
 ## Vocabulary
 
@@ -110,6 +111,8 @@ Use these words in code, texts and discussions. Where players read another word,
 - **lives**: shared by all. **Bounty**: gold for one kill.
 - **showcase** ("Test mode"): shows everything at once. **Sandbox**: free building, creeps on demand. Both need `--test`.
 - **snapshot**: state of all creeps, sent 10 times per second. Clients draw slightly in the past, between two snapshots.
+- **forest**: the strip of plants behind the map, only decoration. A **grove** is a part of it with its own mood. `client/forest-plan.ts`
+  decides what grows where, for the pictures and for the game; the animals, glows and birds are drawn live.
 - **bake**: render the models to the pictures in `client/assets`.
 
 ## Working on it

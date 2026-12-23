@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ELEMENTS } from '../../shared/data.ts';
 import type { Figure } from './golem.ts';
-import { ball, drum, glow, matte, part, shiny, TURN } from './parts.ts';
+import { ball, drum, glow, horn, matte, part, shiny, TURN } from './parts.ts';
 import { rough } from './studio.ts';
 
 const { sin, cos, abs, min, max, PI } = Math;
@@ -15,17 +15,6 @@ const group = (parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group => { co
 /** A flat shape with a little thickness, drawn in x and y. */
 const plate = (points: [number, number][], depth: number): THREE.BufferGeometry =>
   new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }).translate(0, 0, -depth / 2);
-/** A tube with a round cross-section that gets thinner along the points. */
-function horn(points: [number, number, number][], from: number, to: number, sides = 7): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), steps = 10, g = new THREE.TubeGeometry(curve, steps, 1, sides), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const ring = Math.floor(i / (sides + 1)), at = curve.getPointAt(ring / steps), r = mix(from, to, ring / steps);
-    p.setXYZ(i, at.x + (p.getX(i) - at.x) * r, at.y + (p.getY(i) - at.y) * r, at.z + (p.getZ(i) - at.z) * r);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 /** Fire: basalt with lava in the cracks. It has no legs, it rides on a flame. */
 export function infernal(): Figure {
   const object = new THREE.Group(), stone = matte(0x7d4a4c), dark = matte(0x553038), lava = glow(0xff7a1a), hot = glow(0xffd24a), red = glow(0xff4410);
@@ -254,20 +243,65 @@ export function seraph(): Figure {
   };
 }
 
-/** Dark: an empty cloak with a scythe. */
+/** A skull that looks towards +z, about 0.5 high. The jaw is a part of its own. */
+function skull(parent: THREE.Object3D, bone: THREE.Material, eyes: THREE.Material): THREE.Group {
+  const hole = glow(0x07040c), jaw = group(parent, 0, -0.13, 0.02);
+  part(parent, rough(ball(0.2, 9).scale(0.92, 1, 1.05), 0.015), bone, 0, 0.09, 0);
+  part(parent, rough(new THREE.BoxGeometry(0.23, 0.14, 0.2, 2, 2, 2), 0.02), bone, 0, -0.06, 0.09);
+  for (const s of [-1, 1]) {
+    part(parent, ball(0.068, 7).scale(1.05, 1, 0.5), hole, s * 0.083, 0.06, 0.175);
+    part(parent, ball(0.03, 6), eyes, s * 0.083, 0.06, 0.205);
+    part(parent, new THREE.BoxGeometry(0.13, 0.035, 0.06), bone, s * 0.085, 0.135, 0.185).rotation.z = s * 0.35;
+    part(parent, rough(new THREE.BoxGeometry(0.05, 0.05, 0.16), 0.01), bone, s * 0.14, -0.02, 0.1);
+  }
+  part(parent, new THREE.ConeGeometry(0.026, 0.06, 3), hole, 0, -0.015, 0.2);
+  part(jaw, rough(new THREE.BoxGeometry(0.19, 0.07, 0.17, 2, 1, 2), 0.015), bone, 0, -0.045, 0.09);
+  for (let i = -2; i <= 2; i++) { part(parent, new THREE.BoxGeometry(0.028, 0.05, 0.02), bone, i * 0.037, -0.135, 0.185); part(jaw, new THREE.BoxGeometry(0.026, 0.04, 0.02), bone, i * 0.035, 0.005, 0.17); }
+  return jaw;
+}
+
+/** Dark: bones in a torn cloak, with a scythe and a lantern full of souls. */
 export function reaper(): Figure {
-  const object = new THREE.Group(), cloth = matte(0x3b2a5c, { side: THREE.DoubleSide }), inner = matte(0x120a20, { side: THREE.DoubleSide }), trim = matte(0x6e4aa8), bone = matte(0xe8e0cc), soul = glow(0xc07bff), steel = matte(0xc4c8dc, { metalness: 0.4, roughness: 0.3 });
+  const object = new THREE.Group(), cloth = matte(0x33254f, { side: THREE.DoubleSide }), inner = matte(0x0d0716, { side: THREE.DoubleSide }), trim = matte(0x5a3d8c, { side: THREE.DoubleSide }), bone = matte(0xe6dcc4), soul = glow(0xc98bff);
+  const steel = matte(0xb8bdd4, { metalness: 0.4, roughness: 0.3 }), iron = matte(0x4a4658, { roughness: 0.5 }), gold = matte(0xb98a3a, { metalness: 0.3, roughness: 0.45 }), wood = matte(0x3d2a22);
   const body = group(object, 0, 0.12, 0), head = group(body, 0, 1.62, 0.08);
-  // The cloak ends in rags
-  const profile = [[0.62, 0.1], [0.5, 0.4], [0.38, 0.8], [0.34, 1.15], [0.36, 1.38], [0.2, 1.55]].map(([x, y]) => new THREE.Vector2(x, y));
-  const cloak = part(body, new THREE.LatheGeometry(profile, 22), cloth), p = cloak.geometry.attributes.position, rest = p.array.slice();
-  part(body, new THREE.LatheGeometry(profile.map((v) => new THREE.Vector2(v.x * 0.93, v.y)), 22), inner);
-  const cape = part(body, new THREE.LatheGeometry([[0.5, 0.95], [0.44, 1.2], [0.4, 1.42], [0.2, 1.58]].map(([x, y]) => new THREE.Vector2(x, y)), 14), trim);
-  part(head, ball(0.29, 9).scale(0.95, 1.1, 1), cloth, 0, 0.06, -0.05);
-  part(head, new THREE.ConeGeometry(0.2, 0.42, 9), cloth, 0, 0.35, -0.16).rotation.x = -0.75;
-  part(head, ball(0.23, 9).scale(0.88, 1.05, 0.8), glow(0x0a0514), 0, 0.03, 0.1);
-  part(head, new THREE.TorusGeometry(0.235, 0.05, 7, 22).scale(0.95, 1.12, 1), trim, 0, 0.04, 0.14);
-  for (const s of [-1, 1]) part(head, ball(0.05).scale(1.2, 0.8, 0.6), soul, s * 0.09, 0.07, 0.29).rotation.z = s * 0.35;
+  // The cloak hangs in folds and ends in rags
+  const lathe = (points: number[][], sides: number, open = 0) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), sides, open / 2, TURN - open);
+  const profile = [[0.66, 0.04], [0.61, 0.14], [0.55, 0.28], [0.48, 0.45], [0.42, 0.65], [0.37, 0.85], [0.34, 1.05], [0.34, 1.25], [0.34, 1.4], [0.2, 1.55]];
+  const cloak = part(body, lathe(profile, 66), cloth), p = cloak.geometry.attributes.position, rest = p.array.slice();
+  part(body, lathe(profile.map(([x, y]) => [x * 0.86, y]), 22), inner);
+  const cape = group(body), torn = (points: number[][], sides: number, open: number, m: THREE.Material, depth: number) => {
+    const g = lathe(points, sides, open), q = g.attributes.position, rows = points.length;
+    for (let i = 0; i < q.count; i += rows) { const cut = depth * (0.35 + 0.65 * abs(sin(i * 1.7))) * (Math.floor(i / rows) % 2 ? 1 : 0.15); q.setY(i, q.getY(i) - cut); q.setX(i, q.getX(i) * (1 + cut * 0.3)); q.setZ(i, q.getZ(i) * (1 + cut * 0.3)); }
+    g.computeVertexNormals();
+    return part(cape, g, m);
+  };
+  torn([[0.56, 0.78], [0.5, 1.0], [0.46, 1.25], [0.4, 1.45], [0.2, 1.6]], 30, 1.5, trim, 0.3);
+  torn([[0.52, 1.16], [0.47, 1.34], [0.38, 1.5], [0.2, 1.62]], 26, 1.1, cloth, 0.2);
+  // Ribs where the cape is open
+  part(body, rough(new THREE.BoxGeometry(0.06, 0.46, 0.05, 1, 4, 1), 0.015), bone, 0, 1.15, 0.36);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) part(body, horn([[s * 0.02, 1.33 - i * 0.115, 0.37], [s * 0.15, 1.36 - i * 0.115, 0.36], [s * 0.27, 1.3 - i * 0.115, 0.25]], 0.028, 0.014, 5), bone);
+  // A belt of chain with trophies
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * TURN; part(body, new THREE.TorusGeometry(0.036, 0.012, 4, 8), i % 2 ? iron : gold, sin(a) * 0.405, 0.8 - 0.035 * cos(a), cos(a) * 0.405).rotation.set(i % 2 ? PI / 2 : 0, a, 0); }
+  for (const [a, size] of [[0.45, 0.42], [-0.55, 0.36]]) { const g = group(body, sin(a) * 0.47, 0.66, cos(a) * 0.47); g.rotation.y = a; g.scale.setScalar(size); skull(g, bone, glow(0x07040c)); }
+  // Runes along the hem
+  const runes = Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TURN, g = group(body, sin(a) * 0.52, 0.42, cos(a) * 0.52); g.rotation.set(-0.35, a, 0, 'YXZ'); part(g, new THREE.BoxGeometry(0.022, 0.13, 0.012), soul); part(g, new THREE.BoxGeometry(0.07, 0.02, 0.012), soul, 0.02 * (i % 2 ? 1 : -1), 0.03 * (i % 3 - 1)); return g; });
+  // Shoulders of bone and iron
+  for (const s of [-1, 1]) {
+    const g = group(body, s * 0.42, 1.44, 0.02);
+    g.rotation.z = -s * 0.35;
+    part(g, rough(ball(0.19, 7).scale(1.15, 0.75, 1.1), 0.02), iron);
+    for (let i = 0; i < 3; i++) part(g, horn([[s * 0.03, 0.08, (i - 1) * 0.11], [s * 0.12, 0.26, (i - 1) * 0.15], [s * 0.05, 0.42 - abs(i - 1) * 0.09, (i - 1) * 0.17]], 0.04, 0.006, 5), bone);
+    const face = group(g, s * 0.04, -0.02, 0.17);
+    face.scale.setScalar(0.5);
+    skull(face, bone, soul);
+  }
+  // The hood, open enough to see who is in there
+  part(head, rough(ball(0.31, 10).scale(0.95, 1.12, 1), 0.02), cloth, 0, 0.07, -0.09);
+  part(head, horn([[0, 0.28, -0.12], [0, 0.45, -0.24], [0, 0.5, -0.42], [0, 0.4, -0.56]], 0.2, 0.02, 9), cloth);
+  part(head, ball(0.255, 9).scale(0.9, 1.1, 0.8), glow(0x07040c), 0, 0.04, 0.03);
+  part(head, rough(new THREE.TorusGeometry(0.255, 0.055, 7, 24).scale(0.95, 1.2, 1.3), 0.02), trim, 0, 0.05, 0.13).rotation.x = 0.12;
+  const face = group(head, 0, 0.02, 0.12), jaw = skull(face, bone, glow(0xe0b4ff));
   const arm = (s: number) => {
     const a = group(body, s * 0.38, 1.28, 0.05);
     part(a, new THREE.CylinderGeometry(0.11, 0.2, 0.62, 9, 1, true).translate(0, -0.28, 0), cloth).rotation.set(-0.95, 0, s * 0.32);
@@ -277,16 +311,37 @@ export function reaper(): Figure {
     return { a, hand };
   };
   const left = arm(-1), right = arm(1), scythe = group(right.hand);
-  part(scythe, new THREE.CylinderGeometry(0.032, 0.038, 2.1, 7), matte(0x4a3020), 0, 0.25, 0);
-  part(scythe, new THREE.TorusGeometry(0.06, 0.025, 6, 12).rotateX(PI / 2), steel, 0, 1.18, 0);
-  const blade = new THREE.Shape();
-  blade.moveTo(0.05, 0.08).quadraticCurveTo(-0.55, 0.22, -1.02, -0.36).quadraticCurveTo(-0.5, -0.06, 0.05, -0.12);
-  part(scythe, new THREE.ExtrudeGeometry(blade, { depth: 0.03, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.012, bevelSegments: 1 }), steel, 0, 1.2, -0.015);
-  const souls = Array.from({ length: 5 }, (_, i) => part(object, ball(0.06 + (i % 2) * 0.025, 6), soul));
+  part(scythe, rough(new THREE.CylinderGeometry(0.03, 0.036, 2.2, 7, 8), 0.018), wood, 0, 0.25, 0);
+  for (const y of [-0.55, -0.35, 0.18, 0.38, 0.95]) part(scythe, drum(0.05, 0.05, 0.05, 8), y > 0.5 ? gold : iron, 0, y, 0);
+  part(scythe, new THREE.ConeGeometry(0.045, 0.24, 6).rotateX(PI), steel, 0, -0.95, 0);
+  const blade = new THREE.Shape(), edge = new THREE.Shape();
+  blade.moveTo(0.1, 0.1).quadraticCurveTo(-0.5, 0.36, -1.18, -0.42).lineTo(-0.86, -0.17).lineTo(-0.84, -0.26).lineTo(-0.62, -0.05).lineTo(-0.58, -0.13).quadraticCurveTo(-0.3, 0.0, 0.1, -0.12);
+  edge.moveTo(-0.08, -0.02).quadraticCurveTo(-0.52, 0.16, -0.98, -0.28).quadraticCurveTo(-0.5, 0.1, -0.08, -0.05);
+  part(scythe, new THREE.ExtrudeGeometry(blade, { depth: 0.035, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.014, bevelSegments: 1 }), steel, 0, 1.2, -0.018);
+  part(scythe, new THREE.ExtrudeGeometry(edge, { depth: 0.09, bevelEnabled: false }), soul, 0, 1.2, -0.045);
+  const joint = group(scythe, 0, 1.24, 0.05);
+  joint.scale.setScalar(0.55);
+  skull(joint, bone, soul);
+  part(scythe, horn([[0.05, 1.22, 0], [0.24, 1.3, 0], [0.34, 1.48, 0]], 0.05, 0.008, 6), steel);
+  // The lantern in the other hand
+  const lantern = group(left.hand, 0, -0.34, 0.05);
+  part(lantern, new THREE.TorusGeometry(0.06, 0.012, 5, 12), iron, 0, 0.2, 0);
+  part(lantern, new THREE.ConeGeometry(0.13, 0.1, 6), iron, 0, 0.12, 0);
+  part(lantern, drum(0.11, 0.09, 0.05, 6), iron, 0, -0.15, 0);
+  for (let i = 0; i < 6; i++) part(lantern, new THREE.BoxGeometry(0.014, 0.24, 0.014), iron, cos((i / 6) * TURN) * 0.1, -0.02, sin((i / 6) * TURN) * 0.1);
+  part(lantern, ball(0.07, 8), glow(0xf0dcff), 0, -0.03, 0);
+  part(lantern, ball(0.1, 8), glow(0xb070ff, 0.45), 0, -0.02, 0);
+  // Souls with a tail
+  const souls = Array.from({ length: 5 }, (_, i) => {
+    const g = group(object), r = 0.055 + (i % 2) * 0.02;
+    part(g, ball(r, 7), glow(0xeed8ff));
+    part(g, horn([[0, 0, 0], [-r * 2, r * 0.8, 0], [-r * 4, -r * 0.3, 0], [-r * 6, r, 0]], r * 0.95, 0.004, 6), glow(0xb070ff, 0.7));
+    return g;
+  });
   const sway = (f: number, flat: number) => {
     for (let i = 0; i < p.count; i++) {
       const x = rest[i * 3], y = rest[i * 3 + 1], z = rest[i * 3 + 2], a = Math.atan2(z, x), low = clamp((1.1 - y) / 1.1);
-      const move = 0.09 * low * sin(a * 3 + TURN * f), rag = y < 0.15 ? 0.16 * abs(sin(a * 5.5)) : 0;
+      const move = 0.09 * low * sin(a * 3 + TURN * f) + (0.03 + 0.06 * low) * sin(a * 11), rag = y < 0.35 ? (0.35 - y) * (0.25 + 0.75 * abs(sin(a * 8.5)) * abs(sin(a * 3 + 1))) : 0;
       p.setXYZ(i, x * (1 + move + flat * 0.7 * low), y + rag, z * (1 + move + flat * 0.7 * low) - 0.22 * low * (1 - flat));
     }
     p.needsUpdate = true;
@@ -306,11 +361,16 @@ export function reaper(): Figure {
       right.a.rotation.set(0.05 - 0.08 * s, 0, 0);
       scythe.rotation.set(0.12, 0.5, -0.12 + 0.04 * s);
       cape.rotation.y = 0;
-      souls.forEach((o, i) => { const a = TURN * (f + i / 5); o.visible = true; o.position.set(cos(a) * 0.72, 0.5 + 0.22 * i + 0.1 * sin(a * 2), sin(a) * 0.72); });
+      jaw.rotation.x = 0.16 + 0.12 * sin(TURN * f);
+      lantern.rotation.z = 0.25 * sin(TURN * f - 1);
+      runes.forEach((r) => { r.visible = true; });
+      souls.forEach((o, i) => { const a = TURN * (f + i / 5); o.visible = true; o.rotation.y = -a - PI / 2; o.position.set(cos(a) * 0.72, 0.5 + 0.22 * i + 0.1 * sin(a * 2), sin(a) * 0.72); });
     },
     die(f) {
-      // Nobody was inside.
+      // The cloak falls in on itself.
       const g = drop(f * 1.1);
+      jaw.rotation.x = 0.6 * g;
+      runes.forEach((r) => { r.visible = f < 0.4; });
       sway(f, g);
       body.scale.set(1 + 0.15 * g, mix(1, 0.2, g), 1 + 0.15 * g);
       body.position.y = 0.05;
@@ -323,11 +383,20 @@ export function reaper(): Figure {
   };
 }
 
+/** A crooked spire with thorns. */
+function spire(o: THREE.Object3D, y: number, r: number, high: number, bend: number, m: THREE.Material): void {
+  part(o, horn([[0, y, 0], [bend * 0.25, y + high * 0.35, 0], [bend * 0.4, y + high * 0.65, bend * 0.2], [bend * 1.3, y + high, 0]], r, 0.012, 6), m);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.3, h = y + high * (0.08 + i * 0.09), w = r * (1 - i * 0.13);
+    part(o, horn([[cos(a) * w * 0.7, h, sin(a) * w * 0.7], [cos(a) * w * 1.5, h + 0.05, sin(a) * w * 1.5], [cos(a) * w * 1.8, h + 0.2, sin(a) * w * 1.8]], 0.035, 0.005, 5), m);
+  }
+}
+
 /** The last boss: a fortress that has learned to walk. Every leg holds the crystal of one element, so none is stronger against it. */
 export function citadel(): Figure {
-  const object = new THREE.Group(), stone = matte(0x5a5670), dark = matte(0x35324a), light = matte(0x8b87a4), roof = matte(0xb9203c), gold = matte(0xf0b740, { metalness: 0.4, roughness: 0.35 }), lamp = glow(0xffd98a);
+  const object = new THREE.Group(), stone = matte(0x3f3b4c), dark = matte(0x25222f), light = matte(0x5c586c), roof = matte(0x1f1b2b, { roughness: 0.5 }), bone = matte(0xcfc4aa), iron = matte(0x6a6470, { metalness: 0.4, roughness: 0.4 }), lamp = glow(0xff3a1a), ember = glow(0xff7a2a);
   const body = group(object, 0, 1.02, 0);
-  const battlements = (o: THREE.Object3D, r: number, y: number, n: number, m: THREE.Material) => { for (let i = 0; i < n; i++) { const a = (i / n) * TURN; part(o, new THREE.BoxGeometry(0.11, 0.13, 0.09), m, cos(a) * r, y, sin(a) * r).rotation.y = -a; } };
+  const battlements = (o: THREE.Object3D, r: number, y: number, n: number, m: THREE.Material) => { for (let i = 0; i < n; i++) { const a = (i / n) * TURN; part(o, new THREE.ConeGeometry(0.065, i % 2 ? 0.34 : 0.22, 4).translate(0, 0.08, 0), m, cos(a) * r, y, sin(a) * r).rotation.set(sin(a) * 0.3, 0, -cos(a) * 0.3); } };
   // The rock it was torn from, walls, and the keep
   part(body, rough(new THREE.CylinderGeometry(0.86, 0.3, 0.5, 9, 3), 0.12, 3), dark, 0, -0.2, 0);
   part(body, rough(drum(0.8, 0.88, 0.5, 12), 0.03), stone, 0, 0.26, 0);
@@ -337,27 +406,42 @@ export function citadel(): Figure {
   part(keep, rough(drum(0.42, 0.5, 1.15, 8), 0.03), stone, 0, 0.55, 0);
   part(keep, drum(0.52, 0.46, 0.12, 8), light, 0, 1.15, 0);
   battlements(keep, 0.47, 1.27, 10, light);
-  part(keep, rough(new THREE.ConeGeometry(0.4, 0.72, 8), 0.02), roof, 0, 1.62, 0);
-  part(keep, ball(0.06), gold, 0, 2.0, 0);
-  for (const a of [0.55, 2.2, 3.9, 5.6]) part(keep, new THREE.BoxGeometry(0.1, 0.2, 0.05), lamp, sin(a) * 0.45, 0.85, cos(a) * 0.45).rotation.y = a;
+  spire(keep, 1.2, 0.36, 1.15, 0.16, roof);
+  // A horned skull looks out of the keep
+  const skullOn = group(keep, 0, 0.82, 0.42), maw = skull(skullOn, bone, lamp);
+  skullOn.scale.setScalar(1.5);
+  for (const s of [-1, 1]) part(skullOn, horn([[s * 0.15, 0.16, 0], [s * 0.38, 0.2, 0], [s * 0.46, 0.38, 0.08], [s * 0.36, 0.55, 0.14]], 0.055, 0.008, 6), bone);
+  for (const a of [1.3, 2.5, 3.8, 5.0]) { part(keep, new THREE.ConeGeometry(0.075, 0.34, 3), lamp, sin(a) * 0.455, 0.72, cos(a) * 0.455).rotation.y = a; }
+  for (let i = 0; i < 6; i++) { const a = 0.9 + i * 0.89; part(keep, horn([[sin(a) * 0.46, 0.05, cos(a) * 0.46], [sin(a) * 0.6, 0.5, cos(a) * 0.6], [sin(a) * 0.5, 1.05, cos(a) * 0.5]], 0.05, 0.02, 5), dark); }
   const turrets = [[-0.66, 0.34], [0.66, 0.34], [-0.58, -0.5], [0.58, -0.5]].map(([x, z], i) => {
     const t = group(body, x, 0.2, z);
     part(t, rough(drum(0.19, 0.22, 0.95, 8), 0.02, i), stone, 0, 0.36, 0);
     part(t, drum(0.25, 0.2, 0.1, 8), light, 0, 0.86, 0);
-    part(t, rough(new THREE.ConeGeometry(0.27, 0.5, 8), 0.02, i), roof, 0, 1.15, 0);
-    part(t, ball(0.035), gold, 0, 1.42, 0);
-    part(t, new THREE.BoxGeometry(0.07, 0.15, 0.05), lamp, 0, 0.5, 0.2);
+    spire(t, 0.9, 0.2, 0.75, x < 0 ? -0.16 : 0.16, roof);
+    part(t, new THREE.ConeGeometry(0.05, 0.24, 3), lamp, 0, 0.5, 0.2);
+    // Somebody tried before
+    if (z > 0) { const cage = group(t, x < 0 ? -0.26 : 0.26, 0.36, 0.12); for (let k = 0; k < 6; k++) part(cage, new THREE.CylinderGeometry(0.009, 0.009, 0.24, 4), iron, cos(k * 1.05) * 0.08, 0, sin(k * 1.05) * 0.08); for (const y of [-0.12, 0.12]) part(cage, drum(0.09, 0.09, 0.025, 6), iron, 0, y, 0); const s = group(cage, 0, -0.03, 0); s.scale.setScalar(0.28); skull(s, bone, glow(0x07040c)); part(cage, new THREE.CylinderGeometry(0.008, 0.008, 0.34, 4), iron, 0, 0.28, 0); }
     return t;
   });
   // Where the gate was is an eye, and the portcullis has become teeth.
   const face = group(body, 0, 0.3, 0.74);
   part(face, ball(0.31, 12).scale(1.15, 1, 0.55), matte(0x1a1420), 0, 0.06, 0);
   const eye = group(face, 0, 0.1, 0.06);
-  part(eye, ball(0.22, 12), matte(0xfff4e0, { flatShading: false, roughness: 0.3 }));
-  part(eye, ball(0.13, 10).scale(1, 1, 0.5), glow(0xff3b30), 0, 0, 0.165);
-  part(eye, ball(0.07, 8).scale(0.45, 1.3, 0.4), glow(0x100408), 0, 0, 0.225);
-  part(face, new THREE.TorusGeometry(0.31, 0.065, 7, 20).scale(1.15, 1, 1), light, 0, 0.06, 0.07);
-  for (let i = -2; i <= 2; i++) part(face, new THREE.ConeGeometry(0.045, 0.2, 4).rotateX(PI), gold, i * 0.12, -0.17 + abs(i) * 0.03, 0.18);
+  part(eye, ball(0.23, 12), matte(0xc9a23a, { flatShading: false, roughness: 0.25, emissive: 0xff5a10, emissiveIntensity: 0.35 }));
+  part(eye, ball(0.165, 12).scale(1, 1, 0.5), glow(0xff4a12), 0, 0, 0.145);
+  part(eye, ball(0.12, 12).scale(1, 1, 0.5), glow(0xffb03a), 0, 0, 0.185);
+  part(eye, ball(0.1, 8).scale(0.26, 1.45, 0.45), glow(0x080204), 0, 0, 0.215);
+  for (let i = 0; i < 9; i++) { const a = i * 0.7; part(eye, horn([[cos(a) * 0.22, sin(a) * 0.22, 0.05], [cos(a + 0.12) * 0.19, sin(a + 0.12) * 0.19, 0.13], [cos(a) * 0.15, sin(a) * 0.15, 0.18]], 0.011, 0.004, 4), glow(0x8a0f08)); }
+  // Heavy lids make it look angry
+  part(face, new THREE.SphereGeometry(0.29, 14, 8, 0, TURN, 0, PI * 0.26).scale(1.1, 1, 1), dark, 0, 0.1, 0.06).rotation.x = -0.1;
+  part(face, new THREE.SphereGeometry(0.29, 14, 8, 0, TURN, 0, PI * 0.3).scale(1.1, 1, 1).rotateX(PI), dark, 0, 0.1, 0.06).rotation.x = -0.35;
+  part(face, rough(new THREE.TorusGeometry(0.33, 0.07, 7, 20).scale(1.15, 1, 1), 0.03), light, 0, 0.06, 0.07);
+  for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) part(face, horn([[i * 0.115, 0.06 + s * (0.33 - abs(i) * 0.045), 0.12], [i * 0.115, 0.06 + s * (0.27 - abs(i) * 0.045), 0.24], [i * 0.1, 0.06 + s * (0.13 - abs(i) * 0.02), 0.27]], 0.045, 0.006, 5), bone);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) part(body, horn([[s * (0.45 + i * 0.13), 0.12 + i * 0.12, 0.72 - i * 0.17], [s * (0.6 + i * 0.16), 0.2 + i * 0.15, 0.95 - i * 0.17], [s * (0.55 + i * 0.16), 0.5 + i * 0.15, 1.05 - i * 0.2]], 0.06, 0.008, 6), bone);
+  // Fire inside the rock
+  for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3; part(body, horn([[cos(a) * 0.83, 0.02, sin(a) * 0.83], [cos(a + 0.12) * 0.74, -0.12, sin(a + 0.12) * 0.74], [cos(a - 0.05) * 0.6, -0.27, sin(a - 0.05) * 0.6], [cos(a + 0.08) * 0.45, -0.4, sin(a + 0.08) * 0.45]], 0.035, 0.01, 4), ember); }
+  // Chains around the walls
+  for (let i = 0; i < 44; i++) { const a = (i / 44) * TURN; part(body, new THREE.TorusGeometry(0.05, 0.016, 4, 8), iron, sin(a) * 0.9, 0.34 - 0.09 * abs(sin(a * 3)), cos(a) * 0.9).rotation.set(i % 2 ? PI / 2 : 0, a, 0); }
 
   const legs = Array.from({ length: 6 }, (_, i) => {
     const side = i < 3 ? -1 : 1, row = (i % 3) - 1, turn = side * (PI / 2 - row * 0.62), hip = group(object, side * 0.62, 0.95, row * 0.55);
@@ -365,13 +449,23 @@ export function citadel(): Figure {
     const thigh = group(hip), shin = group(thigh, 0, 0, 0.72);
     part(thigh, rough(new THREE.BoxGeometry(0.22, 0.24, 0.8, 1, 1, 3), 0.04, i), dark, 0, 0, 0.34);
     part(shin, rough(new THREE.CylinderGeometry(0.13, 0.05, 1.32, 6, 3), 0.03, i).translate(0, -0.62, 0), stone);
-    part(shin, new THREE.ConeGeometry(0.08, 0.2, 6).rotateX(PI), gold, 0, -1.3, 0);
+    part(shin, new THREE.ConeGeometry(0.075, 0.42, 6).rotateX(PI), iron, 0, -1.32, 0);
+    for (let k = 0; k < 4; k++) part(shin, horn([[0, -0.15 - k * 0.25, 0.09], [0, -0.1 - k * 0.25, 0.2], [0, 0.02 - k * 0.25, 0.27 - k * 0.03]], 0.045, 0.006, 5), bone);
+    for (const s of [-1, 1]) part(thigh, horn([[s * 0.09, 0.1, 0.3], [s * 0.16, 0.25, 0.32], [s * 0.12, 0.4, 0.4]], 0.045, 0.006, 5), bone);
     part(shin, rough(ball(0.19, 6), 0.03, i), dark);
-    const gem = part(shin, new THREE.OctahedronGeometry(0.17).scale(1, 1.5, 1), shiny(ELEMENTS[i].color, { flatShading: true, emissiveIntensity: 0.75 }), 0, 0.27, 0.02);
+    const gem = part(shin, new THREE.OctahedronGeometry(0.115).scale(1, 1.6, 1), shiny(new THREE.Color(ELEMENTS[i].color).lerp(new THREE.Color(0x000000), 0.35).getHex(), { flatShading: true, emissiveIntensity: 0.45 }), 0, 0.23, 0.02);
+    for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; part(shin, horn([[cos(a) * 0.12, 0.08, sin(a) * 0.12], [cos(a) * 0.17, 0.24, sin(a) * 0.17], [cos(a) * 0.07, 0.4, sin(a) * 0.07]], 0.035, 0.006, 5), iron); }
     return { hip, thigh, shin, gem, side, rest: turn };
   });
-  // The six colours circle above the keep, too.
-  const crown = group(keep, 0, 1.62, 0), stars = ELEMENTS.map((e, i) => part(crown, new THREE.OctahedronGeometry(0.095).scale(1, 1.4, 1), shiny(e.color, { flatShading: true, emissiveIntensity: 0.8 }), cos((i / 6) * TURN) * 0.62, 0, sin((i / 6) * TURN) * 0.62));
+  // Burning skulls circle around the spire.
+  const crown = group(keep, 0, 1.62, 0), stars = Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * TURN, g = group(crown, sin(a) * 0.66, 0, cos(a) * 0.66), s = group(g);
+    g.rotation.y = a;
+    s.scale.setScalar(0.42);
+    skull(s, bone, lamp);
+    for (let k = 0; k < 4; k++) part(g, new THREE.ConeGeometry(0.055 - k * 0.008, 0.2 + k * 0.05, 5).translate(0, 0.1, 0), k % 2 ? ember : glow(0xffc04a), (k - 1.5) * 0.035, 0.05, -0.03 - (k % 2) * 0.04).rotation.x = -0.35;
+    return g;
+  });
   const leg = (l: (typeof legs)[number], swing: number, lift: number) => {
     l.hip.rotation.y = l.rest + l.side * swing;
     l.thigh.rotation.x = -0.62 - lift;
@@ -388,9 +482,10 @@ export function citadel(): Figure {
       eye.scale.y = 1;
       keep.position.set(0, 0.5, -0.12);
       keep.rotation.set(0, 0, -0.03 * sin(TURN * f - 0.5));
-      eye.rotation.set(0.1, 0.4 * sin(TURN * f), 0);
-      crown.rotation.y = (TURN * f) / 6 * 2;
-      stars.forEach((s, i) => { s.position.y = 0.06 * sin(TURN * (f + i / 3)); });
+      eye.rotation.set(-0.3, 0.4 * sin(TURN * f), 0);
+      crown.rotation.y = (TURN * f) / 5;
+      stars.forEach((s, i) => { s.position.y = 0.06 * sin(TURN * (f + i / 5)); });
+      maw.rotation.x = 0.25 + 0.2 * sin(TURN * f);
     },
     die(f) {
       const g = drop(f * 1.2), late = drop((f - 0.25) * 1.4);
@@ -400,7 +495,7 @@ export function citadel(): Figure {
       keep.rotation.set(-0.15 * late, 0, -1.15 * late);
       keep.position.set(0.25 * late, mix(0.5, 0.42, late), -0.12);
       turrets.forEach((t, i) => { t.rotation.set([0.9, 0.7, -0.8, -0.9][i] * late, 0, [0.6, -0.8, 0.7, -0.5][i] * late); });
-      eye.rotation.set(0.7 * g, 0.2 * g, 0);
+      eye.rotation.set(mix(-0.3, 0.7, g), 0.2 * g, 0);
       eye.scale.y = mix(1, 0.35, late);
       stars.forEach((s, i) => { s.position.y = -1.6 * late * (0.8 + (i % 3) * 0.12); });
     },

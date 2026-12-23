@@ -1,4 +1,5 @@
 // The island for one map size: grass, sunken stone tracks, rocks and cliffs. The forest behind it is in forest.ts.
+import { crystalGroup } from './crystals.ts';
 import * as THREE from 'three';
 import { cottage } from './cottage.ts';
 import { Copies, flat, vary } from './copies.ts';
@@ -8,7 +9,7 @@ import { FOREST_DEPTH } from '../../client/forest-plan.ts';
 import { GROUND, SCALE } from '../../client/sheets.ts';
 import { createMap, NONE, TRACK, type GameMap, type MapSize } from '../../shared/map.ts';
 import { addLights, camera, dice, rough } from './studio.ts';
-import { crystals, portalRing } from './towers.ts';
+import { portalRing } from './towers.ts';
 
 const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -113,6 +114,7 @@ function plants(map: GameMap, scene: THREE.Scene): void {
     for (let i = 0; i < 4; i++) petal.add(x + (r() - 0.5) * 0.22, 0.09 + r() * 0.05, z + (r() - 0.5) * 0.22, [1, 1, 1], 0, c);
   };
   const aside = () => 0.8 * (r() - 0.5);
+  let grown = 0;
 
   for (let y = 0; y <= edge; y++) {
     for (let x = 0; x <= edge; x++) {
@@ -129,8 +131,12 @@ function plants(map: GameMap, scene: THREE.Scene): void {
         if (r() < 0.45) rock.add(x + aside() * 0.6, 0.05, y + aside() * 0.6, [0.6 + r() * 0.6, 0.5 + r() * 0.4, 0.6 + r() * 0.6], r() * 6, vary(0x8f97a6, 0.08, r));
         else if (r() < 0.5) bush(x, y, 0.5 + r() * 0.2, 0x57a83f);
       } else if (Math.hypot(x - map.cellX[map.centre], y - map.cellY[map.centre]) > 1.7 && r() < 0.6) {
-        const c = crystals(r() < 0.6 ? 0x8f5bff : 0x4f8bff, r() * 6);
-        c.position.set(x, 0, y);
+        // The ground is one picture below the creeps, so a crystal must not reach over a track behind it.
+        let free = 1;
+        while (free < 3 && map.tile[(y - free) * map.dim + x - free] === NONE) free++;
+        const size = free > 1 ? 0.75 + r() * 0.75 : 0.5 + r() * 0.55, c = crystalGroup(r, (0.35 + free * 0.55) / size, grown++);
+        c.scale.setScalar(size);
+        c.position.set(x + aside() * 0.3, 0, y + aside() * 0.3);
         scene.add(c);
       }
     }
@@ -189,7 +195,11 @@ export function groundPicture(renderer: THREE.WebGLRenderer, size: MapSize): str
   const map = createMap(size), scene = island(map), middle = (map.dim - 1) / 2;
   addLights(scene, map.dim * 0.8, new THREE.Vector3(middle, 0, middle));
   const w = map.dim * 64 + 2 * GROUND.side, h = map.dim * 32 + GROUND.top + GROUND.bottom;
-  renderer.setSize(w * SCALE, h * SCALE);
+  // A browser cuts pictures of more than 5760 x 5760 pixels without a word. The client scales the ground by its width.
+  const scale = Math.min(SCALE, (5750 / Math.sqrt(w * h)));
+  renderer.setSize(w * scale, h * scale);
+  const canvas = renderer.getContext();
+  if (canvas.drawingBufferWidth !== Math.floor(w * scale) || canvas.drawingBufferHeight !== Math.floor(h * scale)) throw new Error(`the browser cut the ground of map ${map.dim}`);
   renderer.render(scene, camera(-w / 2, -GROUND.top - 16, w, h));
   return renderer.domElement.toDataURL('image/webp', 0.88);
 }

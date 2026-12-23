@@ -30,3 +30,13 @@ export function forward<T extends THREE.Object3D>(o: T, by: number): T {
   o.position.add(new THREE.Vector3(by, by * 0.8165, by));
   return o;
 }
+/** A bent horn that gets thinner. */
+export function horn(points: [number, number, number][], from: number, to: number, sides = 7): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), steps = 10, g = new THREE.TubeGeometry(curve, steps, 1, sides), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const f = Math.floor(i / (sides + 1)) / steps, at = curve.getPointAt(f), r = from + (to - from) * f;
+    p.setXYZ(i, at.x + (p.getX(i) - at.x) * r, at.y + (p.getY(i) - at.y) * r, at.z + (p.getZ(i) - at.z) * r);
+  }
+  g.computeVertexNormals();
+  return g;
+}

@@ -51,7 +51,7 @@ Its changelog is `CHANGELOG.md`; every version needs an entry there.
   and Quaternius, see `tools/render/models/README.md`.
   Icons, portraits, panel frame and title picture come from the same scenes. Fonts: Cinzel and Alegreya Sans
   (SIL Open Font License, texts in `client/assets/OFL-*.txt`).
-- `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `gates.ts`, `vortex.ts`, `art.ts`, `effects.ts` and `sound.ts` next to it
+- `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `forest.ts`, `gates.ts`, `vortex.ts`, `powers.ts` (bosses), `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
 
 ### Balancing
