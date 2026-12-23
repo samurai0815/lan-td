@@ -51,6 +51,17 @@ function flameShape(): Graphics {
   return g;
 }
 
+/**
+ * Seven signs in the manner of alchemists: lines through points from -1 to 1. Not taken from real runes,
+ * because some of those (the arrow, the zigzag, the forked line) are used by neo-Nazis.
+ */
+const RUNES: [number, number][][][] = [
+  [[[-1, -0.8], [0, 1], [1, -0.8], [-1, -0.8]], [[-0.5, 0.1], [0.5, 0.1]]], [[[0, -1], [0, 0]], [[0, 0], [0.8, 0.5], [0, 1], [-0.8, 0.5], [0, 0]]],
+  [[[-1, 1], [-1, 0.1], [0, -0.5], [1, 0.1], [1, 1]], [[-0.5, -1], [0.5, -1]]], [[[-1, 0.8], [1, 0.8], [0, -1], [-1, 0.8]]],
+  [[[-0.9, -0.9], [-0.9, 0.9], [0.9, 0.9], [0.9, -0.9]], [[0, 0.2], [0, -0.9]]], [[[0, -1], [0.9, 0], [0, 1], [-0.9, 0], [0, -1]], [[-0.3, 0], [0.3, 0]]],
+  [[[-0.9, 0.9], [0.9, 0.9]], [[-0.9, 0.3], [0.9, 0.3]], [[0, 0.3], [0, -1]]],
+];
+
 export class Spells {
   /** Lies flat, below towers and creeps. */
   readonly ground = new Container();
@@ -363,8 +374,16 @@ export class Spells {
         g.poly(points, false).stroke({ width: 11, color, alpha: 0.35, cap: 'round' }).poly(points, false).stroke({ width: 4, color: 0xd8fff0, alpha: 0.9, cap: 'round' });
       }
     } else if (spell === LIGHT) {
-      g.circle(0, 0, 100).stroke({ width: 5, color }).circle(0, 0, 80).stroke({ width: 2, color: 0xffffff, alpha: 0.8 });
-      for (const turn of [0, TURN / 6]) g.poly([0, 1, 2].flatMap((i) => [Math.cos(turn + (i * TURN) / 3) * 80, Math.sin(turn + (i * TURN) / 3) * 80])).stroke({ width: 3, color: 0xfff0c0, alpha: 0.9 });
+      // A heptagram, an orb on each of its points, and runes between the rings
+      g.circle(0, 0, 100).stroke({ width: 5, color }).circle(0, 0, 78).stroke({ width: 2, color: 0xffffff, alpha: 0.8 });
+      const star = (step: number) => Array.from({ length: 7 }, (_, i) => (i * step * TURN) / 7).flatMap((a) => [Math.cos(a) * 78, Math.sin(a) * 78]);
+      g.poly(star(3)).stroke({ width: 8, color, alpha: 0.35, join: 'round' }).poly(star(3)).stroke({ width: 3, color: 0xfff0c0, alpha: 0.95, join: 'round' });
+      g.circle(0, 0, 15).stroke({ width: 2, color: 0xfff0c0, alpha: 0.9 });
+      for (let i = 0; i < 7; i++) {
+        const a = (i * TURN) / 7, b = a + TURN / 14, spot = (out: number, along: number): [number, number] => [Math.cos(b) * out - Math.sin(b) * along, Math.sin(b) * out + Math.cos(b) * along];
+        g.circle(Math.cos(a) * 78, Math.sin(a) * 78, 7).fill({ color: 0xffffff, alpha: 0.95 }).stroke({ width: 2.5, color });
+        for (const line of RUNES[i]) g.poly(line.flatMap(([along, out]) => spot(89 + out * 7, along * 6)), false).stroke({ width: 2.5, color: 0xfff6d8, alpha: 0.95, cap: 'round', join: 'round' });
+      }
     } else {
       for (let i = 10; i > 0; i--) g.circle(0, 0, i * 10).fill({ color: 0x12041f, alpha: 0.12 });
       g.circle(0, 0, 98).stroke({ width: 5, color }).circle(0, 0, 88).stroke({ width: 2, color: 0xe0c0ff, alpha: 0.7 });

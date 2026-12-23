@@ -6,6 +6,7 @@ Shown on the start screen. Newest version first.
 - When a monster gets out, the lives it costs float up at the exit, and the heart at the top shakes
 - With fewer than 10 lives the heart turns red and beats
 - Point at the heart to see what each kind of monster costs
+- Wardbane draws a new magic circle, a star with seven points
 
 ## 0.12.0 (23 December 2026)
 - Every boss has a power of its own: heat that slows towers, healing, armour, dashes, a second ward, ghosts.

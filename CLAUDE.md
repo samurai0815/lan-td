@@ -80,6 +80,7 @@ To watch in the playtest:
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |
+| Magic signs are heptagrams and alchemists' signs, no religious symbols and no real runes | a six-pointed star is the Star of David, and some real runes are used by neo-Nazis |
 
 ## Vocabulary
 
