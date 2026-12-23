@@ -65,7 +65,8 @@ Bots play complete games on all but two processor cores:
     npm run balance -- skills      # weak, average and strong bots on every difficulty
     npm run balance -- ward        # outer against inner plots
     npm run balance -- tune        # suggests tower damage
-    npm run balance -- wares       # what every spell and book is worth
+    npm run balance -- wares       # strength of a team with spells or books, against gold in towers
+    npm run balance -- spells      # the same for the spell of each element
     npm run balance -- citadel     # suggests the health of the last boss
     npm run balance -- calibrate   # suggests PLAYER_SCALING, or with --cottage COTTAGE_SCALING
 

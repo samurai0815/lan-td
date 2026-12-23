@@ -2,6 +2,15 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.11.0 (23 December 2026)
+- Every element you choose now has its own spell, on Q, W and E: Blaze, Frost, Quake, Banish, Wardbane and Hex
+- Spells have three levels, and you can buy them from the first second
+- Cast two different elements on the same spot and they combine, also with a friend. There are 15 combinations to find
+- Cataclysm cannot be bought any more. It wakes up when all three of your spells are on level 3
+- A short introduction with cards before every game
+- The wizard's cottage is switched on by default, and it opens on every click
+- Spells explain themselves when you point at them
+
 ## 0.10.0 (22 December 2026)
 - Every element has its own monsters: 30 different ones, from fire raptors to ghosts of light
 - Six bosses, one for each element: Infernal, Leviathan, Golem, Roc, Seraph and Reaper

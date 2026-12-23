@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WATER,
+  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -18,10 +18,16 @@ const SKILL: Record<Skill, { tilesCompared: number; seconds: number; counter: nu
 /** What can be bought in the cottage: the next level of an element's spell, or of a book. */
 export type Ware = number | Book;
 export const WARES: Ware[] = [...SPELLS.keys(), 'speed', 'range'];
-/** Nobody spends more on one thing in the cottage than this part of what the towers have cost. */
-const TOWERS_FIRST = 4;
-/** How often a bot thinks of the cottage instead of its towers. */
-const COTTAGE_VISITS = 0.25;
+/** How a bot treats the cottage. */
+export interface Habit {
+  /** How often it thinks of the cottage instead of its towers. */
+  visits: number;
+  /** It spends no more on one thing there than its towers have cost, divided by this. */
+  towersFirst: number;
+}
+export const USUAL: Habit = { visits: 0.25, towersFirst: 4 };
+/** Wants Cataclysm as soon as possible. */
+export const MAGE: Habit = { visits: 0.8, towersFirst: 2 };
 
 type Plan = { ware: Ware; cost: number } | { upgrade: number; cost: number } | { kind: number; tile: number; cost: number };
 
@@ -38,7 +44,7 @@ export class Bot {
 
   constructor(
     private readonly game: Game, private readonly player: number, private readonly skill: Skill,
-    private readonly random: Random, mustHave: number[] = [], private readonly wares: Ware[] = WARES,
+    private readonly random: Random, mustHave: number[] = [], private readonly wares: Ware[] = WARES, private readonly habit = USUAL,
   ) {
     const { map } = game;
     this.tiles = [];
@@ -76,7 +82,7 @@ export class Bot {
     const { game, player, random } = this;
     const own = [...game.towers.values()].filter((t) => t.owner === player);
     const wares = this.onSale();
-    if (wares.length && random() < COTTAGE_VISITS) return wares[Math.floor(random() * wares.length)];
+    if (wares.length && random() < this.habit.visits) return wares[Math.floor(random() * wares.length)];
     const open = own.filter((t) => t.level < 2);
     if (own.length >= 4 && open.length && random() < 0.6) {
       const t = this.weighted(open, (o) => this.worth(o.kind) * o.cells.length);
@@ -98,7 +104,7 @@ export class Bot {
     return this.wares.flatMap((ware) => {
       const cost = typeof ware === 'number' ? (elements.includes(ware) ? SPELL_COST[spells[ware]] : undefined)
         : ware === this.book ? BOOK_COST[book?.level ?? 0] : undefined;
-      return cost === undefined || cost * TOWERS_FIRST > invested ? [] : [{ ware, cost }];
+      return cost === undefined || cost * this.habit.towersFirst > invested ? [] : [{ ware, cost }];
     });
   }
 
@@ -110,14 +116,16 @@ export class Bot {
     for (const spell of ALL_SPELLS) {
       const level = game.spellLevel(player, spell);
       if (!level || game.spellWait(player, spell)) continue;
+      // Spells that help towers belong where many of them shoot. Everyone can see where that is.
+      const helps = spell === LIGHT || spell === DARK, guns = this.guns();
       const radius = spell === CATACLYSM ? CATACLYSM_RADIUS : SPELLS[spell].radius[level - 1];
       let best = 0, x = 0, y = 0;
       const consider = (cx: number, cy: number, factor: number) => {
         const near = creeps.filter((c) => Math.hypot(map.cellX[place(c)] - cx, map.cellY[place(c)] - cy) <= radius);
-        const value = factor * this.value(spell, level - 1, near);
+        const value = factor * this.value(spell, level - 1, near) * (helps ? 0.6 + 0.6 * guns(cx, cy) : 1);
         if (value > best) { best = value; x = cx; y = cy; }
       };
-      if (spell !== CATACLYSM) for (const w of game.waiting) if (w.element !== spell && blowOf(combination(w.element, spell)).limit) consider(w.x, w.y, 2);
+      if (spell !== CATACLYSM) for (const w of game.waiting) if (w.element !== spell) consider(w.x, w.y, blowOf(combination(w.element, spell)).limit ? 2 : 1 + 2 * guns(w.x, w.y));
       for (let i = 0; i < 2 * SKILL[this.skill].tilesCompared; i++) { const at = place(creeps[Math.floor(random() * creeps.length)]); consider(map.cellX[at], map.cellY[at], 1); }
       if (best < 1) continue;
       const waiting = game.waiting.some((w) => w.element !== spell && Math.hypot(w.x - x, w.y - y) <= Math.max(w.radius, radius));
@@ -127,19 +135,27 @@ export class Bot {
     }
   }
 
+  /** How many towers reach a place, from 0 to 1 for the best place on the track. */
+  private guns(): (x: number, y: number) => number {
+    const { map, towers } = this.game, reach = new Float32Array(map.dim * map.dim);
+    let most = 1;
+    for (const t of towers.values()) for (const cell of t.cells) most = Math.max(most, reach[map.cellY[cell] * map.dim + map.cellX[cell]] += t.invested);
+    return (x, y) => reach[Math.round(y) * map.dim + Math.round(x)] / most;
+  }
+
   /** 1 = worth casting: about half of the creeps it could catch. */
   private value(spell: number, level: number, near: Creep[]): number {
-    const { centre, cellX } = this.game.map, bosses = near.filter((c) => isBoss(c.kind)).length;
+    const { map: { centre, cellX }, tick } = this.game, bosses = near.filter((c) => isBoss(c.kind)).length;
     if (spell === CATACLYSM) {
       const { limit } = CATACLYSMS[this.game.players[this.player].elements[0]];
       return (2 * Math.min(limit, near.length)) / limit + (bosses ? 1 : 0);
     }
     const limit = SPELLS[spell].limit[level], share = (test: (c: Creep) => boolean) => (2 * Math.min(limit, near.filter(test).length)) / limit;
     switch (spell) {
-      case WATER: case DARK: return share((c) => c.dist > 5) + (bosses ? 1 : 0);
-      case LIGHT: return share((c) => c.dist < centre && c.dist > 5) + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
-      // Only for those who are about to escape
-      case AIR: return share((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.8);
+      // They work on everyone, but do more where nobody has done the same.
+      case DARK: return share((c) => c.weakenUntil <= tick) + (bosses ? 1 : 0);
+      case LIGHT: return share((c) => c.dist < centre && c.bareUntil <= tick) + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
+      case AIR: return share((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.5);
       default: return share(() => true) + (bosses ? 1 : 0);
     }
   }

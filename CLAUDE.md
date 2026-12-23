@@ -29,8 +29,11 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [ ] Element spells instead of the four shop spells (branch `spells`), a stop after each step:
   - [x] Try the fun: Blaze (fire) and Frost (water) with three levels, together they become Steam. Result: combining is fun.
   - [x] One spell per element, all 15 combinations, Cataclysm as the reward; a window that explains the game
-  - [ ] Balance with and without the cottage. Bots already cast and combine, but almost never earn Cataclysm.
-    Open: is a level 3 spell satisfying in wave 20, or should it hit fewer monsters harder?
+  - [x] Balance (bots): a team with spells has 104 to 108% of the strength of one without the cottage, and wins as often
+    (48 to 64% against 43 to 61%). Combinations make the difference; a spell on its own is worth 91 to 104%.
+  - [ ] Open: is a level 3 spell satisfying in wave 20? It takes about 10% of the health of 8 monsters (Quake 20% of 4).
+    If not: fewer monsters, harder.
+  - [ ] Release as 0.11.0
   - If the second step is not finished by the end of January, the playtest runs with 0.10.0.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
@@ -67,7 +70,10 @@ To watch in the playtest:
 | Cataclysm cannot be bought: it is the reward for three spells on level 3 | a goal to work for; its value has to be counted into the price of the three spells |
 | Neither the window at the start nor the shop tells what combinations do, not even that a certain one exists | finding out together is the fun; the full list is in the guide |
 | Spells combine where they overlap, also between players, but each only once | the best reason to talk to each other; without the limit 16 players together would delete every wave |
-| Spells do fixed damage, about 12% less than towers for the same gold | a share of the health grew with the waves for free: Cataclysm was worth two to four times its price. Less than towers, because they work everywhere |
+| Spells do fixed damage, worth about as much as towers for the same gold | a share of the health grew with the waves for free: Cataclysm was worth two to four times its price |
+| Every spell hurts, and the special effect comes on top | spells that only broke wards, cursed or sent back were worth nothing to the bots: 88% strength, like a spell that does nothing (86%) |
+| Frost slows only 35% for 2 seconds | a strong slow on part of a wave presses it together: strength 82% instead of 97% |
+| The same damage on fewer creeps is worth more | that is why Frost, Wardbane and Hex hit 7 or 8 at most |
 | Spells ignore the ward | the same spell must do the same everywhere, or it feels broken |
 | Banish goes all the way back to the entrance, once per creep | held up only a little, the front of a wave gets denser and is harder to stop: win chance 5% instead of 45% |
 | Every element has its own creeps, but the roles are the same | the look tells the element, and nobody has to learn 30 sets of rules |

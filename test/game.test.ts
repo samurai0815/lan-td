@@ -363,14 +363,15 @@ test('spells: one per own element, bought level by level, and Cataclysm for all 
   assert.ok(!without.g.learn(0, FIRE), 'no cottage, no spells');
 });
 
-test('spells: every level does what its price is worth', () => {
+test('spells: every level does its damage, and what else it can do', () => {
   SPELL_VALUE.forEach((value, l) => {
-    for (const spell of [FIRE, EARTH]) {
+    for (const spell of ELEMENTS.keys()) {
       const { g, at, seconds, lost } = spellGame({ sandbox: true });
       assert.ok(g.cast(0, spell, ...at, { level: l + 1, element: 0 }));
       seconds(BLAZE_SECONDS + 1);
       assert.equal(g.creeps.filter((c) => c.hp < c.maxHp).length, SPELLS[spell].limit[l]);
-      assert.ok(Math.abs(lost() - value) < value * 0.02, `${SPELLS[spell].name} ${l + 1} is worth ${value}, was ${lost()}`);
+      const worth = value * SPELLS[spell].share;
+      assert.ok(Math.abs(lost() - worth) < worth * 0.02, `${SPELLS[spell].name} ${l + 1} is worth ${worth}, was ${lost()}`);
       assert.equal(g.combinations.length, 0);
     }
     const count = (spell: number, test: (g: Game, c: Creep) => boolean, inbound = false) => {
@@ -386,7 +387,6 @@ test('spells: every level does what its price is worth', () => {
     assert.equal(count(DARK, (g, c) => c.weakenUntil > g.tick && c.weaken === HEX_WEAKEN[l]), SPELLS[DARK].limit[l]);
     assert.equal(count(AIR, (_, c) => c.dist < 5 && c.kind !== BOSS), SPELLS[AIR].limit[l]);
     assert.equal(count(LIGHT, (g, c) => c.bareUntil > g.tick, true), SPELLS[LIGHT].limit[l]);
-    assert.equal(count(LIGHT, (g, c) => c.bareUntil > g.tick), 0, 'no ward on the way out');
   });
   const { g, seconds, at, out } = spellGame({ sandbox: true }, 1);
   g.cast(0, AIR, ...at);
@@ -446,7 +446,8 @@ test('combinations: every pair of elements, also with a teammate, but each spell
   g.cast(2, FIRE, ...at, { level: 3, element: 0 });
   seconds(0.1);
   assert.deepEqual(g.combinations.map((c) => [TOWERS[c.tower].name, ...c.players]), [['Steam', 0, 1]], 'only once');
-  assert.ok(Math.abs(lost() - 0.9 * COMBINE_SHARE * (SPELL_VALUE[0] + SPELL_VALUE[2])) < 1);
+  const frost = SPELL_VALUE[0] * SPELLS[WATER].share, steam = blowOf(combination(FIRE, WATER)).share * COMBINE_SHARE * (SPELL_VALUE[0] + SPELL_VALUE[2]);
+  assert.ok(Math.abs(lost() - frost - steam) < 1, `frost and steam should do ${frost + steam}, was ${lost()}`);
   assert.ok(g.players[0].score > 0 && g.players[1].score > 0, 'both get the credit');
   g.cast(0, WATER, at[0] + 9, at[1], { level: 3, element: 0 });
   seconds(0.1);

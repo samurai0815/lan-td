@@ -1,8 +1,8 @@
 // Balance reports from simulated games. Usage: npm run balance -- <report> [--games n]
 import { parseArgs } from 'node:util';
-import { BOOKS, COTTAGE_SCALING, DIFFICULTY, ELEMENTS, PLAYER_SCALING, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { COTTAGE_SCALING, DIFFICULTY, ELEMENTS, PLAYER_SCALING, playerScaling, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
-import { WARES } from './bot.ts';
+import { MAGE, WARES } from './bot.ts';
 import { runAll, stopPool } from './pool.ts';
 import type { Job, Result } from './run.ts';
 
@@ -17,7 +17,9 @@ const { values, positionals } = parseArgs({
   },
 });
 const games = Number(values.games), healthFactor = Number(values.health);
-const GROUPS: [MapSize, number][] = [[4, 4], [8, 8], [12, 10], [12, 12], [16, 16]];
+const ALL_GROUPS: [MapSize, number][] = [[4, 4], [8, 8], [12, 10], [12, 12], [16, 16]];
+/** `--size` picks one map. */
+const GROUPS = ALL_GROUPS.filter(([size]) => !values.size || size === Number(values.size));
 const TARGET = 0.45;
 const wares = values.cottage ? WARES : undefined;
 
@@ -101,23 +103,46 @@ const reports: Record<string, () => Promise<void>> = {
     }
   },
 
-  /** Change of the chance to win per additional owner of an element, in randomly mixed teams. */
+  /** Change of the chance to win per additional owner of an element, in randomly mixed teams; with --cottage including its spell. */
   async owners() {
-    const [r] = await runBatches([batch(games, { size: 4, players: 4, healthFactor })]);
+    const spells = values.cottage ? [...SPELLS.keys()] : undefined;
+    const [r] = await runBatches([batch(games, { size: 4, players: 4, healthFactor, wares: spells, habit: spells && MAGE })]);
     console.log(`${games} games, ${pct(winRate(r))} won. Change per owner:`);
     ownerEffect(r).forEach((slope, e) => console.log(`${ELEMENTS[e].name.padEnd(8)}${(slope * 100).toFixed(1).padStart(6)} points`));
   },
 
-  /** What each thing in the cottage is worth: chance to win when the bots buy only this, all else equal. */
+  /**
+   * What the cottage is worth. Strength is the monster health at which a group still wins as often as it should, compared
+   * to the same group without a cottage. 100% means that gold in the cottage is as good as gold in towers.
+   */
   async wares() {
-    const groups = values.size ? GROUPS.filter(([size]) => size === Number(values.size)).slice(0, 1) : GROUPS.slice(0, 2);
-    const list = [undefined, ...WARES.map((w) => [w]), WARES];
-    console.log(''.padEnd(20) + groups.map(([, n]) => `${n}p`.padStart(6)).join(''));
-    for (const some of list) {
-      const results = await runBatches(groups.map(([size, players]) => batch(games, { size, players, wares: some, healthFactor })));
-      const [first] = some ?? [], name = !some ? 'no cottage' : some.length > 1 ? 'everything' : typeof first === 'number' ? SPELLS[first].name : BOOKS[first!].name;
-      console.log(name.padEnd(20) + results.map((r) => pct(winRate(r)).padStart(6)).join(''));
-    }
+    const spells = [...SPELLS.keys()], groups = GROUPS.slice(0, values.size ? 1 : 2);
+    const list: [string, Partial<Job>][] = [
+      ['no cottage', {}], ['spells', { wares: spells }], ['spells first', { wares: spells, habit: MAGE }], ['books', { wares: ['speed', 'range'] }], ['everything', { wares: WARES }],
+    ];
+    const spread = 0.35, jobs = list.flatMap(([, options]) => groups.map(([size, players]) => {
+      const same = options.wares ? playerScaling(size, players) / playerScaling(size, players, true) : 1;
+      return batch(games, { size, players, ...options }, 9000).map((job, i) => ({ ...job, healthFactor: healthFactor * same * (1 - spread + (2 * spread * (i + 0.5)) / games) }));
+    }));
+    const results = await runBatches(jobs), health = jobs[0].map((j) => j.healthFactor!);
+    const strength = (l: number, g: number) => crossing(health, results[l * groups.length + g].map((r) => r.won));
+    list.forEach(([name], l) => groups.forEach(([, players], g) => {
+      const r = results[l * groups.length + g];
+      console.log(`${name.padEnd(14)}${String(players).padStart(2)}p strength ${pct(strength(l, g) / strength(0, g))} (${strength(l, g).toFixed(2)}), gold in spells ${pct(mean(r.map((x) => x.spent)))}, damage by spells ${pct(mean(r.map((x) => x.magic)))}, combinations ${mean(r.map((x) => x.combined)).toFixed(1)}, Cataclysm ${mean(r.map((x) => x.casts.at(-1)!)).toFixed(1)}`);
+    }));
+  },
+
+  /** What the spell of each element is worth: teams that all own the element, with and without its spell. */
+  async spells() {
+    const [size, players] = GROUPS[0], spread = 0.35;
+    const same = playerScaling(size, players) / playerScaling(size, players, true);
+    const jobs = ELEMENTS.flatMap((_, e) => [undefined, [e]].map((some) => batch(games, { size, players, mustHave: [e], wares: some, habit: MAGE }, 9000)
+      .map((job, i) => ({ ...job, healthFactor: healthFactor * (some ? same : 1) * (1 - spread + (2 * spread * (i + 0.5)) / games) }))));
+    const results = await runBatches(jobs), health = jobs[0].map((j) => j.healthFactor!);
+    ELEMENTS.forEach(({ name }, e) => {
+      const [without, with_] = [0, 1].map((k) => crossing(health, results[e * 2 + k].map((r) => r.won))), r = results[e * 2 + 1];
+      console.log(`${SPELLS[e].name.padEnd(9)} (${name}) ${players}p: strength ${pct(with_ / without)} (${without.toFixed(2)} -> ${with_.toFixed(2)}), won ${pct(winRate(results[e * 2]))} -> ${pct(winRate(r))}, gold ${pct(mean(r.map((x) => x.spent)))}, casts ${mean(r.map((x) => x.casts[e])).toFixed(1)}`);
+    });
   },
 
   /** What different contribution shares do to the gap between players. */

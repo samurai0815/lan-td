@@ -188,16 +188,17 @@ spell returns after 60 seconds.
 | Element | Spell | Level 1 (60 gold) | Level 2 (120 gold) | Level 3 (300 gold) |
 | --- | --- | --- | --- | --- |
 | Fire | **Blaze** | Sets 3 monsters on fire | Sets 5 monsters on fire | Sets 8 monsters on fire in a large area |
-| Water | **Frost** | Slows one monster by half | Slows 5 monsters by half | Slows 12 monsters by half in a large area |
+| Water | **Frost** | Hurts one monster and slows it | Hurts 4 monsters and slows them | Hurts 8 monsters in a large area and slows them |
 | Earth | **Quake** | A heavy blow for 2 monsters, ignores armour | A heavy blow for 3 monsters, ignores armour | A heavy blow for 4 monsters, ignores armour |
-| Air | **Banish** | Sends one monster back to the entrance. No bosses, nobody twice | Sends 3 monsters back to the entrance. No bosses, nobody twice | Sends 6 monsters back to the entrance. No bosses, nobody twice |
-| Light | **Wardbane** | Breaks the ward of 2 monsters for 8 seconds | Breaks the ward of 6 monsters for 8 seconds | Breaks the ward of 14 monsters for 8 seconds, in a large area |
-| Dark | **Hex** | 2 monsters take 20% more damage from everything | 6 monsters take 30% more damage from everything | 12 monsters take 40% more damage from everything, in a large area |
+| Air | **Banish** | Hurts 2 monsters and throws them back to the entrance. No bosses, nobody twice | Hurts 4 monsters and throws them back to the entrance. No bosses, nobody twice | Hurts 6 monsters and throws them back to the entrance. No bosses, nobody twice |
+| Light | **Wardbane** | Hurts 2 monsters and breaks their ward for 8 seconds | Hurts 5 monsters and breaks their ward for 8 seconds | Hurts 8 monsters in a large area and breaks their ward for 8 seconds |
+| Dark | **Hex** | Hurts 2 monsters. They take 20% more damage for 6 seconds | Hurts 4 monsters. They take 30% more damage for 6 seconds | Hurts 7 monsters in a large area. They take 40% more damage for 6 seconds |
 <!-- end -->
 
+- Every spell hurts. Some do something else on top.
 - A spell lies on the ground for 4 seconds and catches monsters that walk into it, until it has enough.
 - **The ward does not weaken spells.** They do the same on the way in and on the way out.
-- For the same gold, towers do a little more damage. But spells work anywhere, and they combine.
+- A spell on its own is about as good as a tower for the same gold. Combined, it is better.
 - **Wardbane** is best where many towers can shoot at the same time, so tell the others before you cast it.
 - **Banish** is for the last moment before the exit. Used too early it only wastes the one time it works on a monster.
 

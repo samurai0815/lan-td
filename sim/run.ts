@@ -1,8 +1,8 @@
-import { ALL_SPELLS, ELEMENTS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { ALL_SPELLS, BOOK_COST, ELEMENTS, SPELL_COST, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import type { MapSize } from '../shared/map.ts';
 import { seeded } from '../shared/random.ts';
-import { Bot, type Skill, type Ware } from './bot.ts';
+import { Bot, type Habit, type Skill, type Ware } from './bot.ts';
 
 export interface Job {
   size: MapSize; players: number; seed: number;
@@ -10,6 +10,7 @@ export interface Job {
   skill?: Skill | 'mixed'; difficulty?: Difficulty; healthFactor?: number; lastBossFactor?: number; contributionShare?: number; ward?: number;
   /** What the bots may buy in the cottage; without it the cottage is closed. */
   wares?: Ware[];
+  habit?: Habit;
   /** Elements that every bot takes. */
   mustHave?: number[];
   /** Replaces the damage of every tower type while tuning. */
@@ -30,6 +31,8 @@ export interface Result {
   peakCreeps: number;
   /** Share of all damage that spells did, and casts of each spell per player. */
   magic: number; casts: number[]; combined: number;
+  /** Share of all gold in towers, spells and books that went into spells. */
+  spent: number;
   /** Number of players who own each element. */
   owners: number[];
 }
@@ -45,7 +48,7 @@ export function run(job: Job): Result {
   g.contributionShare = job.contributionShare ?? g.contributionShare;
   g.ward = job.ward ?? g.ward;
   for (let i = 0; i < players; i++) g.addPlayer(`Bot ${i + 1}`);
-  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave, job.wares));
+  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave, job.wares, job.habit));
   g.start();
 
   const startLives = g.lives;
@@ -73,6 +76,8 @@ export function run(job: Job): Result {
     if (g.wave !== wave) { wave = g.wave; measure(); }
   }
   const average = g.players.reduce((sum, p) => sum + p.score, 0) / players;
+  const price = (costs: number[], level: number) => costs.slice(0, level).reduce((a, b) => a + b, 0);
+  const spells = g.players.reduce((sum, p) => sum + p.spells.reduce((s, level) => s + price(SPELL_COST, level), 0), 0);
   const shares = g.players.map((p) => p.score / average);
   return {
     won: g.phase === 'won', wave: g.wave, lives: g.lives, livesShare: g.lives / startLives, minutes: g.tick / 1200,
@@ -80,6 +85,7 @@ export function run(job: Job): Result {
     spread: [Math.max(...shares), Math.min(...shares)], peakCreeps,
     magic: 1 - [...g.towers.values()].reduce((sum, t) => sum + t.credit, 0) / (average * players),
     casts: ALL_SPELLS.map((_, s) => bots.reduce((sum, b) => sum + b.casts[s], 0) / players),
+    spent: spells / ([...g.towers.values()].reduce((sum, t) => sum + t.invested, 0) + spells + g.players.reduce((sum, p) => sum + price(BOOK_COST, p.book?.level ?? 0), 0)),
     combined: bots.reduce((sum, b) => sum + b.combined, 0) / players,
     owners: ELEMENTS.map((_, e) => g.players.filter((p) => p.elements.includes(e)).length),
   };

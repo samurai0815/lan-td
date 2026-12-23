@@ -268,20 +268,18 @@ export class Game {
   /** The cells are sorted: those closest to the exit come first. */
   private alive(cells: number[]): Creep[] { return cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0); }
 
-  /** Every creep that steps on it is caught once, until the spell has enough. */
+  /** Every creep that steps on it is caught once, until the spell has enough. All spells hurt, most do something else, too. */
   private touch(s: Cast): void {
-    const { by, level, element } = s, limit = SPELLS[element].limit[level];
+    const { by, level, element } = s, limit = SPELLS[element].limit[level], value = (SPELL_VALUE[level] * SPELLS[element].share) / limit;
     for (const c of this.alive(s.cells)) {
       if (s.hit.size >= limit) return;
-      if (s.hit.has(c)) continue;
-      if (element === LIGHT && (c.dist >= this.map.centre || c.bareUntil > this.tick)) continue;
-      if (element === AIR && (isBoss(c.kind) || c.banished)) continue;
+      if (s.hit.has(c) || (element === AIR && (isBoss(c.kind) || c.banished))) continue;
       s.hit.add(c);
-      const damage = (SPELL_VALUE[level] / limit) * elementFactor(element, c.element);
+      const damage = value * elementFactor(element, c.element) * (element === EARTH ? 1 : armourOf(c));
+      if (element === FIRE) { this.ignite(by, c, damage); continue; }
+      this.deal(by, c, damage);
       switch (element) {
-        case FIRE: this.ignite(by, c, damage * armourOf(c)); break;
         case WATER: this.slow(by, c, FROST_SLOW, FROST_SECONDS[level]); break;
-        case EARTH: this.deal(by, c, damage); break;
         case AIR: c.dist = 0; c.banished = true; break;
         case LIGHT: c.bareUntil = this.tick + ticks(WARDBANE_SECONDS); break;
         case DARK: this.weaken(by, c, HEX_WEAKEN[level], HEX_SECONDS); break;

@@ -132,14 +132,16 @@ export interface SpellType {
   radius: number[]; // tiles
   /** Creeps that one cast catches. */
   limit: number[];
+  /** Part of SPELL_VALUE that is damage. Less for those that do something else as well. */
+  share: number;
 }
 export const SPELLS: SpellType[] = [
-  { name: 'Blaze', radius: [1.5, 2.5, 3.5], limit: [3, 5, 8], text: ['Sets 3 monsters on fire', 'Sets 5 monsters on fire', 'Sets 8 monsters on fire in a large area'] },
-  { name: 'Frost', radius: [1.2, 2.5, 3.5], limit: [1, 5, 12], text: ['Slows one monster by half', 'Slows 5 monsters by half', 'Slows 12 monsters by half in a large area'] },
-  { name: 'Quake', radius: [1.2, 1.8, 2.5], limit: [2, 3, 4], text: ['A heavy blow for 2 monsters, ignores armour', 'A heavy blow for 3 monsters, ignores armour', 'A heavy blow for 4 monsters, ignores armour'] },
-  { name: 'Banish', radius: [1.2, 1.8, 2.5], limit: [1, 3, 6], text: ['Sends one monster back to the entrance. No bosses, nobody twice', 'Sends 3 monsters back to the entrance. No bosses, nobody twice', 'Sends 6 monsters back to the entrance. No bosses, nobody twice'] },
-  { name: 'Wardbane', radius: [1.5, 2.5, 3.5], limit: [2, 6, 14], text: ['Breaks the ward of 2 monsters for 8 seconds', 'Breaks the ward of 6 monsters for 8 seconds', 'Breaks the ward of 14 monsters for 8 seconds, in a large area'] },
-  { name: 'Hex', radius: [1.5, 2.5, 3.5], limit: [2, 6, 12], text: ['2 monsters take 20% more damage from everything', '6 monsters take 30% more damage from everything', '12 monsters take 40% more damage from everything, in a large area'] },
+  { name: 'Blaze', radius: [1.5, 2.5, 3.5], limit: [3, 5, 8], share: 1, text: ['Sets 3 monsters on fire', 'Sets 5 monsters on fire', 'Sets 8 monsters on fire in a large area'] },
+  { name: 'Frost', radius: [1.2, 2.5, 3.5], limit: [1, 4, 8], share: 1.05, text: ['Hurts one monster and slows it', 'Hurts 4 monsters and slows them', 'Hurts 8 monsters in a large area and slows them'] },
+  { name: 'Quake', radius: [1.2, 1.8, 2.5], limit: [2, 3, 4], share: 1, text: ['A heavy blow for 2 monsters, ignores armour', 'A heavy blow for 3 monsters, ignores armour', 'A heavy blow for 4 monsters, ignores armour'] },
+  { name: 'Banish', radius: [1.2, 1.8, 2.5], limit: [2, 4, 6], share: 1.3, text: ['Hurts 2 monsters and throws them back to the entrance. No bosses, nobody twice', 'Hurts 4 monsters and throws them back to the entrance. No bosses, nobody twice', 'Hurts 6 monsters and throws them back to the entrance. No bosses, nobody twice'] },
+  { name: 'Wardbane', radius: [1.5, 2.5, 3.5], limit: [2, 5, 8], share: 1.1, text: ['Hurts 2 monsters and breaks their ward for 8 seconds', 'Hurts 5 monsters and breaks their ward for 8 seconds', 'Hurts 8 monsters in a large area and breaks their ward for 8 seconds'] },
+  { name: 'Hex', radius: [1.5, 2.5, 3.5], limit: [2, 4, 7], share: 1.15, text: ['Hurts 2 monsters. They take 20% more damage for 6 seconds', 'Hurts 4 monsters. They take 30% more damage for 6 seconds', 'Hurts 7 monsters in a large area. They take 40% more damage for 6 seconds'] },
 ];
 /** Like towers with one element. */
 export const SPELL_COST = [60, 120, 300];
@@ -147,12 +149,13 @@ export const SPELL_COOLDOWN = 60; // seconds
 /** A spell lies on the ground this long, and waits there for another element. */
 export const SPELL_SECONDS = 4;
 /**
- * Damage that one cast is worth, per level. Late in a game 1 gold in towers does about 13 damage per wave (bots). This is
- * 12% less for the same gold (60, 180, 480), with one cast every 60 seconds.
+ * Damage that one cast is worth, per level. Found with `npm run balance -- spells` and `wares`: a team with spells is about
+ * as strong as one that puts the same gold into towers, if its players combine; a little weaker if they do not.
  */
-export const SPELL_VALUE = [525, 1750, 5300];
+export const SPELL_VALUE = [460, 1500, 4500];
 export const BLAZE_SECONDS = 5;
-export const FROST_SLOW = 0.5, FROST_SECONDS = [3, 4, 5];
+/** Not more: slowing a part of a wave presses it together, and then it is harder to stop. */
+export const FROST_SLOW = 0.35, FROST_SECONDS = [1.5, 2, 2.5];
 export const WARDBANE_SECONDS = 8;
 export const HEX_WEAKEN = [0.2, 0.3, 0.4], HEX_SECONDS = 6;
 
@@ -179,7 +182,7 @@ export interface Blow {
 /** How long slows, weakening and auras of a blow last. */
 export const BLOW_SECONDS = 4, BLESSING_SECONDS = 10;
 /** What a combination adds, as a share of the value of both spells. */
-export const COMBINE_SHARE = 0.5;
+export const COMBINE_SHARE = 0.35;
 /** Two elements on the same ground become what the tower with both elements is called; in the order of `TOWERS`, from Steam on. */
 export const COMBINATIONS: Blow[] = [
   { text: 'Scalds and slows a group', limit: 10, share: 0.9, slow: 0.35 },
@@ -204,7 +207,7 @@ export const blowOf = (tower: number): Blow => COMBINATIONS[tower - ELEMENTS.len
 /** Not for sale: it wakes up when all three spells of a player are on the highest level. */
 export const CATACLYSM = 6;
 export const ALL_SPELLS = [...SPELLS.keys(), CATACLYSM];
-export const CATACLYSM_COOLDOWN = 150, CATACLYSM_RADIUS = 3.5, CATACLYSM_VALUE = 18000;
+export const CATACLYSM_COOLDOWN = 150, CATACLYSM_RADIUS = 3.5, CATACLYSM_VALUE = 12500;
 /** The seconds until it lands. */
 export const CATACLYSM_DELAY = 0.7;
 /** By the first element of the player. */
@@ -213,7 +216,7 @@ export const CATACLYSMS: (Blow & { name: string })[] = [
   { name: 'Flood', text: 'Stops 20 monsters for 2.5 seconds and slows them', limit: 20, share: 0.5, stun: 2.5, slow: 0.5 },
   { name: 'Earthquake', text: 'Crushes 5 monsters, ignores armour', limit: 5, share: 1, pierce: true },
   { name: 'Tornado', text: 'Tears at 25 monsters', limit: 25, share: 1.1 },
-  { name: 'Sunbeam', text: 'Burns a hole into the strongest monster', limit: 1, share: 0.8, strongest: true, pierce: true },
+  { name: 'Sunbeam', text: 'Burns a hole into the strongest monster', limit: 1, share: 1.1, strongest: true, pierce: true },
   { name: 'Black hole', text: '14 monsters take 40% more damage', limit: 14, share: 0.6, weaken: 0.4 },
 ];
 
@@ -318,14 +321,14 @@ export const PLAYER_SCALING: Record<MapSize, [players: number, factor: number][]
   16: [[6, 1.12], [12, 1.46], [16, 1.58]],
 };
 /**
- * The same for games with the cottage, because spells make the players stronger. On the two large maps bots would
- * need up to 8% more than this for an even game, but people do not cast every spell the moment it is ready.
+ * The same for games with the cottage, because spells make the players stronger. Bots get the same chance as without
+ * it. They cast every spell the moment it is ready; people do not, so for them it may be a little harder.
  */
 export const COTTAGE_SCALING: typeof PLAYER_SCALING = {
-  4: [[1, 0.68], [2, 1.08], [3, 1.34], [4, 1.51]],
-  8: [[2, 1.07], [4, 1.29], [6, 1.41], [8, 1.58]],
-  12: [[4, 1.19], [8, 1.54], [10, 1.67], [12, 1.79]],
-  16: [[6, 1.36], [12, 1.78], [16, 1.97]],
+  4: [[1, 0.7], [2, 1.13], [3, 1.37], [4, 1.56]],
+  8: [[2, 1.12], [4, 1.26], [6, 1.39], [8, 1.59]],
+  12: [[4, 1.25], [8, 1.51], [10, 1.68], [12, 1.77]],
+  16: [[6, 1.34], [12, 1.7], [16, 1.87]],
 };
 export function playerScaling(size: MapSize, players: number, cottage = false): number {
   const points = (cottage ? COTTAGE_SCALING : PLAYER_SCALING)[size];
