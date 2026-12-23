@@ -26,6 +26,8 @@ export interface Art {
   /** Like `glow`, but soft to the middle: for smoke and dust. */
   cloud: Texture;
   shard: Texture;
+  /** A small whirl of wind. */
+  gust: Texture;
   /** Ward around a creep, BUBBLE_TALL high. */
   bubble: Texture;
 }
@@ -90,6 +92,15 @@ export async function createArt(renderer: Renderer): Promise<Art> {
       g.circle(0, 0, 4).fill(0xffffff);
     }, new Rectangle(-16, -16, 32, 32)),
     cloud: draw((g) => { for (let r = 16; r > 0; r--) g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.075 }); }, new Rectangle(-16, -16, 32, 32)),
+    gust: draw((g) => {
+      for (const [width, alpha] of [[7, 0.22], [2.6, 1]]) {
+        for (let arm = 0; arm < 3; arm++) {
+          const points: number[] = [];
+          for (let i = 0; i <= 12; i++) { const a = (arm / 3) * Math.PI * 2 + i * 0.17, r = 3 + i * 1.15; points.push(Math.cos(a) * r, Math.sin(a) * r * 0.8); }
+          g.poly(points, false).stroke({ width, color: 0xffffff, alpha, cap: 'round', join: 'round' });
+        }
+      }
+    }, new Rectangle(-22, -20, 44, 40)),
     shard: draw((g) => g.poly([0, -4, 3, 0, 0, 4, -3, 0]).fill(0xffffff), new Rectangle(-4, -5, 8, 10)),
     bubble: draw((g) => {
       for (let i = 0; i < 9; i++) g.ellipse(0, 0, 19 - i, 24 - i).stroke({ width: 1.5, color: 0xa98cff, alpha: 0.3 * (1 - i / 9) ** 2 });

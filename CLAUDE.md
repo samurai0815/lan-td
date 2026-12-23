@@ -26,15 +26,9 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] The cottage in the treeline, Wardbane, Banish, one book per player (attack speed or range), six looks for Cataclysm
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
 - [x] New creeps (version 0.10.0): a family per element, a boss per element, and a last boss without one
-- [ ] Element spells instead of the four shop spells (branch `spells`), a stop after each step:
-  - [x] Try the fun: Blaze (fire) and Frost (water) with three levels, together they become Steam. Result: combining is fun.
-  - [x] One spell per element, all 15 combinations, Cataclysm as the reward; a window that explains the game
-  - [x] Balance (bots): a team with spells has 104 to 108% of the strength of one without the cottage, and wins as often
-    (48 to 64% against 43 to 61%). Combinations make the difference; a spell on its own is worth 91 to 104%.
-  - [ ] Open: is a level 3 spell satisfying in wave 20? It takes about 10% of the health of 8 monsters (Quake 20% of 4).
-    If not: fewer monsters, harder.
-  - [ ] Release as 0.11.0
-  - If the second step is not finished by the end of January, the playtest runs with 0.10.0.
+- [x] Element spells (version 0.11.0) instead of the four shop spells: one per element with three levels, all 15
+  combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
+  108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -48,6 +42,8 @@ To watch in the playtest:
 - Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
 - First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
 - Do people find out about combinations by themselves, and do they talk to each other to make them?
+- Is a level 3 spell satisfying in wave 20? It takes about 10% of the health of 8 monsters (Quake 20% of 4). If not:
+  fewer monsters, harder.
 - Does the last boss feel like a finale? Bots win about every second game against it.
 - Are 45 seconds enough to build before the first wave?
 

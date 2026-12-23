@@ -18,9 +18,9 @@ interface Ring { x: number; y: number; on?: Target; radius: number; color: numbe
 
 /** Beyond this the screen is full anyway. */
 const MAX_PARTICLES = 1500;
-type Style = 'orb' | 'beam' | 'bolt';
+type Style = 'orb' | 'beam' | 'bolt' | 'gust';
 const STYLE: Style[] = TOWERS.map((t) =>
-  t.splash || t.burn ? 'orb' : t.elements.includes(LIGHT) && !t.elements.includes(AIR) ? 'beam' : t.elements.includes(AIR) ? 'bolt' : 'orb');
+  t.splash || t.burn ? 'orb' : t.elements.includes(LIGHT) && !t.elements.includes(AIR) ? 'beam' : t.elements.includes(AIR) ? (t.elements.includes(LIGHT) ? 'bolt' : 'gust') : 'orb');
 const COLOR = TOWERS.map((t) => ELEMENTS[t.elements[0]].color);
 /** Trail of a shot: the second element, or a lighter shade of the only one. */
 const TRAIL = TOWERS.map((t) => (t.elements.length > 1 ? ELEMENTS[t.elements[1]].color : shade(ELEMENTS[t.elements[0]].color, 0.35)));
@@ -48,6 +48,11 @@ export class Effects {
   /** Returns when it hits. */
   shoot(kind: number, x1: number, y1: number, to: Target, now: number): number {
     const style = STYLE[kind], color = COLOR[kind];
+    if (style === 'gust') {
+      const sprite = this.sprite(this.art.gust, shade(color, 0.5)), life = 210;
+      this.shots.push({ sprite, x1, y1, to, arc: 9, born: now, life, kind });
+      return now + life;
+    }
     if (style !== 'orb') {
       this.beams.push({ x1, y1, to, color, born: now, life: style === 'beam' ? 170 : 130, jagged: style === 'bolt' });
       this.spark(to.x, to.y - to.lift, color, 2, now);
@@ -133,11 +138,20 @@ export class Effects {
           this.particle(this.art.glow, 0, -s.to.lift, 0, 0, color, now, 200, 1.76, 0.88, 0, s.to);
         }
         this.spark(x2, y2, color, splash ? 4 : 2, now);
+        if (STYLE[s.kind] === 'gust') this.rings.push({ x: 0, y: -s.to.lift, on: s.to, radius: 0.42, color: shade(color, 0.4), born: now, life: 220 });
         this.release(s.sprite);
         return false;
       }
       const x = s.x1 + (x2 - s.x1) * f, y = s.y1 + (y2 - s.y1) * f - s.arc * 4 * f * (1 - f);
       s.sprite.position.set(x, y);
+      if (STYLE[s.kind] === 'gust') {
+        s.sprite.rotation = (now - s.born) / 32;
+        s.sprite.scale.set(0.5 + 0.45 * f);
+        // Two threads of air that wind around its path
+        const side = 7 * Math.sin(f * 14);
+        if (this.particles.length < MAX_TRAIL) for (const e of [-1, 1]) this.particle(this.art.shard, x, y + e * side, 0, 0, shade(COLOR[s.kind], 0.55), now, 200, 0.8, -0.6, 0);
+        return true;
+      }
       if (this.particles.length < MAX_TRAIL) this.particle(this.art.glow, x, y, 0, -14, TRAIL[s.kind], now, 240, s.arc > 10 ? 0.75 : 0.5, -0.45, 0);
       return true;
     });
@@ -190,6 +204,7 @@ export class Effects {
     s.anchor.set(0.5);
     s.tint = color;
     s.alpha = 1;
+    s.rotation = 0;
     this.sprites.addChild(s);
     return s;
   }

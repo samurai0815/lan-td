@@ -10,6 +10,7 @@ Shown on the start screen. Newest version first.
 - A short introduction with cards before every game
 - The wizard's cottage is switched on by default, and it opens on every click
 - Spells explain themselves when you point at them
+- The Air and Blizzard towers shoot gusts of wind. Before, it was lightning
 
 ## 0.10.0 (22 December 2026)
 - Every element has its own monsters: 30 different ones, from fire raptors to ghosts of light
