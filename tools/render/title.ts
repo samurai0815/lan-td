@@ -1,13 +1,14 @@
-// The picture behind the title screen: the centre of the island at dusk, seen from close up.
+// The picture behind the title screen: the portal of a very small island at dusk, so that the forest is close.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FRAGMENT } from '../../client/vortex-shader.ts';
-import { DARK, EARTH, ELEMENTS, FIRE, LIGHT, WATER } from '../../shared/data.ts';
+import { AIR, ARMOURED, BOSS, DARK, FINAL_BOSS, FIRE, HEALER, LIGHT, NEUTRAL, RUNNER, SWARM, WALKER } from '../../shared/data.ts';
 import { createMap } from '../../shared/map.ts';
-import { actor } from './figures.ts';
+import { animal } from './animals.ts';
+import { creature } from './figures.ts';
 import { island } from './ground.ts';
 import { towards } from './parts.ts';
 import { runeStone, tower } from './towers.ts';
@@ -38,7 +39,7 @@ function sky(): THREE.Mesh {
 }
 
 export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<string> {
-  const map = createMap(4), scene = island(map), cx = map.cellX[map.centre], cz = map.cellY[map.centre];
+  const map = createMap(4, { turns: 1, width: 12 }), scene = island(map), cx = map.cellX[map.centre], cz = map.cellY[map.centre];
   /** Places as seen by the camera: to the right, and towards it. */
   const at = (right: number, near: number, y = 0) => new THREE.Vector3(cx + (right + near) / Math.SQRT2, y, cz + (near - right) / Math.SQRT2);
   // No crystals in front of the monsters
@@ -63,7 +64,7 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
   scene.add(sun, sun.target, back, back.target);
 
   for (const [kind, level, right, near] of [
-    [0, 2, -4.6, 3.6], [1, 2, 4.7, 3.7], [5, 2, -3.0, 0.6], [4, 2, 3.2, 0.5], [7, 2, -6.4, 0.2], [12, 2, 6.6, 0.3], [20, 2, -1.9, -3.2], [18, 2, 2.2, -3.2],
+    [0, 2, -4.6, 3.6], [1, 2, 4.7, 3.7], [5, 2, -4.9, 0.7], [4, 2, 3.2, 0.5], [7, 2, -6.9, 0.4], [12, 2, 6.6, 0.3], [20, 2, -1.9, -3.2], [18, 2, 2.2, -3.2],
   ]) {
     towards.camera = 0.25;
     const t = tower(kind, level, 0.1);
@@ -71,16 +72,32 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     t.position.copy(at(right, near));
     scene.add(t);
   }
-  const horde: [string, number, number, number, number, number, number][] = [ // model, height, element, right, near, turn, step
-    ['golem', 78, DARK, 0.2, 1.7, 0.05, 0.12], ['ghoul', 42, WATER, -1.7, 3.5, 0.2, 0.2], ['knight', 48, FIRE, 1.75, 3.3, -0.25, 0.1], ['wolf', 32, EARTH, -0.65, 5.0, 0.3, 0.3],
-    ['demon', 37, FIRE, 0.75, 5.0, -0.2, 0.4], ['shaman', 48, LIGHT, 2.5, 1.9, -0.3, 0.6], ['ghoul', 42, DARK, -2.3, 2.1, 0.3, 0.7],
+  const horde: [number, number, number, number, number, number][] = [ // kind, element, right, near, turn, step
+    [FINAL_BOSS, NEUTRAL, 0.1, 0.1, 0.05, 0.12], [BOSS, DARK, 2.7, 1.5, -0.3, 0.1],
+    [ARMOURED, DARK, -1.5, 4.4, 0.15, 0.2], [ARMOURED, FIRE, 1.35, 4.5, -0.2, 0.1], [HEALER, DARK, -2.5, 2.7, 0.3, 0.6], [RUNNER, FIRE, -0.1, 4.6, 0.35, 0.3],
+    [WALKER, DARK, -3.5, 1.7, 0.35, 0.7], [ARMOURED, LIGHT, 2.95, 3.6, -0.35, 0.3], [SWARM, AIR, -1.7, 1.9, 0.3, 0.2], [SWARM, AIR, 1.5, 2.3, -0.3, 0.6],
   ];
-  for (const [file, tall, element, right, near, turn, step] of horde) {
-    const c = await actor(file, ELEMENTS[element].color, tall);
+  for (const [kind, element, right, near, turn, step] of horde) {
+    const c = await creature(kind, element);
     c.walk(step);
     c.object.position.copy(at(right, near));
     c.object.rotation.y = Math.PI / 4 + turn;
+    if (kind === FINAL_BOSS) c.object.scale.multiplyScalar(0.92); // below the box for the name
     scene.add(c.object);
+  }
+
+  for (const [kind, right, near, turn, step] of [['fawn', 5.9, -4.4, 0.6, 0], ['fox', 4.4, -3.3, -0.5, 0.3], ['hare', -2.6, -3.6, 0.3, 0]] as const) {
+    const a = animal(kind, step);
+    a.position.copy(at(right, near));
+    a.rotation.y = Math.PI / 4 + turn;
+    a.scale.multiplyScalar(1.25);
+    scene.add(a);
+  }
+  // Lamps in front of the cottage and in the forest
+  for (const [right, near, high, color, power] of [[-5.0, -5.0, 1.8, 0xffb060, 8], [-9.5, -5, 2, 0x6fe0d0, 9], [3.6, -6, 1.6, 0x5fe8d8, 8], [7.2, -4.6, 1.4, 0xff7fd0, 9], [10, -4.5, 1.8, 0x7fb8ff, 9], [-2.6, -6.6, 1.8, 0x8fe08a, 7]]) {
+    const lamp = new THREE.PointLight(color, power, 6.5, 1.4);
+    lamp.position.copy(at(right, near, high));
+    scene.add(lamp);
   }
 
   const front = new THREE.PointLight(0xffc890, 14, 9, 1.5);

@@ -183,7 +183,8 @@
   @keyframes ember { 10% { opacity: .9; } 70% { opacity: .5; } 100% { opacity: 0; transform: translate(var(--drift), -75vh) scale(.3); } }
   #title h1 { position: relative; z-index: 1; margin: 6.5vh 0 0; font-size: min(8.2vw, 14vh); font-weight: 900; line-height: 1.05; filter: drop-shadow(0 .04em 0 #4a1d05) drop-shadow(0 .06em .12em #000c) drop-shadow(0 0 .35em #7a2bff90); }
   #title p { position: relative; z-index: 1; margin: .6vh 0 3vh; font: 600 min(2.1vw, 3.4vh) Cinzel, serif; color: #f3e6ff; text-shadow: 0 2px 6px #000, 0 0 16px #6a24ff; }
-  #version { position: absolute; right: 14px; bottom: 12px; z-index: 1; color: #d9cdf0; text-shadow: 0 1px 4px #000; }
+  #version, #credits { position: absolute; right: 14px; bottom: 12px; z-index: 1; color: #d9cdf0; text-shadow: 0 1px 4px #000; }
+  #credits { left: 14px; right: auto; bottom: 18px; }
   #version button { margin-left: 8px; }
   #changelog { width: min(640px, 90vw); max-height: 80vh; color: inherit; }
   #changelog[open] { display: flex; flex-direction: column; }
@@ -243,6 +244,7 @@
     <input id="name" maxlength="16" placeholder="Your name" autofocus required>
     <button class="main" disabled>Loading…</button>
   </form>
+  <div id="credits">by Karl L. and Claudia</div>
   <div id="version">v{{version}} <button id="news">Changelog</button></div>
 </div>
 <dialog id="changelog" class="panel">

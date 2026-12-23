@@ -156,10 +156,3 @@ export async function creature(kind: number, element: number): Promise<Figure> {
   const m = MODELS[kind][element];
   return prepare(await loadFigure(m), tall, { ...m, color });
 }
-
-/** Any model in any colour, for the title picture. */
-export async function actor(file: string, color: number, tall: number): Promise<Figure> {
-  if (file === 'golem') return prepare(golem(), tall, { color, dye: 0.72 });
-  const m = MODELS.flat().find((m) => m.file === file)!;
-  return prepare(await loadFigure(m), tall, { ...m, color });
-}

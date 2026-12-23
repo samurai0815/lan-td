@@ -48,8 +48,7 @@ function corners(turns: number, w: number): { inbound: Point[]; outbound: Point[
   return { inbound, outbound: outbound.reverse() };
 }
 
-export function createMap(size: MapSize): GameMap {
-  const { turns, width } = LAYOUT[size];
+export function createMap(size: MapSize, { turns, width } = LAYOUT[size]): GameMap {
   const { inbound, outbound } = corners(turns, width);
   const xs: number[] = [], ys: number[] = [];
   let centre = 0;
