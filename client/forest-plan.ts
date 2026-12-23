@@ -53,8 +53,10 @@ export function forest(map: GameMap): Plant[] {
         else add(pick(grove.low), px, py, 1 + size * 0.5);
         add('fern', px + 0.4, py + 0.4, 0.8 + size * 0.4);
       } else {
-        add(pick(grove.trees), px, py, 0.72 - row * 0.1 + size * 0.45);
-        if (dice < 0.45) add('pine', px + b, py - a, 0.6 + size * 0.5);
+        // Small clearings, so that single trees can be seen.
+        if (dice < 0.28) { add(pick(grove.low), px, py, 1 + size * 0.5); add('fern', px + b, py - a, 0.9 + size * 0.4); }
+        else add(pick(grove.trees), px, py, 0.7 - row * 0.08 + size * 0.45);
+        if (dice > 0.85) add('pine', px + b, py - a, 0.6 + size * 0.4);
       }
     }
   }
