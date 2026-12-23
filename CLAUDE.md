@@ -93,7 +93,8 @@ Use these words in code, texts and discussions. Where players read another word,
 - **last boss**: the Walking Citadel in wave 25, element **neutral**. Its **guards** are walkers of all elements.
 - **track**: the path. **Inbound** leads from the **entrance** (orange gate) to the centre, **outbound** back to the **exit** (blue gate).
 - **portal** (vortex): the centre, where inbound becomes outbound.
-- **ward**: absorbs most of the damage on the inbound track; the portal takes it away.
+- **ward**: absorbs most of the damage on the inbound track; the portal takes it away. Shown as a purple ring on the ground,
+  because a bubble never fitted all shapes of creeps.
 - **plot**: the building area of one player. 0 is the outermost.
 - **element**: fire, water, earth, air, light, dark. Each beats one other. Every wave has one, every player collects three.
 - **single / dual tower**: made of one or two elements. **Level** 1 to 3; in code 0 to 2.

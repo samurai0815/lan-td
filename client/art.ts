@@ -32,10 +32,10 @@ export interface Art {
   wing: Texture;
   /** A small whirl of wind. */
   gust: Texture;
-  /** Ward around a creep, BUBBLE_TALL high. */
-  bubble: Texture;
+  /** The ward of a creep: a ring on the ground with the radius WARD_RING, seen from above. */
+  ward: Texture;
 }
-export const BUBBLE_TALL = 48;
+export const WARD_RING = 40;
 
 const load = async (name: string): Promise<Texture> => {
   const t = await Assets.load<Texture>(`/assets/${name}.webp`);
@@ -108,10 +108,19 @@ export async function createArt(renderer: Renderer): Promise<Art> {
       }
     }, new Rectangle(-22, -20, 44, 40)),
     shard: draw((g) => g.poly([0, -4, 3, 0, 0, 4, -3, 0]).fill(0xffffff), new Rectangle(-4, -5, 8, 10)),
-    bubble: draw((g) => {
-      for (let i = 0; i < 9; i++) g.ellipse(0, 0, 19 - i, 24 - i).stroke({ width: 1.5, color: 0xa98cff, alpha: 0.3 * (1 - i / 9) ** 2 });
-      g.ellipse(0, 18, 15, 6).stroke({ width: 1.5, color: 0xd9ccff, alpha: 0.7 }); // rune ring on the ground
-      g.moveTo(-14, -14).quadraticCurveTo(-9, -22, 0, -23).stroke({ width: 1.8, color: 0xffffff, alpha: 0.5, cap: 'round' });
-    }, new Rectangle(-22, -28, 44, 56)),
+    ward: draw((g) => {
+      const R = WARD_RING;
+      g.circle(0, 0, R).fill({ color: 0x6a22ff, alpha: 0.3 });
+      for (let i = 1; i <= 9; i++) g.circle(0, 0, R).stroke({ width: i * 3, color: 0x8a2cff, alpha: 0.17 });
+      g.circle(0, 0, R).stroke({ width: 4.5, color: 0xb060ff });
+      // Three brighter arms that grow thicker, so that one sees it turn like the portal
+      for (let arm = 0; arm < 3; arm++) {
+        const to = (arm / 3) * Math.PI * 2 + 1.5;
+        for (let i = 0; i < 10; i++) {
+          const from = to - 1.5 + i * 0.13;
+          g.moveTo(Math.cos(from) * R, Math.sin(from) * R).arc(0, 0, R, from, to).stroke({ width: 1.5 + i * 0.5, color: 0xf4e4ff, alpha: 0.28, cap: 'round' });
+        }
+      }
+    }, new Rectangle(-WARD_RING - 16, -WARD_RING - 16, 2 * WARD_RING + 32, 2 * WARD_RING + 32)),
   };
 }

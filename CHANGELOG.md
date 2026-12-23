@@ -2,6 +2,9 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.12.2 (23 December 2026)
+- The ward is now a glowing purple ring on the ground around the monster, no longer a bubble
+
 ## 0.12.1 (23 December 2026)
 - When a monster gets out, the lives it costs float up at the exit, and the heart at the top shakes
 - With fewer than 10 lives the heart turns red and beats

@@ -86,19 +86,19 @@ export class Effects {
     this.rings.push({ x, y, radius, color, born: now, life });
   }
 
-  /** A ward breaks into pieces that fall down. */
-  shatter(on: Target, tall: number, now: number): void {
-    for (let i = 0; i < 12 && this.particles.length < MAX_PARTICLES; i++) {
-      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * tall * 0.38, y = Math.sin(a) * tall * 0.52 - tall / 2;
-      this.particle(this.art.shard, on.x + x, on.y + y, x * 3.4, y * 1.2 + tall * 0.2, i % 3 ? 0xb99cff : 0xffffff, now, 420 + Math.random() * 200, 1.7, -1, 330);
+  /** The ring of a ward, `wide` pixels to each side, breaks into pieces that fly up and fall down. */
+  shatter(on: Target, wide: number, now: number): void {
+    for (let i = 0; i < 14 && this.particles.length < MAX_PARTICLES; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * wide, y = (Math.sin(a) * wide) / 2;
+      this.particle(this.art.shard, on.x + x, on.y + y, x * 2.6, y * 2.6 - 60 - Math.random() * 50, i % 3 ? 0xb478ff : 0xffffff, now, 420 + Math.random() * 200, 1.7, -1, 330);
     }
   }
 
-  /** Splinters fly back together to a ward. They move with the creep. */
-  mend(on: Target, tall: number, now: number): void {
+  /** Splinters fly back together to a ring. They move with the creep. */
+  mend(on: Target, wide: number, now: number): void {
     for (let i = 0; i < 10 && this.particles.length < MAX_PARTICLES; i++) {
-      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * tall * 0.38, y = Math.sin(a) * tall * 0.52, t = MEND_MS / 1000;
-      this.particle(this.art.shard, x * 2.4, y * 2.4 - tall / 2, (-x * 1.4) / t, (-y * 1.4) / t, 0xb99cff, now, MEND_MS, 0.7, 1, 0, on);
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4, x = Math.cos(a) * wide, y = (Math.sin(a) * wide) / 2, t = MEND_MS / 1000;
+      this.particle(this.art.shard, x * 2.4, y * 2.4, (-x * 1.4) / t, (-y * 1.4) / t, 0xb478ff, now, MEND_MS, 0.7, 1, 0, on);
     }
   }
 

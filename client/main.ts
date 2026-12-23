@@ -8,7 +8,7 @@ import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
   type Phase,
 } from '../shared/protocol.ts';
-import { BUBBLE_TALL, createArt, creepLift, crownHeight, uploadCreeps } from './art.ts';
+import { createArt, creepLift, crownHeight, uploadCreeps, WARD_RING } from './art.ts';
 import { Effects, MEND_MS, type Target } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
@@ -50,7 +50,10 @@ const spells = new Spells(things, art, effects);
 // Names of the towers in the showcase
 const names = new Container();
 const powers = new Powers(art, effects, (name, x, y) => { if (!showcase && onScreen(x, y)) play(name, { pan: side(x), gap: 90, vary: 0.1 }); });
-world.addChild(terrain.layer, spells.ground, powers.ground, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, gates.air, names);
+/** The rings of the wards, on the ground under all creeps. Squeezed as a whole, so that each ring can turn. */
+const wards = new Container();
+wards.scale.y = 0.5;
+world.addChild(terrain.layer, spells.ground, powers.ground, wards, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, gates.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -156,7 +159,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   for (const s of towerLights.values()) s.destroy();
   towerLights.clear();
   for (const c of corpses.splice(0)) c.sprite.destroy();
-  for (const c of creeps.values()) c.sprite.destroy();
+  for (const c of creeps.values()) { c.sprite.destroy(); c.ring.destroy(); }
   creeps.clear();
   m.towers.forEach(setTower);
   for (const l of names.removeChildren()) l.destroy();
@@ -845,7 +848,7 @@ function shake(length: number, delay = 0): void {
   shakeUntil = shakeFrom + length;
   forest.startle(performance.now());
 }
-interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
+interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; /** Its ward and how far that reaches to each side, in pixels. */ ring: Sprite; wide: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
   speed: number; hitAt: number;
 }
@@ -913,12 +916,10 @@ function drawCreeps(m: GameMap, now: number): void {
     const look = CREEP_LOOKS[kind][element];
     let c = creeps.get(id);
     if (!c) {
-      const bubble = new Sprite(art.bubble), size = (look.tall - look.low + 6) / BUBBLE_TALL, wide = look.long ? size * 1.5 : size;
-      bubble.anchor.set(0.5);
-      const lift = creepLift(kind, element);
-      bubble.y = -lift;
-      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift, look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity, burnsUntil: 0 };
-      c.sprite.addChild(bubble);
+      const ring = new Sprite(art.ward);
+      ring.anchor.set(0.5);
+      wards.addChild(ring);
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind, element), look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, ring, wide: look.tall * (look.long ? 0.62 : 0.4) + 6, warded: !!to.warded[i], wardAt: -Infinity, burnsUntil: 0 };
       if (showcase) c.sprite.addChild(c.name = nameTag(creepName(kind, element), 0, 9, 9));
       creeps.set(id, c);
       if (dist < 1.5) throughGate(gates.entrance, c, now);
@@ -936,15 +937,17 @@ function drawCreeps(m: GameMap, now: number): void {
       c.warded = warded;
       c.wardAt = now;
       const broken = !warded && wardedAt(kind, element, dist, m.centre, m.cellX.length - 1); // by a spell, not because it ends here
-      if (broken) effects.shatter(c, look.tall, now);
-      else if (warded) effects.mend(c, look.tall, now);
+      if (broken) effects.shatter(c, c.wide, now);
+      else if (warded) effects.mend(c, c.wide, now);
       if ((broken || warded) && onScreen(x, ground)) play(broken ? 'ward-breaks' : 'ward-returns', { pan: side(x), gap: 90, vary: 0.2 });
     }
     // It swells and bursts, or grows from nothing.
     const changed = Math.min(1, (now - c.wardAt) / (warded ? MEND_MS : 160)), swell = warded ? 1.35 - 0.35 * changed : 1 + 0.45 * changed;
-    c.bubble.visible = warded || changed < 1;
-    c.bubble.alpha = warded ? changed : 1 - changed;
-    c.bubble.scale.set(c.bubbleWide * swell, c.bubbleTall * swell);
+    c.ring.visible = warded || changed < 1;
+    c.ring.position.set(x, ground * 2);
+    c.ring.rotation = now / 600 + id;
+    c.ring.alpha = s.alpha * (warded ? changed * (0.88 + 0.12 * Math.sin(now / 260 + id)) : 1 - changed);
+    c.ring.scale.set((c.wide / WARD_RING) * swell);
     if (spells.ignites(id, s.x, s.y, now)) c.burnsUntil = now + BLAZE_SECONDS * 1000;
     if (now < c.burnsUntil && Math.random() < 0.35) effects.flame(s.x, s.y - c.lift, 0.45 + CREEPS[kind].radius * 0.6, now);
     s.tint = now < c.burnsUntil ? 0xffb070 : to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
@@ -997,6 +1000,7 @@ function drawCreeps(m: GameMap, now: number): void {
     }
     if (c.dist >= end) throughGate(gates.exit, c, now);
     c.sprite.destroy({ children: true });
+    c.ring.destroy();
     creeps.delete(id);
   }
   drawnAt = now;
