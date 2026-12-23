@@ -30,7 +30,7 @@ export type ClientMessage =
   | { t: 'learn'; spell: number }
   /** The next level of a book. */
   | { t: 'study'; book: Book }
-  /** Tile coordinates, not rounded. */
+  /** Tile coordinates, not rounded. The level (1 to 3) counts only in the sandbox; elsewhere it is the one that was bought. */
   | { t: 'cast'; spell: number; x: number; y: number; level: number }
   // Only in the sandbox, for everyone.
   | { t: 'spawn'; kind: number; element: number; wave: number; count: number; portal: boolean }
@@ -46,8 +46,10 @@ export interface PlayerView {
   canChange: boolean;
   /** Damage dealt and enabled so far. */
   score: number;
-  /** Per spell: seconds until it can be cast, or -1 if not learned. */
+  /** Level of every spell, Cataclysm last; 0 = not learned. */
   spells: number[];
+  /** Seconds until each can be cast again. */
+  waits: number[];
   book: { kind: Book; level: number } | null;
 }
 
@@ -60,7 +62,7 @@ export type ServerMessage =
   | { t: 'sold'; id: number }
   /** Sandbox: this wave was sent. */
   | { t: 'wave'; wave: number }
-  /** Happens at this server tick. The element decides how a cataclysm looks. */
+  /** Happens at this server tick. The element decides what a cataclysm does. `level` counts from 0. */
   | { t: 'cast'; spell: number; element: number; player: number; x: number; y: number; level: number; tick: number }
   /** Two spells became one, named after a tower. */
   | { t: 'combine'; tower: number; players: [number, number]; x: number; y: number; radius: number; tick: number }

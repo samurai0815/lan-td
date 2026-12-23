@@ -1,6 +1,6 @@
 // Six looks for the same spell, one for each element: meteor, flood, earthquake, tornado, sunbeam, black hole.
 import { Container, Graphics, Mesh, MeshGeometry, Shader, Sprite } from 'pixi.js';
-import { CATACLYSM, ELEMENTS, SPELLS } from '../shared/data.ts';
+import { CATACLYSM_RADIUS, ELEMENTS } from '../shared/data.ts';
 import type { Art } from './art.ts';
 import type { Effects } from './effects.ts';
 import { PRECISE, VERTEX } from './vortex-shader.ts';
@@ -16,7 +16,7 @@ interface Look {
   /** False when it is over. */
   after(age: number, now: number): boolean;
 }
-const R = SPELLS[CATACLYSM].radius, W = R * CIRCLE_W, H = R * CIRCLE_H, TURN = Math.PI * 2;
+const R = CATACLYSM_RADIUS, W = R * CIRCLE_W, H = R * CIRCLE_H, TURN = Math.PI * 2;
 /** A random place in the circle. */
 const inside = (share = 1): [number, number] => { const a = Math.random() * TURN, r = share * Math.sqrt(Math.random()); return [Math.cos(a) * r * W, Math.sin(a) * r * H]; };
 const ease = (f: number): number => 1 - (1 - Math.max(0, Math.min(1, f))) ** 3;

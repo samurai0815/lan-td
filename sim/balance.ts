@@ -50,7 +50,7 @@ const reports: Record<string, () => Promise<void>> = {
       const plots: number[][] = Array.from({ length: size }, () => []);
       for (const x of r) for (const [p, share] of x.plots) plots[p].push(share);
       console.log('  contribution by plot, outside to inside: ' + plots.map((p) => (p.length ? pct(mean(p)) : '   -')).join(' '));
-      if (wares) console.log(`  spells did ${pct(mean(r.map((x) => x.magic)))} of the damage; casts per player: ` + SPELLS.map((s, i) => `${s.name} ${mean(r.map((x) => x.casts[i])).toFixed(1)}`).join(', '));
+      if (wares) console.log(`  spells did ${pct(mean(r.map((x) => x.magic)))} of the damage; casts per player: ` + [...SPELLS.map((s) => s.name), 'Cataclysm'].map((name, i) => `${name} ${mean(r.map((x) => x.casts[i])).toFixed(1)}`).join(', ') + `, combinations ${mean(r.map((x) => x.combined)).toFixed(1)}`);
       console.log(`  best player ${pct(mean(r.map((x) => x.spread[0])))}, weakest ${pct(mean(r.map((x) => x.spread[1])))} of the average`);
     });
   },

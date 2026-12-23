@@ -18,7 +18,7 @@
 | Click a player in the list | give 50 gold |
 | Drag or arrow keys, mouse wheel, minimap | move, zoom, jump |
 | Space | switch between your own plot and the whole map |
-| B, then Q W E R | wizard's cottage, and its spells (if switched on) |
+| B, then Q W E R | wizard's cottage, and your spells |
 | F | show frame rate and server load |
 
 Your plot is yellow. Green plots are unclaimed and open to everyone.
@@ -178,23 +178,72 @@ Over all 25 waves that is about **6,600 gold per player**, including the 200 you
 
 ## The wizard's cottage
 
-An extra that the host switches on in the lobby. Click the house between the trees, or press B, to buy spells with
-your gold. A spell is yours for the rest of the game: press its key, then click anywhere on the map.
+Click the house between the trees, or press B, to buy spells with your gold. The host can switch it off in the lobby.
+
+**Every element you choose brings its own spell**: Q for your first element, W for the second, E for the third. Press the
+key, then click anywhere on the map. Each has three levels, and you can buy them as soon as you have the gold. A
+spell returns after 60 seconds.
 
 <!-- spells -->
-| Spell | Key | From wave | Price | Again after | What it does |
-| --- | --- | ---: | ---: | ---: | --- |
-| **Frost** | Q | 3 | 60 | 40 s | Ice that slows up to 12 monsters at a time by half, for 4 seconds |
-| **Wardbane** | W | 9 | 120 | 60 s | Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them |
-| **Banish** | E | 15 | 150 | 90 s | Sends up to 5 monsters back to the entrance, but no bosses, and nobody twice |
-| **Cataclysm** | R | 20 | 750 | 150 s | The power of your first element takes 60% of the health of up to 12 monsters (bosses 5%) |
+| Element | Spell | Level 1 (60 gold) | Level 2 (120 gold) | Level 3 (300 gold) |
+| --- | --- | --- | --- | --- |
+| Fire | **Blaze** | Sets 3 monsters on fire | Sets 5 monsters on fire | Sets 8 monsters on fire in a large area |
+| Water | **Frost** | Slows one monster by half | Slows 5 monsters by half | Slows 12 monsters by half in a large area |
+| Earth | **Quake** | A heavy blow for 2 monsters, ignores armour | A heavy blow for 3 monsters, ignores armour | A heavy blow for 4 monsters, ignores armour |
+| Air | **Banish** | Sends one monster back to the entrance. No bosses, nobody twice | Sends 3 monsters back to the entrance. No bosses, nobody twice | Sends 6 monsters back to the entrance. No bosses, nobody twice |
+| Light | **Wardbane** | Breaks the ward of 2 monsters for 8 seconds | Breaks the ward of 6 monsters for 8 seconds | Breaks the ward of 14 monsters for 8 seconds, in a large area |
+| Dark | **Hex** | 2 monsters take 20% more damage from everything | 6 monsters take 30% more damage from everything | 12 monsters take 40% more damage from everything, in a large area |
 <!-- end -->
 
-- With the cottage, monsters have 10 to 20% more health in groups of 10 and more, so that the chance to win stays about the same.
-- **The ward does not weaken spells.** Cataclysm does the same damage on the way in and on the way out.
+- A spell lies on the ground for 4 seconds and catches monsters that walk into it, until it has enough.
+- **The ward does not weaken spells.** They do the same on the way in and on the way out.
+- For the same gold, towers do a little more damage. But spells work anywhere, and they combine.
 - **Wardbane** is best where many towers can shoot at the same time, so tell the others before you cast it.
 - **Banish** is for the last moment before the exit. Used too early it only wastes the one time it works on a monster.
-- **Cataclysm** looks different for every player: it takes the power of the first element you picked.
+
+### Combinations
+
+**Two different elements on the same ground combine**, also with the spell of a teammate. While you aim, you see the
+spells that wait for a partner. Every spell combines only once. The list below is for those who don't want to
+find out for themselves.
+
+<!-- combinations -->
+| Elements | Becomes | What it does |
+| --- | --- | --- |
+| Fire + Water | **Steam** | Scalds and slows a group |
+| Fire + Earth | **Magma** | Burns a few monsters badly |
+| Fire + Air | **Wildfire** | Burns many monsters in a very large area |
+| Fire + Light | **Sunlance** | Hits the 3 strongest, ignores armour |
+| Fire + Dark | **Hellfire** | A huge explosion |
+| Water + Earth | **Swamp** | Holds a group in the mud |
+| Water + Air | **Blizzard** | Slows many monsters in a very large area |
+| Water + Light | **Wellspring** | Towers there shoot faster for 10 seconds |
+| Water + Dark | **Abyss** | Drags the strongest monster into the deep |
+| Earth + Air | **Sandstorm** | A group takes 25% more damage |
+| Earth + Light | **Crystal** | Towers there hit harder for 10 seconds |
+| Earth + Dark | **Tomb** | Stuns a group, but no bosses |
+| Air + Light | **Lightning** | Jumps across very many monsters |
+| Air + Dark | **Plague** | Damage over time for a group, stops healing |
+| Light + Dark | **Eclipse** | The 4 strongest take 40% more damage |
+<!-- end -->
+
+### Cataclysm
+
+R. You cannot buy it: it wakes up when all three of your spells are on level 3. What it does depends on the **first**
+element you chose. It returns after 150 seconds.
+
+<!-- cataclysms -->
+| First element | Cataclysm | What it does |
+| --- | --- | --- |
+| Fire | **Meteor** | Sets 14 monsters on fire |
+| Water | **Flood** | Stops 20 monsters for 2.5 seconds and slows them |
+| Earth | **Earthquake** | Crushes 5 monsters, ignores armour |
+| Air | **Tornado** | Tears at 25 monsters |
+| Light | **Sunbeam** | Burns a hole into the strongest monster |
+| Dark | **Black hole** | 14 monsters take 40% more damage |
+<!-- end -->
+
+### Books
 
 You can also study **one** book. It improves all your towers, and you cannot change your mind later.
 

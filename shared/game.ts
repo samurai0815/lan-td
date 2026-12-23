@@ -1,11 +1,12 @@
 // The complete game rules, without network, graphics or clock. The server and
 // the balance bots both drive this class.
 import {
-  available, BANISH, BANISH_LIMIT, BLAZE_SECONDS, BOOK_COST, CHILL, CHILL_SECONDS, combination, COMBINE_SHARE, elementFactor, FIRE, SPELL_SECONDS, SPELL_VALUE, STEAM_SLOW, STEAM_SLOW_SECONDS, bossCount, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_DELAY, CATACLYSM_LIMIT, CATACLYSM_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DIFFICULTY, WARDBANE, WARDBANE_LIMIT, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, HEAL_RADIUS,
-  FROST, FROST_LIMIT, FROST_SECONDS, FROST_SLOW, HEAL_SHARE, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, playerScaling,
+  AIR, available, BLAZE_SECONDS, BLESSING_SECONDS, BLOW_SECONDS, blowOf, BOOK_COST, bossCount, bookBonus, BURN_SECONDS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_DELAY, CATACLYSM_RADIUS, CATACLYSM_VALUE, CATACLYSMS,
+  combination, COMBINE_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DARK, DIFFICULTY, EARTH, elementFactor, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, FIRE, FROST_SECONDS, FROST_SLOW, HEAL_RADIUS, HEAL_SHARE,
+  HEX_SECONDS, HEX_WEAKEN, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, LIGHT, NEUTRAL, PICK_WAVES, playerScaling, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, WATER,
   SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
-  waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Book, type Difficulty, type TargetMode,
+  waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Aura, type Blow, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
 import { BUILD, createMap, type GameMap, type MapSize } from './map.ts';
 import type { Phase } from './protocol.ts';
@@ -16,7 +17,7 @@ interface Source { owner: number; credit: number }
 export interface Creep {
   id: number; wave: number; kind: number; element: number; hp: number; maxHp: number; dist: number; bounty: number;
   slow: number; slowUntil: number; slowBy: Source | null;
-  weaken: number; weakenUntil: number; weakenBy: Tower | null;
+  weaken: number; weakenUntil: number; weakenBy: Source | null;
   stunUntil: number;
   /** Without its ward until then. */
   bareUntil: number;
@@ -34,22 +35,25 @@ export interface Tower {
   /** Track cells in range: furthest along first, and nearest to the tower first. */
   cells: number[];
   nearCells: number[];
-  damageAura: { bonus: number; by: Tower } | null;
-  speedAura: { bonus: number; by: Tower } | null;
+  damageAura: { bonus: number; by: Source } | null;
+  speedAura: { bonus: number; by: Source } | null;
 }
 export interface Player {
   name: string; gold: number; plot: number; online: boolean; elements: number[];
   /** Credit of all this player's towers, over the game and since the last payout. */
   score: number; waveScore: number;
-  /** Per spell: the tick from which it can be cast again, or -1 if not learned. */
+  /** Level of every element's spell; 0 = not learned. */
   spells: number[];
+  /** The tick from which each spell can be cast again, Cataclysm included. */
+  ready: number[];
   book: { kind: Book; level: number } | null;
 }
 
 const ticks = (seconds: number) => Math.round(seconds * TICKS_PER_SECOND);
 /** A spell on the ground. */
 interface Cast {
-  spell: number; level: number; by: Source; x: number; y: number; radius: number; cells: number[]; at: number; until: number;
+  /** The element, or CATACLYSM; then `element` says which one. */
+  spell: number; element: number; level: number; by: Source; x: number; y: number; radius: number; cells: number[]; at: number; until: number;
   /** Creeps it has caught. */
   hit: Set<Creep>;
   combined: boolean;
@@ -103,6 +107,8 @@ export class Game {
   private contributionPool = 0;
   /** Spells that are at work, or about to be. */
   private spells: Cast[] = [];
+  /** Places where towers are better for a while. */
+  private blessings: { type: Aura; bonus: number; by: Source; x: number; y: number; radius: number; until: number }[] = [];
   /** Spells that combined; the server takes them out and tells everyone. */
   combinations: Combination[] = [];
   /** What a player who was there from the start has earned so far. */
@@ -139,7 +145,7 @@ export class Game {
     const taken = new Set(this.players.map((p) => p.plot));
     const plot = plotOrder(this.map.size).find((p) => !taken.has(p))!;
     const gold = START_GOLD + this.earned * LATE_JOIN_SHARE;
-    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0, spells: SPELLS.map(() => (this.sandbox ? 0 : -1)), book: null }) - 1;
+    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0, spells: SPELLS.map(() => 0), ready: [...SPELLS, CATACLYSM].map(() => 0), book: null }) - 1;
   }
 
   start(): void {
@@ -165,10 +171,10 @@ export class Game {
     return PICK_WAVES.filter((w) => this.wave >= w).length - this.players[player].elements.length;
   }
 
-  /** The first element may be swapped as long as the player owns no tower. */
+  /** The first element may be swapped as long as the player owns no tower and no spell. */
   canChangeElement(player: number): boolean {
     return this.players[player].elements.length === 1 && this.openPicks(player) <= 0
-      && ![...this.towers.values()].some((t) => t.owner === player);
+      && !this.players[player].spells.some(Boolean) && ![...this.towers.values()].some((t) => t.owner === player);
   }
 
   pick(player: number, element: number): boolean {
@@ -198,10 +204,18 @@ export class Game {
 
   // ---- spells
 
+  /** 0 = not learned, up to 3. In the sandbox everyone knows everything. */
+  spellLevel(player: number, spell: number): number {
+    const { elements, spells } = this.players[player];
+    if (spell !== CATACLYSM) return this.sandbox ? SPELL_COST.length : spells[spell] ?? 0;
+    return this.sandbox || (elements.length === PICK_WAVES.length && elements.every((e) => spells[e] === SPELL_COST.length)) ? 1 : 0;
+  }
+
+  /** The next level of the spell of an own element. */
   learn(player: number, spell: number): boolean {
-    const type = SPELLS[spell], { spells } = this.players[player];
-    if (!type || !this.cottage || !this.open || spells[spell] !== -1 || this.wave < type.wave || !this.pay(player, type.cost)) return false;
-    spells[spell] = this.tick;
+    const { elements, spells } = this.players[player], cost = SPELL_COST[spells[spell]];
+    if (!this.cottage || this.sandbox || !this.open || !elements.includes(spell) || cost === undefined || !this.pay(player, cost)) return false;
+    spells[spell]++;
     return true;
   }
 
@@ -215,87 +229,101 @@ export class Game {
     return true;
   }
 
-  /** Casts a spell anywhere on the map. */
-  cast(player: number, spell: number, x: number, y: number, level = 0): boolean {
-    const type = SPELLS[spell], { spells } = this.players[player], { dim } = this.map;
-    if (!type || !this.open || spells[spell] === -1 || spells[spell] > this.tick || !(x >= 0 && y >= 0 && x < dim && y < dim)) return false;
-    const radius = type.levels ? type.levels.radius[level] : type.radius;
-    if (!radius) return false;
+  /** Casts a spell anywhere on the map. Only the sandbox asks for a certain level or cataclysm. */
+  cast(player: number, spell: number, x: number, y: number, wish?: { level: number; element: number }): Omit<Cast, 'cells' | 'by' | 'hit'> | null {
+    const { ready, elements } = this.players[player], { dim } = this.map, level = (this.sandbox && wish && spell !== CATACLYSM ? wish.level : this.spellLevel(player, spell)) - 1;
+    const radius = spell === CATACLYSM ? CATACLYSM_RADIUS : SPELLS[spell]?.radius[level];
+    if (!this.cottage || !this.open || level < 0 || !radius || ready[spell] > this.tick || !(x >= 0 && y >= 0 && x < dim && y < dim)) return null;
+    const element = spell !== CATACLYSM ? spell : this.sandbox && wish && CATACLYSMS[wish.element] ? wish.element : elements[0] ?? 0;
     // No waiting in the sandbox.
-    if (!this.sandbox) spells[spell] = this.tick + ticks(type.cooldown);
-    const at = this.tick + (spell === CATACLYSM ? ticks(CATACLYSM_DELAY) : 1);
-    const seconds = type.levels ? SPELL_SECONDS : spell === FROST ? FROST_SECONDS : 0;
-    this.spells.push({ spell, level, by: { owner: player, credit: 0 }, x, y, radius, cells: cellsInRange(this.map, x, y, radius), at, until: at + ticks(seconds), hit: new Set(), combined: false });
-    return true;
+    if (!this.sandbox) ready[spell] = this.tick + ticks(spell === CATACLYSM ? CATACLYSM_COOLDOWN : SPELL_COOLDOWN);
+    const at = this.tick + (spell === CATACLYSM ? ticks(CATACLYSM_DELAY) : 1), until = at + (spell === CATACLYSM ? 0 : ticks(SPELL_SECONDS));
+    const cast = { spell, element, level, by: { owner: player, credit: 0 }, x, y, radius, cells: cellsInRange(this.map, x, y, radius), at, until, hit: new Set<Creep>(), combined: false };
+    this.spells.push(cast);
+    return cast;
   }
 
-  /** Seconds until a spell can be cast, or -1 if it is not learned. */
+  /** Seconds until a spell can be cast. */
   spellWait(player: number, spell: number): number {
-    const at = this.players[player].spells[spell];
-    return at === -1 ? -1 : Math.max(0, Math.ceil((at - this.tick) / TICKS_PER_SECOND));
+    return Math.max(0, Math.ceil((this.players[player].ready[spell] - this.tick) / TICKS_PER_SECOND));
   }
+
+  /** Spells on the ground that still wait for another element. */
+  get waiting(): readonly Cast[] { return this.spells.filter((s) => s.spell !== CATACLYSM && !s.combined && s.at <= this.tick); }
 
   private workSpells(): void {
-    const { centre } = this.map;
     for (const s of this.spells) {
       if (this.tick < s.at) continue;
-      // The cells are sorted: those closest to the exit come first.
-      const reached = s.cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0);
-      if (SPELLS[s.spell].levels) {
-        this.touch(s, reached);
-        if (this.tick === s.at && !s.combined) this.combine(s);
-      }
-      if (s.spell === FROST) for (const c of reached.slice(0, FROST_LIMIT)) this.slow(s.by, c, FROST_SLOW, 0.25);
-      if (s.spell === CATACLYSM) {
-        for (const c of reached.slice(0, CATACLYSM_LIMIT)) this.deal(s.by, c, c.maxHp * (isBoss(c.kind) ? CATACLYSM_BOSS_SHARE * this.bossPart(c) : CATACLYSM_SHARE));
-      }
-      if (s.spell === WARDBANE) {
-        for (const c of reached.filter((c) => c.dist < centre).slice(0, WARDBANE_LIMIT)) c.bareUntil = this.tick + ticks(WARDBANE_SECONDS);
-      }
-      if (s.spell === BANISH) {
-        for (const c of reached.filter((c) => !isBoss(c.kind) && !c.banished).slice(0, BANISH_LIMIT)) {
-          c.dist = 0;
-          c.banished = true;
-        }
-      }
+      if (s.spell === CATACLYSM) { this.blow([s.by], [s.element], CATACLYSMS[s.element], CATACLYSM_VALUE, 0, s.x, s.y, s.radius); continue; }
+      this.touch(s);
+      if (this.tick === s.at && !s.combined) this.combine(s);
     }
     this.spells = this.spells.filter((s) => this.tick < s.until);
+    if (this.blessings.some((b) => b.until <= this.tick)) {
+      this.blessings = this.blessings.filter((b) => b.until > this.tick);
+      this.updateAuras();
+    }
   }
 
+  /** The cells are sorted: those closest to the exit come first. */
+  private alive(cells: number[]): Creep[] { return cells.flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0); }
+
   /** Every creep that steps on it is caught once, until the spell has enough. */
-  private touch(s: Cast, reached: Creep[]): void {
-    const { limit } = SPELLS[s.spell].levels!;
-    for (const c of reached) {
-      if (s.hit.size >= limit[s.level]) return;
+  private touch(s: Cast): void {
+    const { by, level, element } = s, limit = SPELLS[element].limit[level];
+    for (const c of this.alive(s.cells)) {
+      if (s.hit.size >= limit) return;
       if (s.hit.has(c)) continue;
+      if (element === LIGHT && (c.dist >= this.map.centre || c.bareUntil > this.tick)) continue;
+      if (element === AIR && (isBoss(c.kind) || c.banished)) continue;
       s.hit.add(c);
-      if (s.spell === CHILL) this.slow(s.by, c, FROST_SLOW, CHILL_SECONDS[s.level]);
-      else {
-        const amount = (SPELL_VALUE[s.level] / limit[s.level]) * spellFactor(c, FIRE);
-        // The last part is dealt before it ends, wherever this tick lies between two.
-        c.burns.push({ by: s.by, perSecond: amount / BLAZE_SECONDS, until: this.tick + ticks(BLAZE_SECONDS) - BURN_TICKS });
+      const damage = (SPELL_VALUE[level] / limit) * elementFactor(element, c.element);
+      switch (element) {
+        case FIRE: this.ignite(by, c, damage * armourOf(c)); break;
+        case WATER: this.slow(by, c, FROST_SLOW, FROST_SECONDS[level]); break;
+        case EARTH: this.deal(by, c, damage); break;
+        case AIR: c.dist = 0; c.banished = true; break;
+        case LIGHT: c.bareUntil = this.tick + ticks(WARDBANE_SECONDS); break;
+        case DARK: this.weaken(by, c, HEX_WEAKEN[level], HEX_SECONDS); break;
       }
     }
   }
 
   /** Looks for another element on the same ground. Everyone's spells count, but each combines only once. */
   private combine(s: Cast): void {
-    const type = SPELLS[s.spell].levels!;
-    const other = this.spells.find((o) => {
-      const levels = SPELLS[o.spell].levels;
-      return levels && !o.combined && o.at <= this.tick && levels.element !== type.element && Math.hypot(o.x - s.x, o.y - s.y) <= Math.max(o.radius, s.radius);
-    });
-    if (!other) return;
-    const b = SPELLS[other.spell].levels!;
-    s.combined = other.combined = true;
-    const x = (s.x + other.x) / 2, y = (s.y + other.y) / 2, radius = Math.max(s.radius, other.radius), limit = Math.max(type.limit[s.level], b.limit[other.level]);
-    const damage = (COMBINE_SHARE * (SPELL_VALUE[s.level] + SPELL_VALUE[other.level])) / limit;
-    this.combinations.push({ tower: combination(type.element, b.element), players: [other.by.owner, s.by.owner], x, y, radius, tick: this.tick });
-    const caught = cellsInRange(this.map, x, y, radius).flatMap((cell) => this.byCell[cell]).filter((c) => c.hp > 0).slice(0, limit);
-    for (const c of caught) {
-      this.slow(s.by, c, STEAM_SLOW, STEAM_SLOW_SECONDS);
-      for (const [by, element] of [[other.by, b.element], [s.by, type.element]] as const) this.deal(by, c, (damage / 2) * spellFactor(c, element));
+    const { waiting } = this, o = waiting.slice(0, waiting.indexOf(s)).find((o) => o.element !== s.element && Math.hypot(o.x - s.x, o.y - s.y) <= Math.max(o.radius, s.radius));
+    if (!o) return;
+    s.combined = o.combined = true;
+    const tower = combination(o.element, s.element), blow = blowOf(tower), x = (s.x + o.x) / 2, y = (s.y + o.y) / 2;
+    const radius = Math.max(s.radius, o.radius) * (blow.wide ?? 1);
+    this.combinations.push({ tower, players: [o.by.owner, s.by.owner], x, y, radius, tick: this.tick });
+    this.blow([o.by, s.by], [o.element, s.element], blow, COMBINE_SHARE * (SPELL_VALUE[s.level] + SPELL_VALUE[o.level]), Math.min(s.level, o.level), x, y, radius);
+  }
+
+  /** `value` is the damage if it hits as many as it can. Several casters share it. */
+  private blow(by: Source[], elements: number[], blow: Blow, value: number, level: number, x: number, y: number, radius: number): void {
+    if (blow.aura) {
+      this.blessings.push({ type: blow.aura.type, bonus: blow.aura.bonus[level], by: by[0], x, y, radius, until: this.tick + ticks(BLESSING_SECONDS) });
+      this.updateAuras();
+      return;
     }
+    const near = this.alive(cellsInRange(this.map, x, y, radius));
+    if (blow.strongest) near.sort((a, b) => b.hp - a.hp);
+    for (const c of near.slice(0, blow.limit)) {
+      if (blow.slow) this.slow(by[0], c, blow.slow, BLOW_SECONDS);
+      if (blow.stun) this.stun(c, blow.stun);
+      by.forEach((source, i) => {
+        const damage = ((value * blow.share) / blow.limit / by.length) * elementFactor(elements[i], c.element) * (blow.pierce ? 1 : armourOf(c));
+        if (blow.burn) this.ignite(source, c, damage); else this.deal(source, c, damage);
+      });
+      // Last, so that it does not raise the damage of this blow.
+      if (blow.weaken) this.weaken(by.at(-1)!, c, blow.weaken, BLOW_SECONDS);
+    }
+  }
+
+  private ignite(by: Source, c: Creep, damage: number): void {
+    // The last part is dealt before it ends, wherever this tick lies between two.
+    c.burns.push({ by, perSecond: damage / BLAZE_SECONDS, until: this.tick + ticks(BLAZE_SECONDS) - BURN_TICKS });
   }
 
   // ---- towers
@@ -390,6 +418,10 @@ export class Game {
         if (Math.hypot(by.x - t.x, by.y - t.y) > range) continue;
         const key = aura!.type === 'damage' ? 'damageAura' : 'speedAura', bonus = aura!.bonus[by.level];
         if (bonus > (t[key]?.bonus ?? 0)) t[key] = { bonus, by };
+      }
+      for (const { type, bonus, by, x, y, radius } of this.blessings) {
+        const key = type === 'damage' ? 'damageAura' : 'speedAura';
+        if (Math.hypot(x - t.x, y - t.y) <= radius && bonus > (t[key]?.bonus ?? 0)) t[key] = { bonus, by };
       }
     }
   }
@@ -643,15 +675,20 @@ export class Game {
       if (i === -1) c.burns.push(burn); else c.burns[i] = burn;
     }
     if (type.slow) this.slow(t, c, type.slow[t.level], SLOW_SECONDS);
-    // A weaker effect never replaces a stronger one that is still active.
-    if (type.weaken && (c.weakenUntil <= this.tick || type.weaken[t.level] >= c.weaken)) {
-      c.weaken = type.weaken[t.level];
-      c.weakenUntil = this.tick + ticks(WEAKEN_SECONDS);
-      c.weakenBy = t;
-    }
-    if (type.stun && !boss && c.stunUntil + ticks(STUN_IMMUNITY_SECONDS) <= this.tick) {
-      c.stunUntil = this.tick + ticks(type.stun[t.level]);
-    }
+    if (type.weaken) this.weaken(t, c, type.weaken[t.level], WEAKEN_SECONDS);
+    if (type.stun) this.stun(c, type.stun[t.level]);
+  }
+
+  private stun(c: Creep, seconds: number): void {
+    if (!isBoss(c.kind) && c.stunUntil + ticks(STUN_IMMUNITY_SECONDS) <= this.tick) c.stunUntil = this.tick + ticks(seconds);
+  }
+
+  /** A weaker effect never replaces a stronger one that is still active. */
+  private weaken(by: Source, c: Creep, share: number, seconds: number): void {
+    if (c.weakenUntil > this.tick && share < c.weaken) return;
+    c.weaken = share;
+    c.weakenUntil = this.tick + ticks(seconds);
+    c.weakenBy = by;
   }
 
   /** A weaker slow never replaces a stronger one that is still active. */
@@ -732,7 +769,7 @@ export class Game {
 }
 
 /** Spells ignore the ward, but not armour. */
-const spellFactor = (c: Creep, element: number): number => elementFactor(element, c.element) * (c.kind === ARMOURED ? ARMOUR : 1);
+const armourOf = (c: Creep): number => (c.kind === ARMOURED ? ARMOUR : 1);
 
 export function cellsInRange(map: GameMap, x: number, y: number, range: number): number[] {
   const cells: number[] = [];

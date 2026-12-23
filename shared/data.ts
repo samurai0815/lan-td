@@ -125,53 +125,97 @@ export const available = (kind: number, elements: number[]): boolean =>
 
 // ---- spells of the wizard's cottage
 
+/** Spells have the numbers of their elements. Everything in arrays is per level. */
 export interface SpellType {
-  name: string; text: string;
-  /** Key on the keyboard. */
-  key: string;
-  /** On sale from this wave. */
-  wave: number;
-  cost: number;
-  cooldown: number; // seconds
-  radius: number; // tiles
-  /** Only spells that belong to an element and have levels. */
-  levels?: { element: number; radius: number[]; limit: number[]; text: string[] };
+  name: string;
+  text: string[];
+  radius: number[]; // tiles
+  /** Creeps that one cast catches. */
+  limit: number[];
 }
-export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3, BLAZE = 4, CHILL = 5;
 export const SPELLS: SpellType[] = [
-  { name: 'Frost', text: 'Ice that slows up to 12 monsters at a time by half, for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
-  { name: 'Wardbane', text: 'Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 120, cooldown: 60, radius: 2.5 },
-  { name: 'Banish', text: 'Sends up to 5 monsters back to the entrance, but no bosses, and nobody twice', key: 'e', wave: 15, cost: 150, cooldown: 90, radius: 2.5 },
-  { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (bosses 5%)', key: 'r', wave: 20, cost: 750, cooldown: 150, radius: 3.5 },
-  // First step of the new spells: one per element, three levels, and two of them combine. Only in the sandbox so far.
-  { name: 'Blaze', text: '', key: 'q', wave: Infinity, cost: Infinity, cooldown: 60, radius: 3.5, levels: { element: FIRE, radius: [1.5, 2.5, 3.5], limit: [3, 5, 8],
-    text: ['Sets 3 monsters on fire', 'Sets 5 monsters on fire', 'Sets 8 monsters on fire in a large area'] } },
-  { name: 'Frost', text: '', key: 'w', wave: Infinity, cost: Infinity, cooldown: 60, radius: 3.5, levels: { element: WATER, radius: [1.2, 2.5, 3.5], limit: [1, 5, 12],
-    text: ['Slows one monster by half', 'Slows 5 monsters by half', 'Slows 12 monsters by half in a large area'] } },
+  { name: 'Blaze', radius: [1.5, 2.5, 3.5], limit: [3, 5, 8], text: ['Sets 3 monsters on fire', 'Sets 5 monsters on fire', 'Sets 8 monsters on fire in a large area'] },
+  { name: 'Frost', radius: [1.2, 2.5, 3.5], limit: [1, 5, 12], text: ['Slows one monster by half', 'Slows 5 monsters by half', 'Slows 12 monsters by half in a large area'] },
+  { name: 'Quake', radius: [1.2, 1.8, 2.5], limit: [2, 3, 4], text: ['A heavy blow for 2 monsters, ignores armour', 'A heavy blow for 3 monsters, ignores armour', 'A heavy blow for 4 monsters, ignores armour'] },
+  { name: 'Banish', radius: [1.2, 1.8, 2.5], limit: [1, 3, 6], text: ['Sends one monster back to the entrance. No bosses, nobody twice', 'Sends 3 monsters back to the entrance. No bosses, nobody twice', 'Sends 6 monsters back to the entrance. No bosses, nobody twice'] },
+  { name: 'Wardbane', radius: [1.5, 2.5, 3.5], limit: [2, 6, 14], text: ['Breaks the ward of 2 monsters for 8 seconds', 'Breaks the ward of 6 monsters for 8 seconds', 'Breaks the ward of 14 monsters for 8 seconds, in a large area'] },
+  { name: 'Hex', radius: [1.5, 2.5, 3.5], limit: [2, 6, 12], text: ['2 monsters take 20% more damage from everything', '6 monsters take 30% more damage from everything', '12 monsters take 40% more damage from everything, in a large area'] },
 ];
-/** The spells of a game: the sandbox tries out the new ones, together with Cataclysm. */
-export const spellsOf = (sandbox: boolean): number[] => (sandbox ? [BLAZE, CHILL, CATACLYSM] : [FROST, WARDBANE, BANISH, CATACLYSM]);
+/** Like towers with one element. */
+export const SPELL_COST = [60, 120, 300];
+export const SPELL_COOLDOWN = 60; // seconds
+/** A spell lies on the ground this long, and waits there for another element. */
+export const SPELL_SECONDS = 4;
 /**
  * Damage that one cast is worth, per level. Late in a game 1 gold in towers does about 13 damage per wave (bots). This is
- * 12% less for the same gold (60, 180, 480), with one cast every 60 seconds. Estimates until the bots play with it.
+ * 12% less for the same gold (60, 180, 480), with one cast every 60 seconds.
  */
 export const SPELL_VALUE = [525, 1750, 5300];
-/** Elements lie on the ground this long, and wait there for another one. */
-export const SPELL_SECONDS = 4;
 export const BLAZE_SECONDS = 5;
-/** Per level: how long the slow lasts. */
-export const CHILL_SECONDS = [3, 4, 5];
-/** What a combination adds, as a share of the value of both spells. More than a quarter, because it takes two and good timing. Estimate. */
+export const FROST_SLOW = 0.5, FROST_SECONDS = [3, 4, 5];
+export const WARDBANE_SECONDS = 8;
+export const HEX_WEAKEN = [0.2, 0.3, 0.4], HEX_SECONDS = 6;
+
+/** What happens to the creeps under a combination or a cataclysm. */
+export interface Blow {
+  text: string;
+  /** Creeps it hits. */
+  limit: number;
+  /** Share of the full damage; less if it does something else as well. */
+  share: number;
+  /** Chooses those with the most health, not those closest to the exit. */
+  strongest?: boolean;
+  pierce?: boolean;
+  /** The damage comes over `BLAZE_SECONDS` and stops healing. */
+  burn?: boolean;
+  slow?: number;
+  weaken?: number;
+  stun?: number; // seconds, not bosses
+  /** Towers there become better instead: bonus per level. */
+  aura?: { type: Aura; bonus: number[] };
+  /** Factor on the radius. */
+  wide?: number;
+}
+/** How long slows, weakening and auras of a blow last. */
+export const BLOW_SECONDS = 4, BLESSING_SECONDS = 10;
+/** What a combination adds, as a share of the value of both spells. */
 export const COMBINE_SHARE = 0.5;
-export const STEAM_SLOW = 0.35, STEAM_SLOW_SECONDS = 2;
-/** Two elements on the same ground become what the tower with both elements is called. */
+/** Two elements on the same ground become what the tower with both elements is called; in the order of `TOWERS`, from Steam on. */
+export const COMBINATIONS: Blow[] = [
+  { text: 'Scalds and slows a group', limit: 10, share: 0.9, slow: 0.35 },
+  { text: 'Burns a few monsters badly', limit: 5, share: 1.1, burn: true },
+  { text: 'Burns many monsters in a very large area', limit: 14, share: 1.1, burn: true, wide: 1.4 },
+  { text: 'Hits the 3 strongest, ignores armour', limit: 3, share: 1, strongest: true, pierce: true },
+  { text: 'A huge explosion', limit: 14, share: 1.1, wide: 1.5 },
+  { text: 'Holds a group in the mud', limit: 12, share: 0.6, slow: 0.6 },
+  { text: 'Slows many monsters in a very large area', limit: 16, share: 0.8, slow: 0.4, wide: 1.4 },
+  { text: 'Towers there shoot faster for 10 seconds', limit: 0, share: 0, aura: { type: 'speed', bonus: [0.25, 0.4, 0.6] }, wide: 1.4 },
+  { text: 'Drags the strongest monster into the deep', limit: 1, share: 0.9, strongest: true },
+  { text: 'A group takes 25% more damage', limit: 12, share: 0.6, weaken: 0.25 },
+  { text: 'Towers there hit harder for 10 seconds', limit: 0, share: 0, aura: { type: 'damage', bonus: [0.25, 0.4, 0.6] }, wide: 1.4 },
+  { text: 'Stuns a group, but no bosses', limit: 8, share: 0.6, stun: 1.5 },
+  { text: 'Jumps across very many monsters', limit: 24, share: 1.1, wide: 1.3 },
+  { text: 'Damage over time for a group, stops healing', limit: 10, share: 1.1, burn: true },
+  { text: 'The 4 strongest take 40% more damage', limit: 4, share: 0.6, strongest: true, pierce: true, weaken: 0.4 },
+];
 export const combination = (a: number, b: number): number => TOWERS.findIndex((t) => t.elements.length === 2 && a !== b && t.elements.includes(a) && t.elements.includes(b));
-export const FROST_SECONDS = 4, FROST_SLOW = 0.5, FROST_LIMIT = 12;
-export const WARDBANE_SECONDS = 8, WARDBANE_LIMIT = 12;
-/** Holding up the front of a wave a little makes it denser, and then it is harder to stop. So it is all the way back or nothing. */
-export const BANISH_LIMIT = 5;
-/** Share of the maximum health, how many creeps it hits, and the time until it lands. The ward does not weaken it. */
-export const CATACLYSM_SHARE = 0.6, CATACLYSM_BOSS_SHARE = 0.05, CATACLYSM_LIMIT = 12, CATACLYSM_DELAY = 0.7;
+export const blowOf = (tower: number): Blow => COMBINATIONS[tower - ELEMENTS.length];
+
+/** Not for sale: it wakes up when all three spells of a player are on the highest level. */
+export const CATACLYSM = 6;
+export const ALL_SPELLS = [...SPELLS.keys(), CATACLYSM];
+export const CATACLYSM_COOLDOWN = 150, CATACLYSM_RADIUS = 3.5, CATACLYSM_VALUE = 18000;
+/** The seconds until it lands. */
+export const CATACLYSM_DELAY = 0.7;
+/** By the first element of the player. */
+export const CATACLYSMS: (Blow & { name: string })[] = [
+  { name: 'Meteor', text: 'Sets 14 monsters on fire', limit: 14, share: 1.1, burn: true },
+  { name: 'Flood', text: 'Stops 20 monsters for 2.5 seconds and slows them', limit: 20, share: 0.5, stun: 2.5, slow: 0.5 },
+  { name: 'Earthquake', text: 'Crushes 5 monsters, ignores armour', limit: 5, share: 1, pierce: true },
+  { name: 'Tornado', text: 'Tears at 25 monsters', limit: 25, share: 1.1 },
+  { name: 'Sunbeam', text: 'Burns a hole into the strongest monster', limit: 1, share: 0.8, strongest: true, pierce: true },
+  { name: 'Black hole', text: '14 monsters take 40% more damage', limit: 14, share: 0.6, weaken: 0.4 },
+];
 
 /** Each player may study one book, which improves all their towers. Values per level. */
 export type Book = 'speed' | 'range';

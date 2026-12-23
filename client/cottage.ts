@@ -5,7 +5,7 @@ import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
 import type { Effects } from './effects.ts';
 import { COTTAGE } from './sheets.ts';
-import { HALF_H, screenX, screenY } from './view.ts';
+import { screenX, screenY } from './view.ts';
 
 /** Screen pixels per tile of height, for things in the rendered pictures. */
 const HEIGHT = 32 * Math.SQRT2 * Math.cos(Math.PI / 6);
@@ -39,13 +39,13 @@ export class Cottage {
 
   place({ cottage }: GameMap): void {
     this.x = screenX(cottage.x, cottage.y);
-    this.y = screenY(cottage.x, cottage.y) + HALF_H; // the middle of the tile
-    this.halo.position.set(this.x, this.y - 44);
+    this.y = screenY(cottage.x, cottage.y);
+    this.halo.position.set(this.x, this.y - 28);
     this.windows.forEach((s, i) => s.position.set(...this.at(COTTAGE.windows[i])));
   }
 
   /** Whether a point of the world is on the house. */
-  contains(x: number, y: number): boolean { return Math.abs(x - this.x) < 52 && y < this.y + 20 && y > this.y - 150; }
+  contains(x: number, y: number): boolean { return Math.abs(x - this.x) < 52 && y < this.y + 36 && y > this.y - 134; }
 
   /** `news`: there is something the player can buy now. */
   animate(now: number, open: boolean, news: boolean): void {
@@ -63,7 +63,10 @@ export class Cottage {
     const pulse = 0.5 + 0.5 * Math.sin(now / 420);
     this.halo.scale.set(9 + pulse);
     this.halo.alpha = news ? 0.22 + 0.2 * pulse : 0;
-    if (open && Math.random() < 0.05) this.effects.ember(...this.at([COTTAGE.kettle[0], 0.3, COTTAGE.kettle[2]]), 0x7dff6a, now);
-    if (news && Math.random() < 0.12) this.effects.ember(this.x + (Math.random() - 0.5) * 80, this.y - Math.random() * 90, 0xffe08a, now);
+    if (open && Math.random() < 0.05) { // the brew bubbles
+      const [kx, ky] = this.at([COTTAGE.kettle[0], 0.31, COTTAGE.kettle[2]]);
+      this.effects.ember(kx + (Math.random() - 0.5) * 7, ky, 0x7dff6a, now);
+    }
+    if (news && Math.random() < 0.12) this.effects.ember(this.x + (Math.random() - 0.5) * 80, this.y + 16 - Math.random() * 90, 0xffe08a, now);
   }
 }

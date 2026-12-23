@@ -27,13 +27,10 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
 - [x] New creeps (version 0.10.0): a family per element, a boss per element, and a last boss without one
 - [ ] Element spells instead of the four shop spells (branch `spells`), a stop after each step:
-  - [x] Try the fun: Blaze (fire) and Frost (water) with three levels, together they become Steam. Only in the sandbox.
-    Waiting for a test with two players. If combining is no fun: back to four shop spells with levels.
-  - [ ] One spell per element, on Q, W, E in the order in which a player chose the elements. Water: Frost. Air: Banish.
-    Light: Wardbane. New: fire burns, earth hits hard and ignores armour, dark curses. All 15 pairs combine and do what
-    the tower with these two elements does. Bought in the cottage for 60, 120, 300 gold, from the start of the game.
-    R is Cataclysm: not for sale, but the reward for three spells on level 3; its look follows the first element.
-  - [ ] Bots cast and combine; balance with and without the cottage; guide; load test
+  - [x] Try the fun: Blaze (fire) and Frost (water) with three levels, together they become Steam. Result: combining is fun.
+  - [x] One spell per element, all 15 combinations, Cataclysm as the reward; a window that explains the game
+  - [ ] Balance with and without the cottage. Bots already cast and combine, but almost never earn Cataclysm.
+    Open: is a level 3 spell satisfying in wave 20, or should it hit fewer monsters harder?
   - If the second step is not finished by the end of January, the playtest runs with 0.10.0.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
@@ -46,8 +43,8 @@ To watch in the playtest:
 - Groups of 8 and more rarely lose lives before wave 18 (bots). Too easy for too long?
 - Swamp and Water are strong; Hellfire, Plague, Dark, Tomb and Wildfire are weak per gold.
 - Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
-- First game without the cottage, second with it. Then decide what the party gets.
-- With the cottage, bots win more often in groups of 10 and more, because they cast at every chance. Do people, too?
+- First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
+- Do people find out about combinations by themselves, and do they talk to each other to make them?
 - Does the last boss feel like a finale? Bots win about every second game against it.
 - Are 45 seconds enough to build before the first wave?
 
@@ -63,9 +60,12 @@ To watch in the playtest:
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |
 | Pictures rendered in advance from 3D models | looks good and still runs at 60 fps with 500 creeps |
-| Spells cost normal gold, everyone can buy the same | tower or spell is a real decision; no perks that earn gold, because the first buyer would run away |
+| Spells cost normal gold | tower or spell is a real decision; no perks that earn gold, because the first buyer would run away |
 | The cottage can be switched off in the lobby | the game must work without it if it is no fun or breaks the balance |
-| Spells hit a limited number, and bosses only a little | otherwise twelve players clicking together delete every boss |
+| Spells hit a limited number | otherwise they get better and better with more players |
+| One spell per own element, in the order chosen, for sale from the start; only gold limits them | the choice of elements matters more, and nobody has to learn six spells |
+| Cataclysm cannot be bought: it is the reward for three spells on level 3 | a goal to work for; its value has to be counted into the price of the three spells |
+| Neither the window at the start nor the shop tells what combinations do, not even that a certain one exists | finding out together is the fun; the full list is in the guide |
 | Spells combine where they overlap, also between players, but each only once | the best reason to talk to each other; without the limit 16 players together would delete every wave |
 | Spells do fixed damage, about 12% less than towers for the same gold | a share of the health grew with the waves for free: Cataclysm was worth two to four times its price. Less than towers, because they work everywhere |
 | Spells ignore the ward | the same spell must do the same everywhere, or it feels broken |
@@ -91,11 +91,14 @@ Use these words in code, texts and discussions. Where players read another word,
 - **aura tower** (support): Wellspring and Crystal. Never shoots, strengthens towers in range.
 - **splash**, **burn** (damage over time), **slow**, **weaken** (takes more damage), **stun**, **pierce** (ignores armour): what a hit can do.
 - **credit / contribution**: damage a tower made possible, including its share for slows, weakening and auras. Decides the 25%.
-- **spell**: bought once in the **cottage** (shop), then cast with a cooldown anywhere on the map. The ward does not weaken spells.
-- **Frost** slows, **Wardbane** takes the ward for a few seconds, **Banish** sends back to the entrance, **Cataclysm** does the big damage
-  (same rules for everyone, but its look depends on the player's first element).
-- **element spell**: belongs to one element and has three levels. Its area lies on the ground for a few seconds.
-- **combination**: two element spells on the same ground. Named after the tower with both elements, like Steam.
+- **spell**: belongs to an element, has three levels bought in the **cottage** (shop), and is cast with a cooldown anywhere on the
+  map. It lies on the ground for a few seconds. The ward does not weaken it.
+- **Blaze** (fire) burns, **Frost** (water) slows, **Quake** (earth) hits hard, **Banish** (air) sends back to the entrance,
+  **Wardbane** (light) takes the ward for a few seconds, **Hex** (dark) weakens.
+- **combination**: two spells of different elements on the same ground. Named after the tower with both elements, like Steam.
+- **Cataclysm**: the big one, on R, when all three spells of a player are on level 3. The first element decides what it does.
+- **blow**: what a combination or a cataclysm does, all at once. **Blessing**: a blow that makes towers better for a while.
+- **intro**: the window with cards that explains the game in the lobby.
 - **book**: a permanent bonus for all towers of a player, attack speed or range. Only one per player, three levels.
 - **lives**: shared by all. **Bounty**: gold for one kill.
 - **showcase** ("Test mode"): shows everything at once. **Sandbox**: free building, creeps on demand. Both need `--test`.

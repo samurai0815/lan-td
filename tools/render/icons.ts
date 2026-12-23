@@ -170,6 +170,29 @@ const SYMBOLS: Record<string, () => THREE.Group> = {
     tip.rotation.z = Math.PI + 0.55;
     return g;
   },
+  blaze() { // three tongues of fire
+    const g = new THREE.Group();
+    for (const [x, y, size, color, z] of [[-0.44, -0.24, 0.62, 0xe8420e, -0.2], [0.44, -0.2, 0.66, 0xe8420e, -0.2], [0, 0.06, 1.02, 0xff6a1a, 0], [0.02, -0.16, 0.62, 0xffb030, 0.2], [0.03, -0.32, 0.34, 0xfff0a0, 0.4]]) part(g, flame, glow(color), x, y, z).scale.setScalar(size);
+    return g;
+  },
+  quake() { // rock breaks out of the ground
+    const g = new THREE.Group(), rock = shiny(0xb98a52, { flatShading: true, emissiveIntensity: 0.12 }), dark = shiny(0x7d5a34, { flatShading: true, emissiveIntensity: 0.1 });
+    for (const [x, y, wide, tall, lean, back] of [[0, 0.14, 0.27, 1.5, 0.05, 0], [-0.36, -0.08, 0.23, 1.05, 0.38, 0], [0.36, -0.06, 0.23, 1.1, -0.36, 0], [-0.62, -0.3, 0.17, 0.62, 0.75, 1], [0.62, -0.3, 0.17, 0.62, -0.75, 1]]) {
+      const s = part(g, new THREE.ConeGeometry(wide, tall, 5), back ? dark : rock, x, y, back ? -0.2 : 0.1);
+      s.rotation.z = lean;
+    }
+    part(g, cutout((s) => s.moveTo(-0.85, -0.5).lineTo(-0.5, -0.36).lineTo(-0.2, -0.46).lineTo(0.1, -0.34).lineTo(0.4, -0.46).lineTo(0.85, -0.42).lineTo(0.6, -0.72).lineTo(-0.6, -0.72).lineTo(-0.85, -0.5), 0.1), matte(0x4a3420), 0, 0, 0.3);
+    return g;
+  },
+  hex() { // an evil eye
+    const g = new THREE.Group(), rim = shiny(0x7a35d8, { emissiveIntensity: 0.4 });
+    part(g, cutout((s) => s.moveTo(-0.8, 0).quadraticCurveTo(0, 0.86, 0.8, 0).quadraticCurveTo(0, -0.86, -0.8, 0), 0.05), rim, 0, -0.04, -0.1);
+    part(g, cutout((s) => s.moveTo(-0.58, 0).quadraticCurveTo(0, 0.6, 0.58, 0).quadraticCurveTo(0, -0.6, -0.58, 0), 0.05), glow(0x1a0a2c), 0, -0.04, 0.05);
+    part(g, ball(0.27).scale(1, 1, 0.4), glow(0xd070ff), 0, -0.04, 0.2);
+    part(g, ball(0.2).scale(0.36, 1.1, 0.4), glow(0x12041f), 0, -0.04, 0.36);
+    for (const x of [-0.46, 0, 0.46]) part(g, new THREE.ConeGeometry(0.09, 0.32, 8), rim, x, x ? 0.5 : 0.66, 0).rotation.z = -x * 0.9;
+    return g;
+  },
   speed() { return book(0xc8442e, (g) => { part(g, cutout((s) => s.moveTo(0.12, 0.46).lineTo(-0.26, -0.04).lineTo(-0.02, -0.04).lineTo(-0.12, -0.46).lineTo(0.26, 0.08).lineTo(0.02, 0.08).lineTo(0.12, 0.46), 0.05), shiny(0xffe066), 0.06, 0, 0.2); }); },
   range() { return book(0x2f6fc4, (g) => {
     part(g, cutout((s) => s.moveTo(-0.42, 0).quadraticCurveTo(0, 0.42, 0.42, 0).quadraticCurveTo(0, -0.42, -0.42, 0), 0.05), shiny(0xf4f0e0), 0.06, 0, 0.2);

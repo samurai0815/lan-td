@@ -1,11 +1,12 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, BANISH, beats, BLAZE, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CHILL, spellsOf, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
-  SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
+  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
+  SPELL_COOLDOWN, SPELL_COST, SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
 import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
+  type Phase,
 } from '../shared/protocol.ts';
 import { BUBBLE_TALL, createArt, creepLift, crownHeight, uploadCreeps } from './art.ts';
 import { Effects, MEND_MS, type Target } from './effects.ts';
@@ -18,6 +19,7 @@ import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
 import { Gates } from './gates.ts';
+import { showIntro } from './intro.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
 import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
@@ -84,6 +86,8 @@ let building = -1; // tower kind being placed
 let selected = -1; // tower id
 let casting = -1; // spell being aimed
 let shopOpen = false;
+/** Phase of the last state; empty at first. */
+let introducedIn: Phase | '' = '';
 let changingElement = false;
 let hover: { x: number; y: number } | null = null;
 /** Where the mouse is on the screen. */
@@ -313,7 +317,7 @@ function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = casting = -1; updateBar(); return; }
   if (button !== 0 || !state || !map) return;
   if (casting >= 0) {
-    send({ t: 'cast', spell: casting, level: spellLevel, ...groundAt(px, py) });
+    send({ t: 'cast', spell: casting, level: sandboxLevel, ...groundAt(px, py) });
     casting = -1;
     updateBar();
     return;
@@ -338,12 +342,12 @@ const PAN: Record<string, [number, number]> = { ArrowLeft: [80, 0], ArrowRight: 
 addEventListener('keydown', (e) => {
   if (!map || e.target instanceof HTMLInputElement) return;
   const kind = buildable()[Number(e.key) - 1];
-  const spell = spellsOf(sandbox).find((i) => SPELLS[i].key === e.key.toLowerCase()) ?? -1;
+  const pressedKey = e.key.toLowerCase(), spell = spellKeys().find(([k]) => k === pressedKey)?.[1];
   if (kind !== undefined) { building = building === kind ? -1 : kind; selected = casting = -1; }
-  else if (spell >= 0 && hasCottage()) aim(spell);
-  else if (e.key.toLowerCase() === 'b' && hasCottage()) shopOpen = !shopOpen;
+  else if (pressedKey === 's' && selected >= 0) send({ t: 'sell', id: selected });
+  else if (spell !== undefined && hasCottage()) aim(spell);
+  else if (pressedKey === 'b' && hasCottage()) shopOpen = !shopOpen;
   else if (e.key === 'u' && selected >= 0) send({ t: 'upgrade', id: selected });
-  else if (e.key === 's' && selected >= 0) send({ t: 'sell', id: selected });
   else if (e.key === 't' && selected >= 0) nextMode();
   else if (e.key === 'Escape') { building = selected = casting = -1; changingElement = shopOpen = false; updatePick(); }
   else if (e.key === 'n' && showcase) names.visible = namesShown = !namesShown;
@@ -398,55 +402,70 @@ function describe(kind: number, level: number, owner = me): string {
 }
 
 const hasCottage = (): boolean => !!state && state.cottage && state.phase === 'running' && !showcase;
+/** Q, W, E: the spells of the own elements, in the order they were chosen; R: Cataclysm. The sandbox has all of them. */
+function spellKeys(): [key: string, spell: number][] {
+  const own = sandbox ? ELEMENTS.map((_, i) => i) : state?.players[me].elements ?? [];
+  return [...own.map((e, i): [string, number] => ['qweasd'[i], e]), ['r', CATACLYSM]];
+}
+/** Sandbox: the level at which spells are cast, 1 to 3. */
+let sandboxLevel = 3;
+const levelOf = (spell: number): number => (sandbox && spell !== CATACLYSM ? sandboxLevel : state!.players[me].spells[spell]);
+const radiusOf = (spell: number): number => (spell === CATACLYSM ? CATACLYSM_RADIUS : SPELLS[spell].radius[levelOf(spell) - 1]);
 /** Picks a spell to cast with the next click. */
 function aim(spell: number): void {
-  const wait = state!.players[me].spells[spell];
-  if (wait === -1) shopOpen = true;
-  casting = wait === 0 && casting !== spell ? spell : -1;
+  const wait = state!.players[me].waits[spell], known = levelOf(spell) > 0;
+  if (!known) shopOpen = true;
+  casting = known && wait === 0 && casting !== spell ? spell : -1;
   building = selected = -1;
 }
 
-/** Sandbox: how strong the spells with levels are. */
-let spellLevel = 0;
-const spellText = (i: number): string => SPELLS[i].levels?.text[spellLevel] ?? SPELLS[i].text;
-
 let spellContent = '';
-/** Something in the cottage can be bought now. */
+/** There is a spell the player could learn now. */
 let news = false;
 /** The spells a player has, and the shop. */
 function updateSpells(): void {
   if (!state) return;
-  const open = hasCottage(), { spells: waits, gold, book } = state.players[me], { wave } = state;
+  const open = hasCottage(), { spells: levels, waits, gold, book, elements } = state.players[me];
   $('spells').hidden = !open;
+  $('spells').classList.toggle('many', sandbox);
   shopOpen &&= open;
   $('shop').hidden = !shopOpen;
-  const canLearn = SPELLS.map((s, i) => waits[i] === -1 && wave >= s.wave && gold >= s.cost);
+  const canLearn = SPELLS.map((_, i) => elements.includes(i) && gold >= (SPELL_COST[levels[i]] ?? Infinity));
   const canStudy = (Object.keys(BOOKS) as Book[]).map((b) => (!book || book.kind === b || sandbox) && gold >= (BOOK_COST[book?.kind === b ? book.level : 0] ?? Infinity));
-  news = open && (canLearn.includes(true) || (!!book && canStudy.includes(true)));
-  const content = JSON.stringify([open, shopOpen, waits, casting, spellLevel, sandbox, canLearn, book, canStudy, news, SPELLS.map((s) => wave >= s.wave)]);
+  news = open && !sandbox && canLearn.some((can, i) => can && !levels[i]);
+  const content = JSON.stringify([open, shopOpen, levels, waits, casting, sandboxLevel, sandbox, elements, canLearn, book, canStudy, news]);
   if (content === spellContent) return;
   spellContent = content;
   // The countdown rebuilds the buttons every second, so they react to pressing, not to a complete click.
   const pressed = (b: HTMLButtonElement, action: () => void) => { b.onclick = null; b.onpointerdown = () => { action(); updateBar(); }; return b; };
   const house = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
   if (news) house.classList.add('news');
-  const levels = el('div', 'levels', ...['I', 'II', 'III'].map((name, l) => pressed(button(name, () => {}, l === spellLevel), () => { spellLevel = l; })));
-  levels.title = 'Level of the element spells';
-  $('spells').replaceChildren(house, ...(sandbox ? [levels] : []), ...spellsOf(sandbox).flatMap((i) => {
-    const s = SPELLS[i];
-    if (waits[i] === -1) return [];
-    const b = pressed(button([key(s.key.toUpperCase()), icon(SPELL_ICON[i], `${s.name}: ${spellText(i)}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
+  const choose = el('div', 'levels', ...['I', 'II', 'III'].map((name, l) => pressed(button(name, () => {}, l + 1 === sandboxLevel), () => { sandboxLevel = l + 1; })));
+  choose.title = 'Level of the element spells';
+  const nameOf = (i: number) => (i === CATACLYSM ? 'Cataclysm' : SPELLS[i].name);
+  $('spells').replaceChildren(house, ...(sandbox ? [choose] : []), ...spellKeys().flatMap(([k, i]) => {
+    if (!levelOf(i)) return [];
+    const text = i !== CATACLYSM ? SPELLS[i].text[levelOf(i) - 1] : sandbox ? 'The next element with every cast' : CATACLYSMS[elements[0]].text;
+    const b = pressed(button([key(k.toUpperCase()), icon(SPELL_ICON[i], `${nameOf(i)}: ${text}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
     if (waits[i]) b.append(el('b', '', String(waits[i])));
+    else if (i !== CATACLYSM) b.append(el('small', '', '•'.repeat(levelOf(i))));
     return [b];
   }));
+
+  const line = (picture: HTMLElement, title: Item[], text: string, after: Item, dim = false) => { const e = row(picture, el('div', '', el('h3', '', ...title), el('span', '', text)), after); if (dim) e.className = 'off'; return e; };
+  const own = sandbox ? [] : [0, 1, 2].map((slot) => {
+    const e = elements[slot], k = key('QWE'[slot]);
+    if (e === undefined) return line(icon('star'), [`Your ${['first', 'second', 'third'][slot]} element `, k], slot ? `Its spell is for sale as soon as you have chosen it, from wave ${PICK_WAVES[slot]}.` : 'Choose it at the top of the screen.', el('span', ''), true);
+    const level = levels[e], cost = SPELL_COST[level], next = Math.min(level, SPELL_COST.length - 1);
+    return line(icon(SPELL_ICON[e]), [`${SPELLS[e].name} `, k, ' ', el('span', 'pips', '•'.repeat(level), el('i', '', '•'.repeat(SPELL_COST.length - level)))], `${level && cost ? `Level ${level + 1}: ` : ''}${SPELLS[e].text[next]}.`,
+      cost === undefined ? el('span', 'dim', 'Mastered') : pressed(button([level ? `Level ${level + 1} ` : 'Learn ', price(cost)], () => {}, false, !canLearn[e]), () => { send({ t: 'learn', spell: e }); play('learn'); }));
+  });
+  const ready = elements.filter((e) => levels[e] === SPELL_COST.length).length, big = elements.length ? CATACLYSMS[elements[0]] : undefined;
   $('shop').replaceChildren(
     el('h2', 'golden', "Wizard's cottage"),
-    ...spellsOf(sandbox).map((i) => {
-      const s = SPELLS[i], buy = waits[i] !== -1 ? el('span', 'dim', 'Learned') : wave < s.wave ? el('span', 'dim', `From wave ${s.wave}`)
-        : pressed(button(['Learn ', price(s.cost)], () => {}, false, !canLearn[i]), () => { send({ t: 'learn', spell: i }); play('learn'); });
-      return row(icon(SPELL_ICON[i]), el('div', '', el('h3', '', s.name, ' ', key(s.key.toUpperCase())), el('span', '', `${spellText(i)}. Every ${s.cooldown} s.`)), buy);
-    }),
-    el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. Choose well: you cannot change it.'),
+    ...own,
+    ...(sandbox ? [] : [line(icon('cataclysm'), [`Cataclysm${big ? `: ${big.name}` : ''} `, key('R')], `Not for sale. It wakes up when three spells are on level 3.${big ? ` ${big.text}.` : ''}`, el('span', levels[CATACLYSM] ? 'golden' : 'dim', levels[CATACLYSM] ? 'Awake' : `${ready} of 3`), !levels[CATACLYSM])]),
+    el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. You cannot change it.'),
     row(...(Object.keys(BOOKS) as Book[]).map((b, i) => {
       const { name, bonus } = BOOKS[b], level = book?.kind === b ? book.level : 0, cost = BOOK_COST[level];
       const other = !!book && !level && !sandbox;
@@ -455,11 +474,11 @@ function updateSpells(): void {
         el('div', 'values', b === 'speed' ? 'Attack speed +' : 'Range +', ...values.flatMap((v, l) => (l ? [' / ', v] : [v])))),
       cost === undefined ? el('span', 'dim', 'Mastered') : other ? el('span', 'dim', 'Not yours') : pressed(button([level ? 'Level ' + (level + 1) + ' ' : 'Study ', price(cost)], () => {}, false, !canStudy[i]), () => { send({ t: 'study', book: b }); play('learn'); }));
     })),
-    el('p', 'dim', sandbox ? 'New here: Blaze and Frost have three levels, and on the same ground they combine to Steam. No waiting in the sandbox.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
+    el('p', 'dim', `Two different elements on the same spot combine, also with a teammate's spell. ${sandbox ? 'You know all spells here, without waiting.' : `Spells return after ${SPELL_COOLDOWN} s, Cataclysm after ${CATACLYSM_COOLDOWN} s.`}`),
     pressed(button('Close', () => {}), () => { shopOpen = false; }),
   );
 }
-const SPELL_ICON = ['frost', 'wardbane', 'banish', 'cataclysm', 'fire', 'frost'] as const;
+const SPELL_ICON = ['blaze', 'frost', 'quake', 'banish', 'wardbane', 'hex', 'cataclysm'] as const;
 /** What the player's book adds, for everything shown about towers. */
 const bookOf = (owner: number, kind: Book): number => bookBonus(state?.players[owner]?.book ?? null, kind);
 
@@ -566,6 +585,7 @@ function updateLobby(): void {
     text("Wizard's cottage: spells for gold"),
     row(...[false, true].map((on) => button(on ? 'on' : 'off', () => send({ t: 'cottage', on }), on === state!.cottage, !isHost))),
     isHost ? start : text(`${players[host]?.name} starts the game.`),
+    button('How to play', () => showIntro(state!.cottage)),
     ...(test && isHost ? [
       button('Test mode: show all towers and monsters', () => send({ t: 'showcase' })),
       button('Sandbox: free towers, monsters on request', () => send({ t: 'sandbox' })),
@@ -599,22 +619,29 @@ function onScreenAt(tick: number): number {
   return Number.isFinite(shown) ? shown - 50 : performance.now(); // health bars are up to one snapshot ahead
 }
 
+/** Combinations that were seen since the page was opened. Players find out for themselves what there is. */
+const discovered = new Set<number>();
 /** Two spells became one. */
 function showCombination(m: Extract<ServerMessage, { t: 'combine' }>): void {
-  const label = new Container(), who = [...new Set(m.players)].map((p) => state?.players[p]?.name ?? '').join(' + '), name = nameTag(`${TOWERS[m.tower].name}!`, 0, 0, 34);
-  name.tint = 0xffe9b0;
-  label.addChild(name, nameTag(who, 0, 26, 18));
-  spells.steam(m.x, m.y, m.radius, onScreenAt(m.tick), label, () => { play('steam', { pan: side(screenX(m.x, m.y)) }); shake(350); });
+  const label = new Container(), who = [...new Set(m.players)].map((p) => state?.players[p]?.name ?? '').join(' + '), { name } = TOWERS[m.tower], title = nameTag(`${name}!`, 0, 0, 34);
+  title.tint = 0xffe9b0;
+  discovered.add(m.tower);
+  label.addChild(title, nameTag(who, 0, 26, 18));
+  spells.combine(m.tower, m.players, m.x, m.y, m.radius, onScreenAt(m.tick), label, () => {
+    const pan = side(screenX(m.x, m.y));
+    if (name === 'Steam') play('steam', { pan });
+    else { play('combine', { pan }); playPlacing(m.tower, pan); }
+    shake(350);
+  });
 }
 
 /** Everyone sees every spell. */
 function showCast(m: Extract<ServerMessage, { t: 'cast' }>): void {
-  const start = onScreenAt(m.tick);
   const x = screenX(m.x, m.y), pan = side(x), big = m.spell === CATACLYSM;
   if (big) play(m.element === FIRE ? 'meteor-falls' : 'power-rises', { pan });
   const name = nameTag(state?.players[m.player]?.name ?? '', 0, 0, 20);
-  spells.cast(m.spell, m.level, m.element, m.x, m.y, start, name, () => {
-    play(big ? `cataclysm${m.element}` : m.spell === BLAZE ? 'blaze' : m.spell === CHILL ? 'spell0' : `spell${m.spell}`, { pan });
+  spells.cast(m.spell, m.level, m.element, m.player, m.x, m.y, onScreenAt(m.tick), name, () => {
+    play(big ? `cataclysm${m.element}` : `spell${m.spell}`, { pan });
     if (big) shake(m.element === EARTH ? 1300 : 700);
   });
 }
@@ -733,6 +760,9 @@ function updateHud(): void {
   }));
   const best = state.players.reduce((a, b) => (b.score > a.score ? b : a));
   const end = `Best defender: ${best.name} with ${Math.round((best.score / total) * 100)}% of the damage.`;
+  // Before every game, and for those who join a running one.
+  if (!stress && !showcase && introducedIn !== 'waiting' && (state.phase === 'waiting' || (!introducedIn && !state.players[me].elements.length))) showIntro(state.cottage);
+  introducedIn = state.phase;
   if (state.phase === 'won') showMessage('You held the spiral!', end, 'won');
   else if (state.phase === 'lost') showMessage(`Overrun in wave ${state.wave}`, end, 'lost');
   else showMessage(state.paused && !showcase ? 'Paused' : '');
@@ -863,7 +893,7 @@ function drawCreeps(m: GameMap, now: number): void {
     }
     const s = c.sprite, warded = !!to.warded[i];
     if (dist < c.dist - 1) {
-      effects.burst(c.x, c.y - c.lift, SPELL_COLOR[BANISH], 1.6, now);
+      effects.burst(c.x, c.y - c.lift, SPELL_COLOR[AIR], 1.6, now);
       throughGate(gates.entrance, c, now);
     }
     walkTo(m, id, c, dist);
@@ -942,11 +972,25 @@ function rangeRing(x: number, y: number, range: number, color: number): void {
   marks.ellipse(screenX(x, y), screenY(x, y), range * CIRCLE_W, range * CIRCLE_H).fill({ color, alpha: 0.06 }).stroke({ width: 2, color, alpha: 0.8 });
 }
 
+/** Tells that a click would make a combination, and its name if the player has seen it before. */
+const hint = nameTag('', 0, 0, 24);
+hint.tint = 0xffe9b0;
+hint.visible = false;
+world.addChild(hint);
+
 function drawCursor(m: GameMap): void {
   marks.clear();
+  hint.visible = false;
   if (casting >= 0) {
     const at = groundAt(mouse.x, mouse.y);
-    rangeRing(at.x, at.y, SPELLS[casting].levels?.radius[spellLevel] ?? SPELLS[casting].radius, SPELL_COLOR[casting]);
+    const radius = radiusOf(casting), now = performance.now(), partner = casting === CATACLYSM ? -1 : spells.partner(casting, at.x, at.y, radius, now);
+    if (casting !== CATACLYSM) for (const w of spells.open(now)) if (w.element !== casting) rangeRing(w.x, w.y, w.radius, SPELL_COLOR[w.element]);
+    rangeRing(at.x, at.y, radius, partner >= 0 ? 0xffd479 : SPELL_COLOR[casting]);
+    if (partner >= 0) {
+      hint.text = discovered.has(partner) ? `${TOWERS[partner].name}!` : 'Combine!';
+      hint.position.set(screenX(at.x, at.y), screenY(at.x, at.y) - radius * CIRCLE_H - 44);
+      hint.visible = true;
+    }
     return;
   }
   const t = towers.get(selected);

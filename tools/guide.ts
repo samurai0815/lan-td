@@ -1,7 +1,7 @@
 // Fills the tables in GUIDE.md from shared/data.ts. Usage: npm run guide
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  beats, BOOK_COST, BOOKS, BURN_SECONDS, CREEPS, ELEMENTS, ARMOUR, FINAL_BOSS, LEVEL_COST, NEUTRAL, LEVEL_DAMAGE, playerScaling, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
+  beats, BOOK_COST, BOOKS, BURN_SECONDS, CATACLYSMS, COMBINATIONS, CREEPS, ELEMENTS, ARMOUR, FINAL_BOSS, LEVEL_COST, NEUTRAL, LEVEL_DAMAGE, playerScaling, SPELL_COST, SPELLS, SPLASH_LIMIT, START_GOLD, TOWERS,
   waveBaseGold, waveGroups, waveHealth, waveKillGold, waveKind, WAVES, type TowerType,
 } from '../shared/data.ts';
 
@@ -59,7 +59,9 @@ const parts: Record<string, () => string> = {
     return [String(w), groups.map((g) => (g.kind === FINAL_BOSS ? CREEPS[g.kind].names[NEUTRAL] : CREEPS[g.kind].role + (last ? ' of all elements' : ''))).join(' + '),
       groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
   })),
-  spells: () => table(['Spell', 'Key', 'From wave ', 'Price ', 'Again after ', 'What it does'], SPELLS.filter((s) => !s.levels).map((s) => [`**${s.name}**`, s.key.toUpperCase(), String(s.wave), String(s.cost), `${s.cooldown} s`, s.text])),
+  spells: () => table(['Element', 'Spell', ...SPELL_COST.map((cost, i) => `Level ${i + 1} (${cost} gold)`)], SPELLS.map((s, e) => [ELEMENTS[e].name, `**${s.name}**`, ...s.text])),
+  combinations: () => table(['Elements', 'Becomes', 'What it does'], COMBINATIONS.map((c, i) => { const t = TOWERS[ELEMENTS.length + i]; return [t.elements.map((e) => ELEMENTS[e].name).join(' + '), `**${t.name}**`, c.text]; })),
+  cataclysms: () => table(['First element', 'Cataclysm', 'What it does'], CATACLYSMS.map((c, e) => [ELEMENTS[e].name, `**${c.name}**`, c.text])),
   books: () => table(['Book', 'Level 1 ', 'Level 2 ', 'Level 3 '], [
     [`**${BOOKS.speed.name}**: attack speed`, ...BOOKS.speed.bonus.map((b) => `+${percent(b)}`)],
     [`**${BOOKS.range.name}**: range in tiles`, ...BOOKS.range.bonus.map((b) => `+${b}`)],

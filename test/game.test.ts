@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  BANISH, BLAZE, BLAZE_SECONDS, CHILL, COMBINE_SHARE, SPELL_VALUE, beats, BOOK_COST, CREEPS, FINAL_BOSS, NEUTRAL, TOWER_FACTOR, WAVES, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, WALKER, BOSS, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  AIR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
+  FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
-import { Game, plotOrder } from '../shared/game.ts';
+import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
 import { CREEP_LOOKS } from '../client/sheets.ts';
 import { filled, readGuide } from '../tools/guide.ts';
@@ -315,110 +316,160 @@ test('the tables in the guide match the game; otherwise run `npm run guide`', ()
   assert.equal(filled(readGuide()), readGuide());
 });
 
-test('spells: bought once, cast with a cooldown, and limited', () => {
-  const g = new Game({ size: 4, cottage: true });
-  g.addPlayer('a');
+const spellCreep = (id: number, kind: number, dist: number, element = NEUTRAL, hp = 1e5) => ({
+  id, wave: 20, kind, element, hp, maxHp: hp, dist, bounty: 0,
+  slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
+});
+/** A game with creeps on the way out, and where they are. Creeps are of no element, so that nothing is strong or weak. */
+function spellGame(options: { sandbox?: boolean; cottage?: boolean }, count = 40) {
+  const g = new Game({ size: 4, ...options });
+  for (const name of ['a', 'b', 'c']) g.addPlayer(name);
   g.start();
-  const [p] = g.players, { cellX, cellY, centre } = g.map, out = centre + 30, at = [cellX[out], cellY[out]] as const;
+  const out = g.map.centre + 30, at = [g.map.cellX[out], g.map.cellY[out]] as const;
+  g.creeps = Array.from({ length: count }, (_, id) => spellCreep(id, WALKER, out - 1));
+  const seconds = (n: number) => { for (let i = 0; i < Math.round(n * TICKS_PER_SECOND); i++) g.step(); };
+  const lost = () => g.creeps.reduce((sum, c) => sum + c.maxHp - c.hp, 0);
+  return { g, at, out, seconds, lost };
+}
+
+test('spells: one per own element, bought level by level, and Cataclysm for all three', () => {
+  const { g, at, seconds } = spellGame({ cottage: true }), [p] = g.players;
   p.gold = 5000;
-  assert.ok(!g.learn(0, CATACLYSM), 'too early');
-  assert.ok(!g.cast(0, FROST, ...at), 'not learned');
-  g.wave = 20;
-  assert.ok(g.learn(0, FROST) && g.learn(0, CATACLYSM));
-  assert.ok(!g.learn(0, FROST), 'only once');
-  assert.equal(p.gold, 5000 - SPELLS[FROST].cost - SPELLS[CATACLYSM].cost);
+  assert.ok(!g.learn(0, FIRE), 'not an own element');
+  g.pick(0, FIRE);
+  assert.ok(g.canChangeElement(0));
+  assert.ok(!g.cast(0, FIRE, ...at), 'not learned');
+  assert.ok(g.learn(0, FIRE) && !g.learn(0, WATER) && !g.learn(0, CATACLYSM) && !g.learn(0, 99));
+  assert.ok(!g.canChangeElement(0), 'or the gold for the spell would be lost');
+  assert.equal(p.gold, 5000 - SPELL_COST[0]);
+  assert.equal(g.cast(0, FIRE, ...at, { level: 3, element: 0 })?.level, 0, 'the level that was bought, not the one that was asked for');
+  assert.ok(!g.cast(0, FIRE, ...at), 'cooling down');
+  assert.ok(!g.cast(1, FIRE, ...at), 'someone else has not learned it');
+  g.creeps = [];
+  seconds(SPELL_COOLDOWN);
+  assert.ok(!g.cast(0, FIRE, NaN, 0) && !g.cast(0, FIRE, -1, 0), 'outside');
+  assert.ok(g.cast(0, FIRE, ...at));
 
-  const creep = (id: number, kind: number, dist: number) => ({
-    id, wave: 20, kind, element: 0, hp: 1000, maxHp: 1000, dist, bounty: 0,
-    slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
-  });
-  const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
-  g.creeps = [creep(0, WALKER, out - 1), creep(1, WALKER, 5)];
-  assert.ok(g.cast(0, FROST, ...at));
-  assert.ok(!g.cast(0, FROST, ...at), 'cooling down');
-  assert.ok(!g.cast(0, CATACLYSM, NaN, 0) && !g.cast(0, CATACLYSM, -1, 0), 'outside');
-  seconds(1);
-  assert.ok(Math.abs(g.creeps[0].dist - (out - 1) - 2) < 0.3, 'half as fast');
-  assert.ok(Math.abs(g.creeps[1].dist - 5 - 4) < 0.3, 'the others walk on');
-
-  g.creeps = [creep(0, BOSS, out), ...Array.from({ length: 20 }, (_, i) => creep(i + 1, WALKER, out - 1))];
-  const before = p.score;
-  assert.ok(g.cast(0, CATACLYSM, ...at));
-  seconds(CATACLYSM_DELAY - 0.1);
-  assert.ok(g.creeps.every((c) => c.hp === 1000), 'still in the air');
-  seconds(0.2);
-  assert.equal(g.creeps.filter((c) => c.hp < 1000).length, CATACLYSM_LIMIT);
-  assert.ok(Math.abs(g.creeps[0].hp - 950) < 1e-6, 'golems lose little');
-  assert.ok(p.score > before, 'counts as contribution');
-  g.creeps = [creep(0, WALKER, 5)];
-  p.spells[CATACLYSM] = 0;
-  assert.ok(g.cast(0, CATACLYSM, cellX[7], cellY[7]));
-  seconds(1);
-  assert.ok(Math.abs(g.creeps[0].hp - 400) < 1e-6, 'the ward does not weaken it');
-
-  assert.ok(g.learn(0, WARDBANE) && g.learn(0, BANISH));
-  g.creeps = [creep(0, WALKER, 5)];
-  assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0]);
-  assert.ok(g.cast(0, WARDBANE, cellX[5], cellY[5]));
-  seconds(0.5);
-  assert.ok(!decodeSnapshot(encodeSnapshot(g, [])).warded[0]);
-  seconds(WARDBANE_SECONDS);
-  assert.ok(decodeSnapshot(encodeSnapshot(g, [])).warded[0], 'the ward comes back');
-
-  g.creeps = [creep(0, BOSS, out), creep(1, WALKER, out)];
-  assert.ok(g.cast(0, BANISH, ...at));
-  seconds(0.1);
-  assert.ok(g.creeps[0].dist > out && g.creeps[1].dist < 1, 'golems stay, the others start again');
-  g.creeps[1].dist = out;
-  p.spells[BANISH] = 0;
-  assert.ok(g.cast(0, BANISH, ...at));
-  seconds(0.1);
-  assert.ok(g.creeps[1].dist > out, 'but only once');
-  assert.ok(!new Game({ size: 4 }).cottage);
+  p.elements.push(EARTH, DARK);
+  for (const e of [FIRE, FIRE, EARTH, EARTH, EARTH, DARK, DARK]) assert.ok(g.learn(0, e));
+  assert.ok(!g.learn(0, FIRE), 'mastered');
+  assert.ok(!g.cast(0, CATACLYSM, ...at), 'one level is missing');
+  assert.ok(g.learn(0, DARK));
+  assert.equal(p.gold, 5000 - 3 * SPELL_COST.reduce((a, b) => a + b));
+  assert.equal(g.cast(0, CATACLYSM, ...at, { level: 1, element: AIR })?.element, FIRE, 'of the first element');
+  assert.ok(!g.cast(0, CATACLYSM, ...at));
+  const without = spellGame({});
+  without.g.pick(0, FIRE);
+  assert.ok(!without.g.learn(0, FIRE), 'no cottage, no spells');
 });
 
-test('element spells: three levels, and two elements on the same ground combine once', () => {
-  const start = () => {
-    const g = new Game({ size: 4, sandbox: true });
-    for (const name of ['a', 'b', 'c']) g.addPlayer(name);
-    g.start();
-    const out = g.map.centre + 30, at = [g.map.cellX[out], g.map.cellY[out]] as const;
-    g.creeps = Array.from({ length: 20 }, (_, id) => ({
-      id, wave: 20, kind: WALKER, element: EARTH, hp: 5000, maxHp: 5000, dist: out - 1, bounty: 0,
-      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
-    }));
-    const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
-    const lost = () => g.creeps.reduce((sum, c) => sum + c.maxHp - c.hp, 0);
-    return { g, at, seconds, lost };
-  };
-  SPELL_VALUE.forEach((value, level) => {
-    const { g, at, seconds, lost } = start();
-    assert.ok(g.cast(0, BLAZE, ...at, level));
-    seconds(BLAZE_SECONDS + 1);
-    assert.equal(g.creeps.filter((c) => c.hp < c.maxHp).length, SPELLS[BLAZE].levels!.limit[level]);
-    assert.ok(Math.abs(lost() - value) < value * 0.02, `level ${level + 1} is worth ${value}, was ${lost()}`);
-    assert.equal(g.combinations.length, 0);
+test('spells: every level does what its price is worth', () => {
+  SPELL_VALUE.forEach((value, l) => {
+    for (const spell of [FIRE, EARTH]) {
+      const { g, at, seconds, lost } = spellGame({ sandbox: true });
+      assert.ok(g.cast(0, spell, ...at, { level: l + 1, element: 0 }));
+      seconds(BLAZE_SECONDS + 1);
+      assert.equal(g.creeps.filter((c) => c.hp < c.maxHp).length, SPELLS[spell].limit[l]);
+      assert.ok(Math.abs(lost() - value) < value * 0.02, `${SPELLS[spell].name} ${l + 1} is worth ${value}, was ${lost()}`);
+      assert.equal(g.combinations.length, 0);
+    }
+    const count = (spell: number, test: (g: Game, c: Creep) => boolean, inbound = false) => {
+      const { g, at, out, seconds } = spellGame({ sandbox: true }), { centre, cellX, cellY } = g.map;
+      if (inbound) for (const c of g.creeps) c.dist = centre - 20;
+      const place = inbound ? [cellX[centre - 20], cellY[centre - 20]] as const : at;
+      g.creeps.push(spellCreep(99, BOSS, inbound ? centre - 20 : out));
+      assert.ok(g.cast(0, spell, ...place, { level: l + 1, element: 0 }));
+      seconds(0.2);
+      return g.creeps.filter((c) => test(g, c)).length;
+    };
+    assert.equal(count(WATER, (g, c) => c.slowUntil > g.tick), SPELLS[WATER].limit[l]);
+    assert.equal(count(DARK, (g, c) => c.weakenUntil > g.tick && c.weaken === HEX_WEAKEN[l]), SPELLS[DARK].limit[l]);
+    assert.equal(count(AIR, (_, c) => c.dist < 5 && c.kind !== BOSS), SPELLS[AIR].limit[l]);
+    assert.equal(count(LIGHT, (g, c) => c.bareUntil > g.tick, true), SPELLS[LIGHT].limit[l]);
+    assert.equal(count(LIGHT, (g, c) => c.bareUntil > g.tick), 0, 'no ward on the way out');
   });
-  const { g, at, seconds, lost } = start();
-  assert.ok(!g.cast(0, BLAZE, ...at, 3) && !g.cast(0, BLAZE, ...at, -1), 'no such level');
-  g.cast(0, CHILL, ...at, 0);
-  seconds(0.5);
-  assert.equal(g.creeps.filter((c) => c.slowUntil > g.tick).length, 1);
-  g.cast(1, BLAZE, ...at, 2);
-  g.cast(2, BLAZE, ...at, 2);
+  const { g, seconds, at, out } = spellGame({ sandbox: true }, 1);
+  g.cast(0, AIR, ...at);
   seconds(0.1);
-  assert.deepEqual(g.combinations.map((c) => [TOWERS[c.tower].name, ...c.players]), [['Steam', 0, 1]], 'with a teammate, but only once');
-  assert.ok(lost() >= COMBINE_SHARE * (SPELL_VALUE[0] + SPELL_VALUE[2]) * 0.8, 'water is weak against earth');
+  assert.ok(g.creeps[0].dist < 1);
+  g.creeps[0].dist = out;
+  g.cast(0, AIR, ...at);
+  seconds(0.1);
+  assert.ok(g.creeps[0].dist > out - 1, 'nobody goes back twice');
+  assert.ok(!g.cast(0, FIRE, ...at, { level: 4, element: 0 }) && !g.cast(0, FIRE, ...at, { level: 0, element: 0 }), 'no such level');
+});
+
+test('spells: the ward does not weaken them, and they last until it comes back', () => {
+  const { g, seconds } = spellGame({ sandbox: true }, 0), { cellX, cellY } = g.map, view = () => decodeSnapshot(encodeSnapshot(g, [])).warded[0];
+  g.creeps = [spellCreep(0, WALKER, 5)];
+  g.cast(0, EARTH, cellX[5], cellY[5], { level: 1, element: 0 });
+  seconds(0.1);
+  assert.ok(Math.abs(1e5 - g.creeps[0].hp - SPELL_VALUE[0] / SPELLS[EARTH].limit[0]) < 1);
+  g.creeps = [spellCreep(0, WALKER, 5)];
+  assert.ok(view());
+  g.cast(0, LIGHT, cellX[5], cellY[5]);
+  seconds(0.5);
+  assert.ok(!view());
+  seconds(WARDBANE_SECONDS);
+  assert.ok(view());
+});
+
+test('combinations: every pair of elements, also with a teammate, but each spell only once', () => {
+  const full = SPELL_VALUE.length;
+  for (let a = 0; a < 6; a++) {
+    for (let b = 0; b < 6; b++) {
+      if (a === b) continue;
+      const tower = combination(a, b), blow = blowOf(tower);
+      assert.deepEqual([...TOWERS[tower].elements].sort(), [a, b].sort());
+      const { g, at, seconds } = spellGame({ sandbox: true });
+      const { dim } = g.map, near = [...g.map.tile.keys()].filter((i) => Math.hypot((i % dim) - at[0], Math.floor(i / dim) - at[1]) <= 3);
+      const t = near.flatMap((i) => [0, 1, 2].map((p) => g.build(p, 0, i % dim, Math.floor(i / dim)))).find((t) => t)!;
+      g.creeps = [];
+      seconds(10); // nobody can be stunned at once
+      g.cast(0, a, ...at, { level: full, element: 0 });
+      g.cast(1, b, ...at, { level: full, element: 0 });
+      g.creeps = Array.from({ length: 40 }, (_, id) => spellCreep(id, WALKER, g.map.centre + 30));
+      // Only the combination may reach them.
+      for (const s of g.waiting) s.hit.clear();
+      seconds(0.1);
+      assert.deepEqual(g.combinations.map((c) => [c.tower, ...c.players.toSorted()]), [[tower, 0, 1]]);
+      if (blow.aura) assert.ok((blow.aura.type === 'speed' ? t.speedAura : t.damageAura)?.bonus === blow.aura.bonus[2], TOWERS[tower].name);
+      if (blow.stun) assert.equal(g.creeps.filter((c) => c.stunUntil > g.tick).length, blow.limit);
+      if (blow.burn) assert.ok(g.creeps.filter((c) => c.burns.length).length >= blow.limit);
+      seconds(BLESSING_SECONDS);
+      assert.ok(!t.speedAura && !t.damageAura, 'a blessing ends');
+    }
+  }
+  const { g, at, seconds, lost } = spellGame({ sandbox: true });
+  g.cast(0, WATER, ...at, { level: 1, element: 0 });
+  g.cast(1, FIRE, ...at, { level: 3, element: 0 });
+  g.cast(2, FIRE, ...at, { level: 3, element: 0 });
+  seconds(0.1);
+  assert.deepEqual(g.combinations.map((c) => [TOWERS[c.tower].name, ...c.players]), [['Steam', 0, 1]], 'only once');
+  assert.ok(Math.abs(lost() - 0.9 * COMBINE_SHARE * (SPELL_VALUE[0] + SPELL_VALUE[2])) < 1);
   assert.ok(g.players[0].score > 0 && g.players[1].score > 0, 'both get the credit');
-  g.cast(0, CHILL, at[0] + 9, at[1], 2);
+  g.cast(0, WATER, at[0] + 9, at[1], { level: 3, element: 0 });
   seconds(0.1);
   assert.equal(g.combinations.length, 1, 'too far away');
-  const normal = new Game({ size: 4, cottage: true });
-  normal.addPlayer('a');
-  normal.start();
-  normal.wave = 25;
-  normal.players[0].gold = 1e9;
-  assert.ok(!normal.learn(0, BLAZE) && !normal.cast(0, BLAZE, 5, 5), 'only in the sandbox for now');
+  seconds(SPELL_SECONDS);
+  g.cast(0, WATER, ...at, { level: 3, element: 0 });
+  seconds(0.1);
+  assert.equal(g.combinations.length, 1, 'too late');
+});
+
+test('cataclysm: fixed damage, by the first element', () => {
+  CATACLYSMS.forEach((blow, element) => {
+    const { g, at, out, seconds, lost } = spellGame({ sandbox: true });
+    g.creeps.push(spellCreep(99, BOSS, out - 1, NEUTRAL, 2e5));
+    assert.equal(g.cast(0, CATACLYSM, ...at, { level: 1, element })?.element, element);
+    seconds(CATACLYSM_DELAY - 0.1);
+    assert.equal(lost(), 0, 'still in the air');
+    seconds(BLAZE_SECONDS + 1);
+    assert.equal(g.creeps.filter((c) => c.hp < c.maxHp).length, blow.limit, blow.name);
+    assert.ok(Math.abs(lost() - CATACLYSM_VALUE * blow.share) < CATACLYSM_VALUE * 0.02, `${blow.name} ${lost()}`);
+    if (blow.strongest) assert.ok(g.creeps.find((c) => c.kind === BOSS)!.hp < 2e5);
+    assert.equal(g.combinations.length, 0, 'it never combines');
+  });
 });
 
 test('books: one per player, for all their towers', () => {

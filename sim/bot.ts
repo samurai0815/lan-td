@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  available, BANISH, BANISH_LIMIT, BOOK_COST, CATACLYSM, CATACLYSM_BOSS_SHARE, CATACLYSM_LIMIT, CATACLYSM_SHARE, FROST, FROST_LIMIT, isBoss, levelCost, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARDBANE, WARDBANE_LIMIT,
+  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WATER,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -15,7 +15,7 @@ const SKILL: Record<Skill, { tilesCompared: number; seconds: number; counter: nu
   strong: { tilesCompared: 10, seconds: 1, counter: 1 },
 };
 
-/** What can be bought in the cottage: a spell, or the next level of a book. */
+/** What can be bought in the cottage: the next level of an element's spell, or of a book. */
 export type Ware = number | Book;
 export const WARES: Ware[] = [...SPELLS.keys(), 'speed', 'range'];
 /** Nobody spends more on one thing in the cottage than this part of what the towers have cost. */
@@ -30,7 +30,9 @@ export class Bot {
   private readonly elements: number[];
   private readonly taste: number[];
   private plan: Plan | null = null;
-  readonly casts = SPELLS.map(() => 0);
+  /** Per spell, and how many combinations this player finished. */
+  readonly casts = ALL_SPELLS.map(() => 0);
+  combined = 0;
   private readonly offset: number;
   private readonly book: Book | undefined;
 
@@ -90,47 +92,55 @@ export class Bot {
   }
 
   private onSale(): { ware: Ware; cost: number }[] {
-    const { game, player } = this, { spells, book } = game.players[player];
+    const { game, player } = this, { spells, book, elements } = game.players[player];
     if (!game.cottage) return [];
     const invested = [...game.towers.values()].reduce((sum, t) => sum + (t.owner === player ? t.invested : 0), 0);
     return this.wares.flatMap((ware) => {
-      const cost = typeof ware === 'number' ? (spells[ware] === -1 && game.wave >= SPELLS[ware].wave ? SPELLS[ware].cost : undefined)
+      const cost = typeof ware === 'number' ? (elements.includes(ware) ? SPELL_COST[spells[ware]] : undefined)
         : ware === this.book ? BOOK_COST[book?.level ?? 0] : undefined;
       return cost === undefined || cost * TOWERS_FIRST > invested ? [] : [{ ware, cost }];
     });
   }
 
-  /** Looks at a few creeps and casts where a spell does the most, if that is enough. */
+  /** Looks at a few creeps and casts where a spell does the most, if that is enough. Prefers a place where another element waits. */
   private castSpells(): void {
     const { game, player, random } = this, { map, creeps } = game;
     if (!creeps.length) return;
     const place = (c: Creep) => Math.min(map.cellX.length - 1, Math.round(c.dist));
-    for (let spell = 0; spell < SPELLS.length; spell++) {
-      if (game.spellWait(player, spell) !== 0) continue;
+    for (const spell of ALL_SPELLS) {
+      const level = game.spellLevel(player, spell);
+      if (!level || game.spellWait(player, spell)) continue;
+      const radius = spell === CATACLYSM ? CATACLYSM_RADIUS : SPELLS[spell].radius[level - 1];
       let best = 0, x = 0, y = 0;
-      for (let i = 0; i < 2 * SKILL[this.skill].tilesCompared; i++) {
-        const at = place(creeps[Math.floor(random() * creeps.length)]), cx = map.cellX[at], cy = map.cellY[at];
-        const near = creeps.filter((c) => Math.hypot(map.cellX[place(c)] - cx, map.cellY[place(c)] - cy) <= SPELLS[spell].radius);
-        const value = this.value(spell, near);
+      const consider = (cx: number, cy: number, factor: number) => {
+        const near = creeps.filter((c) => Math.hypot(map.cellX[place(c)] - cx, map.cellY[place(c)] - cy) <= radius);
+        const value = factor * this.value(spell, level - 1, near);
         if (value > best) { best = value; x = cx; y = cy; }
-      }
-      if (best >= 1 && game.cast(player, spell, x, y)) this.casts[spell]++;
+      };
+      if (spell !== CATACLYSM) for (const w of game.waiting) if (w.element !== spell && blowOf(combination(w.element, spell)).limit) consider(w.x, w.y, 2);
+      for (let i = 0; i < 2 * SKILL[this.skill].tilesCompared; i++) { const at = place(creeps[Math.floor(random() * creeps.length)]); consider(map.cellX[at], map.cellY[at], 1); }
+      if (best < 1) continue;
+      const waiting = game.waiting.some((w) => w.element !== spell && Math.hypot(w.x - x, w.y - y) <= Math.max(w.radius, radius));
+      if (!game.cast(player, spell, x, y)) continue;
+      this.casts[spell]++;
+      if (waiting && spell !== CATACLYSM) this.combined++;
     }
   }
 
-  /** 1 = worth casting. */
-  private value(spell: number, near: Creep[]): number {
-    const { centre, cellX } = this.game.map, count = (test: (c: Creep) => boolean, limit: number) => Math.min(limit, near.filter(test).length);
+  /** 1 = worth casting: about half of the creeps it could catch. */
+  private value(spell: number, level: number, near: Creep[]): number {
+    const { centre, cellX } = this.game.map, bosses = near.filter((c) => isBoss(c.kind)).length;
+    if (spell === CATACLYSM) {
+      const { limit } = CATACLYSMS[this.game.players[this.player].elements[0]];
+      return (2 * Math.min(limit, near.length)) / limit + (bosses ? 1 : 0);
+    }
+    const limit = SPELLS[spell].limit[level], share = (test: (c: Creep) => boolean) => (2 * Math.min(limit, near.filter(test).length)) / limit;
     switch (spell) {
-      case FROST: return count((c) => c.dist > 5, FROST_LIMIT) / 5 + (near.some((c) => isBoss(c.kind)) ? 1 : 0);
-      case WARDBANE: return count((c) => c.dist < centre && c.dist > 5, WARDBANE_LIMIT) / 5 + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
+      case WATER: case DARK: return share((c) => c.dist > 5) + (bosses ? 1 : 0);
+      case LIGHT: return share((c) => c.dist < centre && c.dist > 5) + (near.some((c) => isBoss(c.kind) && c.dist < centre) ? 1 : 0);
       // Only for those who are about to escape
-      case BANISH: return count((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.8, BANISH_LIMIT) / 2;
-      case CATACLYSM: {
-        const taken = near.map((c) => Math.min(c.hp / c.maxHp, isBoss(c.kind) ? CATACLYSM_BOSS_SHARE * 60 : CATACLYSM_SHARE)).sort((a, b) => b - a).slice(0, CATACLYSM_LIMIT);
-        return taken.reduce((a, b) => a + b, 0) / 3;
-      }
-      default: return 0;
+      case AIR: return share((c) => !isBoss(c.kind) && !c.banished && c.dist > cellX.length * 0.8);
+      default: return share(() => true) + (bosses ? 1 : 0);
     }
   }
 

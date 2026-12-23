@@ -61,5 +61,5 @@ export const COTTAGE = {
 export const GROUND = { top: 80, side: 40, bottom: 130 };
 /** Pictures of the interface, in rows of ICON_COLUMNS; the elements come first. */
 export const ICONS = ['fire', 'water', 'earth', 'air', 'light', 'dark', 'heart', 'coin', 'hourglass', 'swords', 'arrow', 'target', 'crown', 'star',
-  'cottage', 'frost', 'cataclysm', 'wardbane', 'banish', 'speed', 'range'] as const;
+  'cottage', 'frost', 'cataclysm', 'wardbane', 'banish', 'speed', 'range', 'blaze', 'quake', 'hex'] as const;
 export const ICON_COLUMNS = 7;

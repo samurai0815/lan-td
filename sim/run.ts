@@ -1,4 +1,4 @@
-import { ELEMENTS, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
+import { ALL_SPELLS, ELEMENTS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import type { MapSize } from '../shared/map.ts';
 import { seeded } from '../shared/random.ts';
@@ -29,7 +29,7 @@ export interface Result {
   spread: [number, number];
   peakCreeps: number;
   /** Share of all damage that spells did, and casts of each spell per player. */
-  magic: number; casts: number[];
+  magic: number; casts: number[]; combined: number;
   /** Number of players who own each element. */
   owners: number[];
 }
@@ -79,7 +79,8 @@ export function run(job: Job): Result {
     lost, reach: reach.map((d) => Math.min(1, d / end)), credit, gold, plots: g.players.map((p, i) => [p.plot, shares[i]]),
     spread: [Math.max(...shares), Math.min(...shares)], peakCreeps,
     magic: 1 - [...g.towers.values()].reduce((sum, t) => sum + t.credit, 0) / (average * players),
-    casts: SPELLS.map((_, s) => bots.reduce((sum, b) => sum + b.casts[s], 0) / players),
+    casts: ALL_SPELLS.map((_, s) => bots.reduce((sum, b) => sum + b.casts[s], 0) / players),
+    combined: bots.reduce((sum, b) => sum + b.combined, 0) / players,
     owners: ELEMENTS.map((_, e) => g.players.filter((p) => p.elements.includes(e)).length),
   };
 }
