@@ -94,7 +94,7 @@ function picture(fragment: string, w: number, h: number, foot = 0): Picture {
 }
 
 /** Clouds of dust or steam; they do not glow, unlike everything in effects.ts. */
-class Dust {
+export class Dust {
   readonly layer = new Container();
   private puffs: { s: Sprite; x: number; y: number; vx: number; vy: number; born: number; life: number; size: number }[] = [];
   constructor(private readonly art: Art) {}

@@ -59,7 +59,7 @@ const parts: Record<string, () => string> = {
     return [String(w), groups.map((g) => (g.kind === FINAL_BOSS ? CREEPS[g.kind].names[NEUTRAL] : CREEPS[g.kind].role + (last ? ' of all elements' : ''))).join(' + '),
       groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
   })),
-  spells: () => table(['Spell', 'Key', 'From wave ', 'Price ', 'Again after ', 'What it does'], SPELLS.map((s) => [`**${s.name}**`, s.key.toUpperCase(), String(s.wave), String(s.cost), `${s.cooldown} s`, s.text])),
+  spells: () => table(['Spell', 'Key', 'From wave ', 'Price ', 'Again after ', 'What it does'], SPELLS.filter((s) => !s.levels).map((s) => [`**${s.name}**`, s.key.toUpperCase(), String(s.wave), String(s.cost), `${s.cooldown} s`, s.text])),
   books: () => table(['Book', 'Level 1 ', 'Level 2 ', 'Level 3 '], [
     [`**${BOOKS.speed.name}**: attack speed`, ...BOOKS.speed.bonus.map((b) => `+${percent(b)}`)],
     [`**${BOOKS.range.name}**: range in tiles`, ...BOOKS.range.bonus.map((b) => `+${b}`)],

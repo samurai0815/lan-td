@@ -1,12 +1,12 @@
 // How spells look. The cataclysm is in cataclysm.ts.
 import { Container, Graphics, Mesh, Sprite, type Text } from 'pixi.js';
-import { BANISH, CATACLYSM, CATACLYSM_DELAY, WARDBANE, FROST, FROST_SECONDS, SPELLS } from '../shared/data.ts';
+import { BANISH, BLAZE, CATACLYSM, CATACLYSM_DELAY, CHILL, SPELL_SECONDS, WARDBANE, FROST, FROST_SECONDS, SPELLS } from '../shared/data.ts';
 import type { Art } from './art.ts';
-import { cataclysm } from './cataclysm.ts';
+import { cataclysm, Dust } from './cataclysm.ts';
 import type { Effects } from './effects.ts';
 import { CIRCLE_H, CIRCLE_W, screenX, screenY } from './view.ts';
 
-export const SPELL_COLOR = [0x8fdcff, 0xd6b0ff, 0x5ff0c0, 0xff7a2a];
+export const SPELL_COLOR = [0x8fdcff, 0xd6b0ff, 0x5ff0c0, 0xff7a2a, 0xff8a2a, 0x8fdcff];
 
 /** Draws one frame; false when it is over. */
 type Show = (now: number) => boolean;
@@ -16,17 +16,28 @@ function remove(p: Container): void {
   p.destroy({ children: true });
 }
 
+/** One tongue of fire, standing on its position. */
+function flameShape(): Graphics {
+  const g = new Graphics();
+  for (const [w, h, color] of [[9, 34, 0xe8420e], [6.4, 25, 0xff8a1c], [3.6, 15, 0xffe27a]]) {
+    g.moveTo(0, -h).bezierCurveTo(w * 0.3, -h * 0.62, w, -h * 0.5, w, -h * 0.2).bezierCurveTo(w, h * 0.1, -w, h * 0.1, -w, -h * 0.2).bezierCurveTo(-w, -h * 0.45, -w * 0.5, -h * 0.55, 0, -h).fill(color);
+  }
+  return g;
+}
+
 export class Spells {
   /** Lies flat, below towers and creeps. */
   readonly ground = new Container();
   /** Above everything. */
   readonly air = new Container();
   private shows: { show: Show; parts: Container[] }[] = [];
+  /** Burning ground, and the creeps that were set on fire there. */
+  private fires: { x: number; y: number; radius: number; left: number; start: number; end: number; caught: Set<number> }[] = [];
 
   constructor(private readonly things: Container, private readonly art: Art, private readonly effects: Effects) {}
 
   /** `start` is when the cast happens on the screen; `landed` is called when it hits the ground. */
-  cast(spell: number, element: number, tileX: number, tileY: number, start: number, by: Text, landed: () => void): void {
+  cast(spell: number, level: number, element: number, tileX: number, tileY: number, start: number, by: Text, landed: () => void): void {
     const x = screenX(tileX, tileY), y = screenY(tileX, tileY);
     this.air.addChild(by);
     this.shows.push({ parts: [by], show: (now) => {
@@ -37,13 +48,16 @@ export class Spells {
     } });
     const depth = tileX + tileY, { ground, air, things, art, effects } = this;
     if (spell === CATACLYSM) this.shows.push(cataclysm({ ground, air, things, art, effects }, element, x, y, depth, start + CATACLYSM_DELAY * 1000, landed));
-    else if (spell === FROST) this.frost(x, y, depth, start, landed);
+    else if (spell === FROST) this.frost(x, y, depth, start, SPELLS[FROST].radius, FROST_SECONDS, landed);
+    else if (spell === CHILL) this.frost(x, y, depth, start, SPELLS[CHILL].levels!.radius[level], SPELL_SECONDS, landed);
+    else if (spell === BLAZE) this.blaze(x, y, depth, start, level, landed);
     else this.sign(spell, x, y, start, landed);
   }
 
   clear(): void {
     for (const { parts } of this.shows) parts.forEach(remove);
     this.shows = [];
+    this.fires = [];
   }
 
   update(now: number): void {
@@ -54,8 +68,8 @@ export class Spells {
     });
   }
 
-  private frost(x: number, y: number, depth: number, start: number, landed: () => void): void {
-    const { radius } = SPELLS[FROST], end = start + FROST_SECONDS * 1000, color = SPELL_COLOR[FROST];
+  private frost(x: number, y: number, depth: number, start: number, radius: number, seconds: number, landed: () => void): void {
+    const end = start + seconds * 1000, color = SPELL_COLOR[FROST];
     const sheet = new Graphics(), edge = Array.from({ length: 40 }, (_, i) => {
       const a = (i / 40) * Math.PI * 2, r = radius * (0.92 + 0.13 * Math.random());
       return [Math.cos(a) * r * CIRCLE_W, Math.sin(a) * r * CIRCLE_H];
@@ -99,6 +113,92 @@ export class Spells {
         this.effects.ember(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H, 0xd6f6ff, now);
       }
       return left > 0;
+    } });
+  }
+
+  private blaze(x: number, y: number, depth: number, start: number, level: number, landed: () => void): void {
+    const { radius: radii, limit } = SPELLS[BLAZE].levels!, radius = radii[level], end = start + SPELL_SECONDS * 1000, scorch = new Graphics();
+    for (let i = 12; i > 0; i--) scorch.ellipse(0, 0, (i / 12) * radius * CIRCLE_W, (i / 12) * radius * CIRCLE_H).fill({ color: 0x1c0c04, alpha: 0.13 });
+    for (let i = 0; i < 9 * radius; i++) { // glowing cracks
+      const a = Math.random() * Math.PI * 2, r = radius * 0.85 * Math.sqrt(Math.random()), turn = a + Math.random() - 0.5, long = 0.25 + Math.random() * 0.35;
+      scorch.moveTo(Math.cos(a) * r * CIRCLE_W, Math.sin(a) * r * CIRCLE_H).lineTo((Math.cos(a) * r + Math.cos(turn) * long) * CIRCLE_W, (Math.sin(a) * r + Math.sin(turn) * long) * CIRCLE_H).stroke({ width: 2.5, color: 0xff7a20, alpha: 0.85, cap: 'round' });
+    }
+    scorch.position.set(x, y);
+    this.ground.addChild(scorch);
+    const count = Math.round(5 + 2.2 * radius * radius), flames = Array.from({ length: count }, (_, i) => {
+      const a = i * 2.4, r = radius * Math.sqrt((i + 0.6) / count) * 0.94, dx = Math.cos(a) * r, dy = Math.sin(a) * r, g = flameShape();
+      g.position.set(x + dx * CIRCLE_W, y + dy * CIRCLE_H);
+      g.zIndex = depth + dy * Math.SQRT2; // see vortex.ts
+      this.things.addChild(g);
+      return { g, wait: (r / radius) * 260, size: 0.7 + Math.random() * 0.55, beat: Math.random() * 6 };
+    });
+    this.fires.push({ x, y, radius, left: limit[level], start, end, caught: new Set() });
+    let begun = false, last = start, due = 0;
+    this.shows.push({ parts: [scorch, ...flames.map((f) => f.g)], show: (now) => {
+      const age = now - start, left = end - now;
+      if (age < 0) { scorch.alpha = 0; for (const { g } of flames) g.visible = false; return true; }
+      for (const { g, wait, size, beat } of flames) {
+        const f = Math.max(0, Math.min(1, (age - wait) / 180, left / 500)), t = now / 1000 + beat;
+        g.visible = f > 0;
+        g.scale.set(size * f * (0.92 + 0.12 * Math.sin(t * 13)), size * f * (0.95 + 0.22 * Math.sin(t * 9) + 0.12 * Math.sin(t * 23)));
+        g.skew.x = 0.16 * Math.sin(t * 6);
+      }
+      if (!begun) {
+        begun = true;
+        landed();
+        this.effects.ring(x, y, radius * 1.1, SPELL_COLOR[BLAZE], now, 420);
+        this.effects.glow(x, y, 0xff9a3a, 3 + 1.6 * radius, now, 380);
+        this.effects.spark(x, y - 12, 0xffc060, 20 + 8 * level, now, 170);
+      }
+      scorch.alpha = Math.min(1, age / 120, (left + 700) / 700);
+      if (left > 0) {
+        due += Math.min(60, now - last) * 0.004 * radius * radius;
+        for (; due > 1; due--) {
+          const a = Math.random() * Math.PI * 2, r = radius * Math.sqrt(Math.random());
+          this.effects.flame(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H, (0.55 + Math.random() * 0.4) * Math.min(1, 0.4 + left / 900), now);
+        }
+      }
+      last = now;
+      return left > -700;
+    } });
+  }
+
+  /** Whether this creep has just stepped into a fire that still has some for it. The server decides who is hurt; this is only for the look. */
+  ignites(id: number, x: number, y: number, now: number): boolean {
+    this.fires = this.fires.filter((f) => now < f.end);
+    const fire = this.fires.find((f) => f.left > 0 && now >= f.start && !f.caught.has(id) && Math.hypot((x - f.x) / CIRCLE_W, (y - f.y) / CIRCLE_H) <= f.radius);
+    if (!fire) return false;
+    fire.left--;
+    fire.caught.add(id);
+    return true;
+  }
+
+  /** Fire and water on the same ground: everything disappears in steam. */
+  steam(tileX: number, tileY: number, radius: number, start: number, label: Container, landed: () => void): void {
+    const x = screenX(tileX, tileY), y = screenY(tileX, tileY), dust = new Dust(this.art);
+    this.air.addChild(dust.layer, label);
+    label.visible = false;
+    let begun = false, puffs = 0;
+    this.shows.push({ parts: [dust.layer, label], show: (now) => {
+      const age = now - start, f = age / 2600;
+      if (f < 0) return true;
+      if (!begun) {
+        begun = label.visible = true;
+        landed();
+        this.effects.glow(x, y - 10, 0xffffff, 2 + 1.2 * radius, now, 260);
+        this.effects.ring(x, y, radius * 1.35, 0xffffff, now, 480);
+        this.effects.ring(x, y, radius * 0.9, 0xffb070, now, 320);
+        this.effects.spark(x, y - 14, 0xe8f8ff, 40, now, 210);
+      }
+      for (; puffs < 26 * radius * Math.min(1, age / 1300); puffs++) {
+        const a = Math.random() * Math.PI * 2, r = radius * Math.sqrt(Math.random());
+        dust.add(x + Math.cos(a) * r * CIRCLE_W, y + Math.sin(a) * r * CIRCLE_H - Math.random() * 45, [0xffffff, 0xd3e2ea, 0xb4c8d6][puffs % 3], 2.8 + Math.random() * 1.7, now, 45);
+      }
+      dust.update(now);
+      label.position.set(x, y - 135 - 30 * f);
+      label.scale.set(Math.min(1, 0.5 + age / 240));
+      label.alpha = Math.min(1, 3 * (1 - f));
+      return f < 1;
     } });
   }
 

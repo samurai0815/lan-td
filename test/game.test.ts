@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  BANISH, beats, BOOK_COST, CREEPS, FINAL_BOSS, NEUTRAL, TOWER_FACTOR, WAVES, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, WALKER, BOSS, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
+  BANISH, BLAZE, BLAZE_SECONDS, CHILL, COMBINE_SHARE, SPELL_VALUE, beats, BOOK_COST, CREEPS, FINAL_BOSS, NEUTRAL, TOWER_FACTOR, WAVES, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_LIMIT, WARDBANE, WARDBANE_SECONDS, EARTH, elementFactor, ELEMENTS, FIRE, FROST, WALKER, BOSS, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
   TICKS_PER_SECOND, waveKillGold, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder } from '../shared/game.ts';
@@ -375,6 +375,50 @@ test('spells: bought once, cast with a cooldown, and limited', () => {
   seconds(0.1);
   assert.ok(g.creeps[1].dist > out, 'but only once');
   assert.ok(!new Game({ size: 4 }).cottage);
+});
+
+test('element spells: three levels, and two elements on the same ground combine once', () => {
+  const start = () => {
+    const g = new Game({ size: 4, sandbox: true });
+    for (const name of ['a', 'b', 'c']) g.addPlayer(name);
+    g.start();
+    const out = g.map.centre + 30, at = [g.map.cellX[out], g.map.cellY[out]] as const;
+    g.creeps = Array.from({ length: 20 }, (_, id) => ({
+      id, wave: 20, kind: WALKER, element: EARTH, hp: 5000, maxHp: 5000, dist: out - 1, bounty: 0,
+      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
+    }));
+    const seconds = (n: number) => { for (let i = 0; i < n * TICKS_PER_SECOND; i++) g.step(); };
+    const lost = () => g.creeps.reduce((sum, c) => sum + c.maxHp - c.hp, 0);
+    return { g, at, seconds, lost };
+  };
+  SPELL_VALUE.forEach((value, level) => {
+    const { g, at, seconds, lost } = start();
+    assert.ok(g.cast(0, BLAZE, ...at, level));
+    seconds(BLAZE_SECONDS + 1);
+    assert.equal(g.creeps.filter((c) => c.hp < c.maxHp).length, SPELLS[BLAZE].levels!.limit[level]);
+    assert.ok(Math.abs(lost() - value) < value * 0.02, `level ${level + 1} is worth ${value}, was ${lost()}`);
+    assert.equal(g.combinations.length, 0);
+  });
+  const { g, at, seconds, lost } = start();
+  assert.ok(!g.cast(0, BLAZE, ...at, 3) && !g.cast(0, BLAZE, ...at, -1), 'no such level');
+  g.cast(0, CHILL, ...at, 0);
+  seconds(0.5);
+  assert.equal(g.creeps.filter((c) => c.slowUntil > g.tick).length, 1);
+  g.cast(1, BLAZE, ...at, 2);
+  g.cast(2, BLAZE, ...at, 2);
+  seconds(0.1);
+  assert.deepEqual(g.combinations.map((c) => [TOWERS[c.tower].name, ...c.players]), [['Steam', 0, 1]], 'with a teammate, but only once');
+  assert.ok(lost() >= COMBINE_SHARE * (SPELL_VALUE[0] + SPELL_VALUE[2]) * 0.8, 'water is weak against earth');
+  assert.ok(g.players[0].score > 0 && g.players[1].score > 0, 'both get the credit');
+  g.cast(0, CHILL, at[0] + 9, at[1], 2);
+  seconds(0.1);
+  assert.equal(g.combinations.length, 1, 'too far away');
+  const normal = new Game({ size: 4, cottage: true });
+  normal.addPlayer('a');
+  normal.start();
+  normal.wave = 25;
+  normal.players[0].gold = 1e9;
+  assert.ok(!normal.learn(0, BLAZE) && !normal.cast(0, BLAZE, 5, 5), 'only in the sandbox for now');
 });
 
 test('books: one per player, for all their towers', () => {

@@ -158,7 +158,7 @@ function parse(data: string): ClientMessage | null {
     case 'cottage': return typeof m.on === 'boolean' ? (m as ClientMessage) : null;
     case 'learn': return int(m.spell) ? (m as ClientMessage) : null;
     case 'study': return typeof m.book === 'string' && Object.hasOwn(BOOKS, m.book) ? (m as ClientMessage) : null;
-    case 'cast': return int(m.spell) && Number.isFinite(m.x) && Number.isFinite(m.y) ? (m as ClientMessage) : null;
+    case 'cast': return int(m.spell) && int(m.level) && Number.isFinite(m.x) && Number.isFinite(m.y) ? (m as ClientMessage) : null;
     case 'pick': return int(m.element) ? (m as ClientMessage) : null;
     case 'build': return int(m.kind) && int(m.x) && int(m.y) ? (m as ClientMessage) : null;
     case 'upgrade':
@@ -181,7 +181,7 @@ function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void
     case 'study': game.study(player, m.book); return;
     case 'cast':
       // In the sandbox every cast shows the next element.
-      if (!paused && game.cast(player, m.spell, m.x, m.y)) broadcast({ t: 'cast', spell: m.spell, element: game.sandbox ? casts++ % ELEMENTS.length : game.players[player].elements[0] ?? 0, player, x: m.x, y: m.y, tick: game.tick });
+      if (!paused && game.cast(player, m.spell, m.x, m.y, m.level)) broadcast({ t: 'cast', spell: m.spell, level: m.level, element: game.sandbox ? casts++ % ELEMENTS.length : game.players[player].elements[0] ?? 0, player, x: m.x, y: m.y, tick: game.tick });
       return;
     case 'spawn': game.sandboxCreeps(m.kind, m.element, m.wave, m.count, m.portal); return;
     case 'wave': if (game.sandboxWave(m.wave)) broadcast({ t: 'wave', wave: m.wave }); return;
@@ -286,6 +286,7 @@ function loop(): void {
     // Nobody there: the game waits for the first player to come back.
     if (clients.size && !paused) game.step();
     if (!paused) for (const s of game.shots) shots.push(s);
+    for (const c of game.combinations.splice(0)) broadcast({ t: 'combine', ...c });
     if (loops % TICKS_PER_SNAPSHOT === 0 && game.phase === 'running') {
       const snapshot = encodeSnapshot(game, shots);
       shots = [];

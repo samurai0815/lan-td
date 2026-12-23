@@ -134,14 +134,38 @@ export interface SpellType {
   cost: number;
   cooldown: number; // seconds
   radius: number; // tiles
+  /** Only spells that belong to an element and have levels. */
+  levels?: { element: number; radius: number[]; limit: number[]; text: string[] };
 }
-export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3;
+export const FROST = 0, WARDBANE = 1, BANISH = 2, CATACLYSM = 3, BLAZE = 4, CHILL = 5;
 export const SPELLS: SpellType[] = [
   { name: 'Frost', text: 'Ice that slows up to 12 monsters at a time by half, for 4 seconds', key: 'q', wave: 3, cost: 60, cooldown: 40, radius: 2.5 },
   { name: 'Wardbane', text: 'Breaks the ward of up to 12 monsters. For 8 seconds, towers do full damage to them', key: 'w', wave: 9, cost: 120, cooldown: 60, radius: 2.5 },
   { name: 'Banish', text: 'Sends up to 5 monsters back to the entrance, but no bosses, and nobody twice', key: 'e', wave: 15, cost: 150, cooldown: 90, radius: 2.5 },
   { name: 'Cataclysm', text: 'The power of your first element takes 60% of the health of up to 12 monsters (bosses 5%)', key: 'r', wave: 20, cost: 750, cooldown: 150, radius: 3.5 },
+  // First step of the new spells: one per element, three levels, and two of them combine. Only in the sandbox so far.
+  { name: 'Blaze', text: '', key: 'q', wave: Infinity, cost: Infinity, cooldown: 60, radius: 3.5, levels: { element: FIRE, radius: [1.5, 2.5, 3.5], limit: [3, 5, 8],
+    text: ['Sets 3 monsters on fire', 'Sets 5 monsters on fire', 'Sets 8 monsters on fire in a large area'] } },
+  { name: 'Frost', text: '', key: 'w', wave: Infinity, cost: Infinity, cooldown: 60, radius: 3.5, levels: { element: WATER, radius: [1.2, 2.5, 3.5], limit: [1, 5, 12],
+    text: ['Slows one monster by half', 'Slows 5 monsters by half', 'Slows 12 monsters by half in a large area'] } },
 ];
+/** The spells of a game: the sandbox tries out the new ones, together with Cataclysm. */
+export const spellsOf = (sandbox: boolean): number[] => (sandbox ? [BLAZE, CHILL, CATACLYSM] : [FROST, WARDBANE, BANISH, CATACLYSM]);
+/**
+ * Damage that one cast is worth, per level. Late in a game 1 gold in towers does about 13 damage per wave (bots). This is
+ * 12% less for the same gold (60, 180, 480), with one cast every 60 seconds. Estimates until the bots play with it.
+ */
+export const SPELL_VALUE = [525, 1750, 5300];
+/** Elements lie on the ground this long, and wait there for another one. */
+export const SPELL_SECONDS = 4;
+export const BLAZE_SECONDS = 5;
+/** Per level: how long the slow lasts. */
+export const CHILL_SECONDS = [3, 4, 5];
+/** What a combination adds, as a share of the value of both spells. More than a quarter, because it takes two and good timing. Estimate. */
+export const COMBINE_SHARE = 0.5;
+export const STEAM_SLOW = 0.35, STEAM_SLOW_SECONDS = 2;
+/** Two elements on the same ground become what the tower with both elements is called. */
+export const combination = (a: number, b: number): number => TOWERS.findIndex((t) => t.elements.length === 2 && a !== b && t.elements.includes(a) && t.elements.includes(b));
 export const FROST_SECONDS = 4, FROST_SLOW = 0.5, FROST_LIMIT = 12;
 export const WARDBANE_SECONDS = 8, WARDBANE_LIMIT = 12;
 /** Holding up the front of a wave a little makes it denser, and then it is harder to stop. So it is all the way back or nothing. */

@@ -31,7 +31,7 @@ export type ClientMessage =
   /** The next level of a book. */
   | { t: 'study'; book: Book }
   /** Tile coordinates, not rounded. */
-  | { t: 'cast'; spell: number; x: number; y: number }
+  | { t: 'cast'; spell: number; x: number; y: number; level: number }
   // Only in the sandbox, for everyone.
   | { t: 'spawn'; kind: number; element: number; wave: number; count: number; portal: boolean }
   | { t: 'wave'; wave: number }
@@ -61,7 +61,9 @@ export type ServerMessage =
   /** Sandbox: this wave was sent. */
   | { t: 'wave'; wave: number }
   /** Happens at this server tick. The element decides how a cataclysm looks. */
-  | { t: 'cast'; spell: number; element: number; player: number; x: number; y: number; tick: number }
+  | { t: 'cast'; spell: number; element: number; player: number; x: number; y: number; level: number; tick: number }
+  /** Two spells became one, named after a tower. */
+  | { t: 'combine'; tower: number; players: [number, number]; x: number; y: number; radius: number; tick: number }
   | {
       t: 'state'; phase: Phase; wave: number; lives: number; nextWaveIn: number; players: PlayerView[];
       host: number; paused: boolean; difficulty: Difficulty; cottage: boolean;

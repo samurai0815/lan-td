@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  available, BANISH, beats, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
+  available, BANISH, beats, BLAZE, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, CATACLYSM, CHILL, spellsOf, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND,
   SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
@@ -118,6 +118,7 @@ function connect(name: string): void {
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
     else if (m.t === 'wave') waveStarts(m.wave, 2.7);
     else if (m.t === 'cast') showCast(m);
+    else if (m.t === 'combine') showCombination(m);
     else { const before = state; state = m; if (before) announce(before, m); updateHud(); }
   };
   ws.onclose = () => {
@@ -312,7 +313,7 @@ function click(button: number, px: number, py: number): void {
   if (button === 2) { building = selected = casting = -1; updateBar(); return; }
   if (button !== 0 || !state || !map) return;
   if (casting >= 0) {
-    send({ t: 'cast', spell: casting, ...groundAt(px, py) });
+    send({ t: 'cast', spell: casting, level: spellLevel, ...groundAt(px, py) });
     casting = -1;
     updateBar();
     return;
@@ -337,7 +338,7 @@ const PAN: Record<string, [number, number]> = { ArrowLeft: [80, 0], ArrowRight: 
 addEventListener('keydown', (e) => {
   if (!map || e.target instanceof HTMLInputElement) return;
   const kind = buildable()[Number(e.key) - 1];
-  const spell = SPELLS.findIndex((s) => s.key === e.key.toLowerCase());
+  const spell = spellsOf(sandbox).find((i) => SPELLS[i].key === e.key.toLowerCase()) ?? -1;
   if (kind !== undefined) { building = building === kind ? -1 : kind; selected = casting = -1; }
   else if (spell >= 0 && hasCottage()) aim(spell);
   else if (e.key.toLowerCase() === 'b' && hasCottage()) shopOpen = !shopOpen;
@@ -405,6 +406,10 @@ function aim(spell: number): void {
   building = selected = -1;
 }
 
+/** Sandbox: how strong the spells with levels are. */
+let spellLevel = 0;
+const spellText = (i: number): string => SPELLS[i].levels?.text[spellLevel] ?? SPELLS[i].text;
+
 let spellContent = '';
 /** Something in the cottage can be bought now. */
 let news = false;
@@ -418,25 +423,28 @@ function updateSpells(): void {
   const canLearn = SPELLS.map((s, i) => waits[i] === -1 && wave >= s.wave && gold >= s.cost);
   const canStudy = (Object.keys(BOOKS) as Book[]).map((b) => (!book || book.kind === b || sandbox) && gold >= (BOOK_COST[book?.kind === b ? book.level : 0] ?? Infinity));
   news = open && (canLearn.includes(true) || (!!book && canStudy.includes(true)));
-  const content = JSON.stringify([open, shopOpen, waits, casting, canLearn, book, canStudy, news, SPELLS.map((s) => wave >= s.wave)]);
+  const content = JSON.stringify([open, shopOpen, waits, casting, spellLevel, sandbox, canLearn, book, canStudy, news, SPELLS.map((s) => wave >= s.wave)]);
   if (content === spellContent) return;
   spellContent = content;
   // The countdown rebuilds the buttons every second, so they react to pressing, not to a complete click.
   const pressed = (b: HTMLButtonElement, action: () => void) => { b.onclick = null; b.onpointerdown = () => { action(); updateBar(); }; return b; };
   const house = pressed(button([key('B'), icon('cottage', "Wizard's cottage")], () => {}, shopOpen), () => { shopOpen = !shopOpen; });
   if (news) house.classList.add('news');
-  $('spells').replaceChildren(house, ...SPELLS.flatMap((s, i) => {
+  const levels = el('div', 'levels', ...['I', 'II', 'III'].map((name, l) => pressed(button(name, () => {}, l === spellLevel), () => { spellLevel = l; })));
+  levels.title = 'Level of the element spells';
+  $('spells').replaceChildren(house, ...(sandbox ? [levels] : []), ...spellsOf(sandbox).flatMap((i) => {
+    const s = SPELLS[i];
     if (waits[i] === -1) return [];
-    const b = pressed(button([key(s.key.toUpperCase()), icon(SPELL_ICON[i], `${s.name}: ${s.text}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
+    const b = pressed(button([key(s.key.toUpperCase()), icon(SPELL_ICON[i], `${s.name}: ${spellText(i)}`)], () => {}, casting === i, waits[i] > 0), () => aim(i));
     if (waits[i]) b.append(el('b', '', String(waits[i])));
     return [b];
   }));
   $('shop').replaceChildren(
     el('h2', 'golden', "Wizard's cottage"),
-    ...SPELLS.map((s, i) => {
-      const buy = waits[i] !== -1 ? el('span', 'dim', 'Learned') : wave < s.wave ? el('span', 'dim', `From wave ${s.wave}`)
+    ...spellsOf(sandbox).map((i) => {
+      const s = SPELLS[i], buy = waits[i] !== -1 ? el('span', 'dim', 'Learned') : wave < s.wave ? el('span', 'dim', `From wave ${s.wave}`)
         : pressed(button(['Learn ', price(s.cost)], () => {}, false, !canLearn[i]), () => { send({ t: 'learn', spell: i }); play('learn'); });
-      return row(icon(SPELL_ICON[i]), el('div', '', el('h3', '', s.name, ' ', key(s.key.toUpperCase())), el('span', '', `${s.text}. Every ${s.cooldown} s.`)), buy);
+      return row(icon(SPELL_ICON[i]), el('div', '', el('h3', '', s.name, ' ', key(s.key.toUpperCase())), el('span', '', `${spellText(i)}. Every ${s.cooldown} s.`)), buy);
     }),
     el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. Choose well: you cannot change it.'),
     row(...(Object.keys(BOOKS) as Book[]).map((b, i) => {
@@ -447,11 +455,11 @@ function updateSpells(): void {
         el('div', 'values', b === 'speed' ? 'Attack speed +' : 'Range +', ...values.flatMap((v, l) => (l ? [' / ', v] : [v])))),
       cost === undefined ? el('span', 'dim', 'Mastered') : other ? el('span', 'dim', 'Not yours') : pressed(button([level ? 'Level ' + (level + 1) + ' ' : 'Study ', price(cost)], () => {}, false, !canStudy[i]), () => { send({ t: 'study', book: b }); play('learn'); }));
     })),
-    el('p', 'dim', sandbox ? 'In the sandbox you know all spells, and there is no waiting. Each Cataclysm shows the next element.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
+    el('p', 'dim', sandbox ? 'New here: Blaze and Frost have three levels, and on the same ground they combine to Steam. No waiting in the sandbox.' : 'Learn a spell once, then cast it as often as you like, anywhere on the map.'),
     pressed(button('Close', () => {}), () => { shopOpen = false; }),
   );
 }
-const SPELL_ICON = ['frost', 'wardbane', 'banish', 'cataclysm'] as const;
+const SPELL_ICON = ['frost', 'wardbane', 'banish', 'cataclysm', 'fire', 'frost'] as const;
 /** What the player's book adds, for everything shown about towers. */
 const bookOf = (owner: number, kind: Book): number => bookBonus(state?.players[owner]?.book ?? null, kind);
 
@@ -585,14 +593,28 @@ function confirmButton(label: string, onClick: () => void): HTMLButtonElement {
   return b;
 }
 
-/** Everyone sees every spell, at the moment when the creeps on the screen are where they were for the server. */
+/** When the creeps on the screen are where they were for the server in this tick. */
+function onScreenAt(tick: number): number {
+  const shown = clockOffset + (tick + DELAY_TICKS) * TICK_MS;
+  return Number.isFinite(shown) ? shown - 50 : performance.now(); // health bars are up to one snapshot ahead
+}
+
+/** Two spells became one. */
+function showCombination(m: Extract<ServerMessage, { t: 'combine' }>): void {
+  const label = new Container(), who = [...new Set(m.players)].map((p) => state?.players[p]?.name ?? '').join(' + '), name = nameTag(`${TOWERS[m.tower].name}!`, 0, 0, 34);
+  name.tint = 0xffe9b0;
+  label.addChild(name, nameTag(who, 0, 26, 18));
+  spells.steam(m.x, m.y, m.radius, onScreenAt(m.tick), label, () => { play('steam', { pan: side(screenX(m.x, m.y)) }); shake(350); });
+}
+
+/** Everyone sees every spell. */
 function showCast(m: Extract<ServerMessage, { t: 'cast' }>): void {
-  const now = performance.now(), shown = clockOffset + (m.tick + DELAY_TICKS) * TICK_MS, start = Number.isFinite(shown) ? shown - 50 : now; // health bars are up to one snapshot ahead
+  const start = onScreenAt(m.tick);
   const x = screenX(m.x, m.y), pan = side(x), big = m.spell === CATACLYSM;
   if (big) play(m.element === FIRE ? 'meteor-falls' : 'power-rises', { pan });
   const name = nameTag(state?.players[m.player]?.name ?? '', 0, 0, 20);
-  spells.cast(m.spell, m.element, m.x, m.y, start, name, () => {
-    play(big ? `cataclysm${m.element}` : `spell${m.spell}`, { pan });
+  spells.cast(m.spell, m.level, m.element, m.x, m.y, start, name, () => {
+    play(big ? `cataclysm${m.element}` : m.spell === BLAZE ? 'blaze' : m.spell === CHILL ? 'spell0' : `spell${m.spell}`, { pan });
     if (big) shake(m.element === EARTH ? 1300 : 700);
   });
 }
@@ -763,7 +785,7 @@ function shake(length: number, delay = 0): void {
   shakeFrom = performance.now() + delay;
   shakeUntil = shakeFrom + length;
 }
-interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; name?: Text;
+interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; bubble: Sprite; bubbleWide: number; bubbleTall: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
   speed: number; hitAt: number;
 }
@@ -833,7 +855,7 @@ function drawCreeps(m: GameMap, now: number): void {
       bubble.anchor.set(0.5);
       const lift = creepLift(kind, element);
       bubble.y = -lift;
-      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift, look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity };
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift, look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, bubble, bubbleWide: wide, bubbleTall: size, warded: !!to.warded[i], wardAt: -Infinity, burnsUntil: 0 };
       c.sprite.addChild(bubble);
       if (showcase) c.sprite.addChild(c.name = nameTag(creepName(kind, element), 0, 9, 9));
       creeps.set(id, c);
@@ -861,7 +883,9 @@ function drawCreeps(m: GameMap, now: number): void {
     c.bubble.visible = warded || changed < 1;
     c.bubble.alpha = warded ? changed : 1 - changed;
     c.bubble.scale.set(c.bubbleWide * swell, c.bubbleTall * swell);
-    s.tint = to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
+    if (spells.ignites(id, s.x, s.y, now)) c.burnsUntil = now + BLAZE_SECONDS * 1000;
+    if (now < c.burnsUntil && Math.random() < 0.35) effects.flame(s.x, s.y - c.lift, 0.45 + CREEPS[kind].radius * 0.6, now);
+    s.tint = now < c.burnsUntil ? 0xffb070 : to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
     if (c.dist < m.centre && dist >= m.centre) { // the vortex takes the ward
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
@@ -922,7 +946,7 @@ function drawCursor(m: GameMap): void {
   marks.clear();
   if (casting >= 0) {
     const at = groundAt(mouse.x, mouse.y);
-    rangeRing(at.x, at.y, SPELLS[casting].radius, SPELL_COLOR[casting]);
+    rangeRing(at.x, at.y, SPELLS[casting].levels?.radius[spellLevel] ?? SPELLS[casting].radius, SPELL_COLOR[casting]);
     return;
   }
   const t = towers.get(selected);

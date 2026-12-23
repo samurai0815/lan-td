@@ -26,12 +26,15 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   - [x] The cottage in the treeline, Wardbane, Banish, one book per player (attack speed or range), six looks for Cataclysm
   - [x] Bots learn to cast; balance with and without the cottage, so that the chance to win is the same; guide
 - [x] New creeps (version 0.10.0): a family per element, a boss per element, and a last boss without one
-- [ ] Idea, not planned in detail yet: Cataclysm does something different for each element, not only looks different.
-  - Wanted: fire burns (damage over time) in a big area, water slows extremely in a big area, "and so on".
-  - Suggested for the rest: earth stuns, air throws back a little, light weakens, dark takes a share of the current health.
-  - To settle first: today it is the same for everyone on purpose, and the first element decides which one a player gets.
-    Water must stay different from Frost. Throwing back or slowing only the front of a wave makes it denser (see Banish).
-    Bosses need a limit for each effect. Bots must learn it, and all six should be worth the same 750 gold.
+- [ ] Element spells instead of the four shop spells (branch `spells`), a stop after each step:
+  - [x] Try the fun: Blaze (fire) and Frost (water) with three levels, together they become Steam. Only in the sandbox.
+    Waiting for a test with two players. If combining is no fun: back to four shop spells with levels.
+  - [ ] One spell per element, on Q, W, E in the order in which a player chose the elements. Water: Frost. Air: Banish.
+    Light: Wardbane. New: fire burns, earth hits hard and ignores armour, dark curses. All 15 pairs combine and do what
+    the tower with these two elements does. Bought in the cottage for 60, 120, 300 gold, from the start of the game.
+    R is Cataclysm: not for sale, but the reward for three spells on level 3; its look follows the first element.
+  - [ ] Bots cast and combine; balance with and without the cottage; guide; load test
+  - If the second step is not finished by the end of January, the playtest runs with 0.10.0.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -63,6 +66,8 @@ To watch in the playtest:
 | Spells cost normal gold, everyone can buy the same | tower or spell is a real decision; no perks that earn gold, because the first buyer would run away |
 | The cottage can be switched off in the lobby | the game must work without it if it is no fun or breaks the balance |
 | Spells hit a limited number, and bosses only a little | otherwise twelve players clicking together delete every boss |
+| Spells combine where they overlap, also between players, but each only once | the best reason to talk to each other; without the limit 16 players together would delete every wave |
+| Spells do fixed damage, about 12% less than towers for the same gold | a share of the health grew with the waves for free: Cataclysm was worth two to four times its price. Less than towers, because they work everywhere |
 | Spells ignore the ward | the same spell must do the same everywhere, or it feels broken |
 | Banish goes all the way back to the entrance, once per creep | held up only a little, the front of a wave gets denser and is harder to stop: win chance 5% instead of 45% |
 | Every element has its own creeps, but the roles are the same | the look tells the element, and nobody has to learn 30 sets of rules |
@@ -89,6 +94,8 @@ Use these words in code, texts and discussions. Where players read another word,
 - **spell**: bought once in the **cottage** (shop), then cast with a cooldown anywhere on the map. The ward does not weaken spells.
 - **Frost** slows, **Wardbane** takes the ward for a few seconds, **Banish** sends back to the entrance, **Cataclysm** does the big damage
   (same rules for everyone, but its look depends on the player's first element).
+- **element spell**: belongs to one element and has three levels. Its area lies on the ground for a few seconds.
+- **combination**: two element spells on the same ground. Named after the tower with both elements, like Steam.
 - **book**: a permanent bonus for all towers of a player, attack speed or range. Only one per player, three levels.
 - **lives**: shared by all. **Bounty**: gold for one kill.
 - **showcase** ("Test mode"): shows everything at once. **Sandbox**: free building, creeps on demand. Both need `--test`.
