@@ -29,7 +29,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] Element spells (version 0.11.0) instead of the four shop spells: one per element with three levels, all 15
   combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
   108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
-- [ ] Bosses with powers, a magical forest and scarier monsters (version 0.12.0): built, to be tried in the sandbox
+- [x] Bosses with powers, a magical forest, scarier monsters and a new start screen (version 0.12.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
