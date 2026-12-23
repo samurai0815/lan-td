@@ -461,7 +461,8 @@ function updateSpells(): void {
   }));
 
   const line = (picture: HTMLElement, title: Item[], text: string, after: Item, dim = false) => { const e = row(picture, el('div', '', el('h3', '', ...title), el('span', '', text)), after); if (dim) e.className = 'off'; return e; };
-  const own = sandbox ? [] : [0, 1, 2].map((slot) => {
+  const own = sandbox ? spellKeys().filter(([, i]) => i !== CATACLYSM).map(([k, i]) =>
+    line(icon(SPELL_ICON[i]), [`${SPELLS[i].name} `, key(k.toUpperCase()), ' ', el('span', 'pips', '•'.repeat(sandboxLevel), el('i', '', '•'.repeat(SPELL_COST.length - sandboxLevel)))], `${SPELLS[i].text[sandboxLevel - 1]}.`, elementIcon(i))) : [0, 1, 2].map((slot) => {
     const e = elements[slot], k = key('QWE'[slot]);
     if (e === undefined) return line(icon('star'), [`Your ${['first', 'second', 'third'][slot]} element `, k], slot ? `Its spell is for sale as soon as you have chosen it, from wave ${PICK_WAVES[slot]}.` : 'Choose it at the top of the screen.', el('span', ''), true);
     const level = levels[e], cost = SPELL_COST[level], next = Math.min(level, SPELL_COST.length - 1);
@@ -472,7 +473,7 @@ function updateSpells(): void {
   $('shop').replaceChildren(
     el('h2', 'golden', "Wizard's cottage"),
     ...own,
-    ...(sandbox ? [] : [line(icon('cataclysm'), [`Cataclysm${big ? `: ${big.name}` : ''} `, key('R')], `Not for sale. It wakes up when three spells are on level 3.${big ? ` ${big.text}.` : ''}`, el('span', levels[CATACLYSM] ? 'golden' : 'dim', levels[CATACLYSM] ? 'Awake' : `${ready} of 3`), !levels[CATACLYSM])]),
+    ...(sandbox ? [el('p', 'dim', 'In a real game you get the spells of your three elements, on Q, W and E.')] : [line(icon('cataclysm'), [`Cataclysm${big ? `: ${big.name}` : ''} `, key('R')], `Not for sale. It wakes up when three spells are on level 3.${big ? ` ${big.text}.` : ''}`, el('span', levels[CATACLYSM] ? 'golden' : 'dim', levels[CATACLYSM] ? 'Awake' : `${ready} of 3`), !levels[CATACLYSM])]),
     el('h3', 'books', sandbox ? 'One book for all your towers (try both in the sandbox)' : 'One book for all your towers. You cannot change it.'),
     row(...(Object.keys(BOOKS) as Book[]).map((b, i) => {
       const { name, bonus } = BOOKS[b], level = book?.kind === b ? book.level : 0, cost = BOOK_COST[level];
