@@ -7,6 +7,7 @@ Shown on the start screen. Newest version first.
   The bar at the top and the banner tell which one is coming
 - The trees have become a magical forest with ferns, giant mushrooms, rune stones and glowing flowers. Foxes, hares and
   fawns come out to look, and birds take off when a boss arrives
+- The wizard's cottage stands further back and has a front yard
 - The Walking Citadel and the Reaper look a lot less friendly
 - Skeletons, Ghouls and Shamans show their bones. Rangers, Barbarians, Knights and Mages have grown up
 - The crystals around the portal come in many shapes, sizes and colours

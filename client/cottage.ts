@@ -5,7 +5,7 @@ import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
 import type { Effects } from './effects.ts';
 import { COTTAGE } from './sheets.ts';
-import { screenX, screenY } from './view.ts';
+import { HALF_H, HALF_W, screenX, screenY } from './view.ts';
 
 /** Screen pixels per tile of height, for things in the rendered pictures. */
 const HEIGHT = 32 * Math.SQRT2 * Math.cos(Math.PI / 6);
@@ -44,8 +44,11 @@ export class Cottage {
     this.windows.forEach((s, i) => s.position.set(...this.at(COTTAGE.windows[i])));
   }
 
-  /** Whether a point of the world is on the house. */
-  contains(x: number, y: number): boolean { return Math.abs(x - this.x) < 64 && y < this.y + 36 && y > this.y - 155; }
+  /** Whether a point of the world is on the house or in its front yard. */
+  contains(x: number, y: number): boolean {
+    const right = x - this.x, down = y - this.y, dx = right / HALF_W / 2 + down / HALF_H / 2, dy = down / HALF_H / 2 - right / HALF_W / 2;
+    return (Math.abs(right) < 64 && down < 36 && down > -155) || (dx > 0 && dx < 2.5 && Math.abs(dy) < 1.7);
+  }
 
   /** `news`: there is something the player can buy now. `pointed`: the mouse is on it. */
   animate(now: number, open: boolean, news: boolean, pointed: boolean): void {

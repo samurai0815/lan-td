@@ -25,6 +25,68 @@ function window(g: THREE.Object3D, [x, h, z]: readonly number[], w: number, tall
   g.add(frame);
 }
 
+/** The front yard, from the door to the fence next to the track. */
+function yard(): THREE.Object3D {
+  const g = new THREE.Group(), WOOD = matte(0x8a6242), OLD = matte(0x74503a), SOIL = matte(0x4d3626), LEAF = matte(0x4f9a46), FRONT = 2.42, SIDE = 1.62, GATE = [0.14, 0.78];
+  const wobble = (i: number) => Math.sin(i * 12.9) * 0.5;
+  // A crooked fence with an open gate
+  const fence = (from: [number, number], to: [number, number], seed: number) => {
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]), n = Math.max(1, Math.round(long / 0.17)), turn = Math.atan2(to[0] - from[0], to[1] - from[1]);
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, h = 0.34 + 0.07 * wobble(i + seed), picket = part(g, rough(new THREE.BoxGeometry(0.045, h, 0.09), 0.012, i + seed), i % 3 ? WOOD : OLD, from[0] + (to[0] - from[0]) * f, h / 2, from[1] + (to[1] - from[1]) * f);
+      picket.rotation.set(0.14 * wobble(i * 3 + seed), turn, 0.1 * wobble(i * 5 + seed));
+      part(picket, new THREE.ConeGeometry(0.052, 0.08, 4).rotateY(TURN / 8), i % 3 ? WOOD : OLD, 0, h / 2 + 0.035, 0);
+    }
+    for (const h of [0.12, 0.25]) part(g, new THREE.BoxGeometry(0.03, 0.04, long), OLD, (from[0] + to[0]) / 2 - 0.03, h, (from[1] + to[1]) / 2).rotation.set(0.02, turn, 0);
+  };
+  fence([FRONT, -SIDE], [FRONT, GATE[0]], 1);
+  fence([FRONT, GATE[1]], [FRONT, SIDE], 20);
+  fence([0.55, -SIDE], [FRONT, -SIDE], 40);
+  fence([0.75, SIDE], [FRONT, SIDE], 60);
+  for (const z of GATE) {
+    part(g, rough(new THREE.BoxGeometry(0.11, 0.62, 0.11), 0.02, z), OLD, FRONT, 0.31, z);
+    part(g, new THREE.ConeGeometry(0.1, 0.1, 4).rotateY(TURN / 8), ROOF, FRONT, 0.67, z);
+    part(g, ball(0.05, 7), glow(0xffd070), FRONT, 0.76, z);
+  }
+  const wing = part(g, rough(new THREE.BoxGeometry(0.56, 0.3, 0.05, 4, 1, 1), 0.02), WOOD, FRONT - 0.29, 0.21, GATE[1] + 0.03);
+  wing.rotation.y = -0.2;
+  // Stones that lead to the gate
+  for (const [x, z, s] of [[1.04, 0.36, 1], [1.27, 0.24, 0.9], [1.5, 0.3, 1.05], [1.74, 0.44, 0.9], [1.98, 0.5, 1], [2.22, 0.45, 0.95], [2.46, 0.47, 0.9]]) part(g, rough(new THREE.CylinderGeometry(0.125 * s, 0.14 * s, 0.06, 8), 0.025, x), STONE, x, 0.01, z);
+  // Pumpkins and cabbages in rows
+  for (let row = 0; row < 3; row++) {
+    const x = 1.12 + row * 0.4;
+    part(g, rough(new THREE.BoxGeometry(0.24, 0.09, 1.24, 2, 1, 8), 0.03, row), SOIL, x, 0.03, -0.86);
+    for (let i = 0; i < 4; i++) {
+      const z = -1.32 + i * 0.31, s = 0.8 + 0.35 * wobble(row * 7 + i);
+      if (row === 1) {
+        for (let k = 0; k < 5; k++) part(g, ball(0.075 * s, 6).scale(1, 0.75, 0.5), k % 2 ? LEAF : matte(0x7cc45a), x + Math.cos(k * 1.26) * 0.055, 0.1, z + Math.sin(k * 1.26) * 0.055).rotation.y = -k * 1.26 + TURN / 4;
+        part(g, ball(0.06 * s, 6), matte(0xa6dc78), x, 0.12, z);
+      } else {
+        for (let k = 0; k < 5; k++) part(g, ball(0.075 * s, 6).scale(0.8, 0.95, 0.8), matte(row ? 0x9a5fd0 : 0xf08a28), x + Math.cos(k * 1.26) * 0.045 * s, 0.11, z + Math.sin(k * 1.26) * 0.045 * s);
+        part(g, new THREE.CylinderGeometry(0.012, 0.02, 0.07, 5), LEAF, x, 0.2, z).rotation.z = 0.4;
+        part(g, ball(0.07, 5).scale(1, 0.2, 0.7), LEAF, x + 0.1, 0.09, z + 0.09).rotation.y = i;
+      }
+    }
+  }
+  // Flowers along the fence, some of them glow
+  for (let i = 0; i < 13; i++) {
+    const front = i < 6, x = front ? FRONT - 0.16 : 1.15 + (i - 6) * 0.19, z = front ? (i < 2 ? 0.98 + i * 0.2 : 1.36 - (i - 4) * 0.06) : SIDE - 0.15, h = 0.15 + 0.06 * wobble(i);
+    part(g, new THREE.CylinderGeometry(0.01, 0.014, h, 4), LEAF, x + 0.05 * wobble(i * 3), h / 2, z + 0.05 * wobble(i * 7));
+    part(g, new THREE.IcosahedronGeometry(0.05, 0), i % 3 ? matte([0xff8fc0, 0xffd84a, 0xf4f0ff][i % 3]) : glow(0xb58cff), x + 0.05 * wobble(i * 3), h + 0.02, z + 0.05 * wobble(i * 7));
+  }
+  // A chopping block, and the broom next to the door
+  part(g, rough(drum(0.13, 0.15, 0.2, 9), 0.02), OLD, 1.72, 0.1, 1.08);
+  part(g, drum(0.115, 0.115, 0.015, 9), matte(0xc9a273), 1.72, 0.205, 1.08);
+  const broom = new THREE.Group();
+  part(broom, new THREE.CylinderGeometry(0.016, 0.016, 0.72, 5), OLD, 0, 0.5, 0);
+  part(broom, rough(new THREE.ConeGeometry(0.09, 0.28, 8), 0.02), matte(0xd9a94c), 0, 0.14, 0);
+  part(broom, new THREE.TorusGeometry(0.035, 0.012, 4, 8).rotateX(TURN / 4), matte(0x9a3a3a), 0, 0.25, 0);
+  broom.position.set(0.8, 0, 0.72);
+  broom.rotation.set(-0.08, 0, 0.2);
+  g.add(broom);
+  return g;
+}
+
 export function cottage(): THREE.Object3D {
   const g = new THREE.Group();
   part(g, rough(new THREE.BoxGeometry(1.36, 0.24, 1.76, 4, 1, 5), 0.05), STONE, 0, 0.08);
@@ -71,7 +133,7 @@ export function cottage(): THREE.Object3D {
   part(g, new THREE.BoxGeometry(0.05, 0.05, 0.05), GOLD, 0.68, 0.86, 0.12);
   part(g, new THREE.OctahedronGeometry(0.06), glow(0xffb347), 0.7, 0.76, 0.12);
 
-  // A kettle with a green brew, mushrooms, and stones that lead to the track
+  // A kettle with a green brew, and mushrooms
   const [kx, , kz] = COTTAGE.kettle;
   part(g, ball(0.17, 8), matte(0x2a2c38), kx, 0.17, kz);
   part(g, new THREE.CylinderGeometry(0.14, 0.14, 0.02, 14), glow(0x7dff6a), kx, 0.29, kz);
@@ -80,9 +142,9 @@ export function cottage(): THREE.Object3D {
     part(g, new THREE.CylinderGeometry(0.035 * s, 0.045 * s, 0.16 * s, 7), matte(0xf2e6d0), x, 0.08 * s, z);
     part(g, new THREE.SphereGeometry(0.11 * s, 10, 6, 0, TURN, 0, TURN / 4), matte(0xe0453a), x, 0.13 * s, z);
   }
-  for (const [x, z] of [[1.0, 0.4], [1.2, 0.3], [1.38, 0.42]]) part(g, rough(new THREE.CylinderGeometry(0.12, 0.13, 0.05, 7), 0.02), STONE, x, 0.0, z);
+  g.add(yard());
 
-  for (const [x, y, z, power, color] of [[1.0, 0.7, 0.1, 2.2, 0xffb860], [0, 0.7, 1.2, 1.6, 0xffb860], [kx, 0.5, kz, 0.8, 0x70ff60]]) {
+  for (const [x, y, z, power, color] of [[1.0, 0.7, 0.1, 2.2, 0xffb860], [0, 0.7, 1.2, 1.6, 0xffb860], [kx, 0.5, kz, 0.8, 0x70ff60], [2.3, 0.9, 0.46, 1.4, 0xffc070]]) {
     const light = new THREE.PointLight(color, power, 2.4, 1.5);
     light.position.set(x, y, z);
     g.add(light);
