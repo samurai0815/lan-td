@@ -1,5 +1,5 @@
 // Entrance and exit: stone arches with a moving veil that lights up when a creep goes through.
-import { Container, Mesh, MeshGeometry, Shader, Sprite } from 'pixi.js';
+import { Container, Mesh, MeshGeometry, Shader, Sprite, type Text } from 'pixi.js';
 import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
 import { PRECISE, VERTEX } from './vortex-shader.ts';
@@ -7,6 +7,8 @@ import { HALF_H, HALF_W, screenX, screenY } from './view.ts';
 
 /** The veil: half its width in tiles, its height in pixels. */
 const HALF = 0.88, HIGH = 104;
+/** Losses within the first time are added up; then the number floats away. */
+const LOSS_STAYS = 1100, LOSS_FLOATS = 1300;
 
 /** vUV runs from the far to the near pillar and from the top to the ground. */
 const FRAGMENT = `
@@ -108,6 +110,9 @@ class Gate {
 export class Gates {
   readonly entrance: Gate;
   readonly exit: Gate;
+  /** What escapes cost, floating up from the exit. */
+  readonly air = new Container();
+  private losses: { label: Text; amount: number; born: number; last: number }[] = [];
 
   constructor(things: Container, lights: Container, art: Art) {
     this.entrance = new Gate(things, lights, art, art.gates.entrance, 0xff7a3a);
@@ -118,10 +123,34 @@ export class Gates {
     const last = map.cellX.length - 1;
     this.entrance.place(map.cellX[0], map.cellY[0]);
     this.exit.place(map.cellX[last], map.cellY[last]);
+    for (const { label } of this.losses.splice(0)) label.destroy();
   }
 
-  animate(now: number): void {
+  /** `make` creates the text for the first of several losses in a row. */
+  lose(amount: number, now: number, make: () => Text): void {
+    let loss = this.losses.at(-1);
+    if (!loss || now - loss.last > LOSS_STAYS) {
+      loss = { label: make(), amount: 0, born: now, last: now };
+      loss.label.visible = false;
+      this.air.addChild(loss.label);
+      this.losses.push(loss);
+    }
+    loss.amount += amount;
+    loss.last = now;
+    loss.label.text = `\u2212${loss.amount}`;
+  }
+
+  animate(now: number, zoom: number): void {
     this.entrance.animate(now);
     this.exit.animate(now);
+    this.losses = this.losses.filter(({ label, born, last }) => {
+      const f = Math.max(0, (now - last - LOSS_STAYS) / LOSS_FLOATS), size = Math.max(1, 0.85 / zoom); // readable from far away, too
+      if (f >= 1) { label.destroy(); return false; }
+      label.visible = true;
+      label.position.set(this.exit.x, this.exit.y - HIGH - 24 * size - 50 * size * f);
+      label.scale.set(size * Math.min(1, 0.4 + (now - born) / 200) * (1 + 0.35 * Math.max(0, 1 - (now - last) / 220)));
+      label.alpha = Math.min(1, 1.6 * (1 - f));
+      return true;
+    });
   }
 }
