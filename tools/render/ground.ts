@@ -9,7 +9,7 @@ import { FOREST_DEPTH } from '../../client/forest-plan.ts';
 import { GROUND, SCALE } from '../../client/sheets.ts';
 import { createMap, NONE, TRACK, type GameMap, type MapSize } from '../../shared/map.ts';
 import { addLights, camera, dice, rough } from './studio.ts';
-import { portalRing } from './towers.ts';
+import { portalRing } from './objects.ts';
 
 const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }

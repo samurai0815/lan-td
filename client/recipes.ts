@@ -292,6 +292,17 @@ export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   })],
   ...ELEMENTS.map((_, e): [string, number, () => Mix] => [`element${e}`, 0.15, make(2.2, 1.4, VOICES[ELEMENT_VOICE[e]])]),
   ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
+  // Level 3: a deep push below it, a second, slower layer and more room
+  ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}-3`, 0.05, make(1.1, 0.7, (m) => {
+    build(m);
+    m.shift = 0.05;
+    m.scale = 0.5;
+    build(m);
+    m.shift = 0;
+    m.scale = 1;
+    boom(m, 0, 105, 44, 0.45, voice === 'light' || voice === 'air' ? 0.17 : 0.33); // light and air stay light
+    m.noise('lowpass', [[0, 700], [0.6, 120]], [[0, 0], [0.03, 0.25], [0.7, 0]], { room: 0.5 });
+  })]),
   ...CRIES.flatMap((_, kind) => ELEMENTS.map((_, e): [string, number, () => Mix] => [`death${kind}-${e}`, 0.08, make(1, 0.5, (m) => dies(m, kind, e))])),
   ...[...ELEMENTS.keys()].map((e): [string, number, () => Mix] => [`death${BOSS}-${e}`, 0.24, () => bossFalls(e)]),
   [`death${FINAL_BOSS}-${NEUTRAL}`, 0.27, () => bossFalls(NEUTRAL)],

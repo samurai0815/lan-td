@@ -36,9 +36,41 @@ export const CREEP_LOOKS: CreepLook[][] = [
   Object.assign([], { 6: look(150, 2.6) }),
 ].map((row, kind) => row.map((l, element) => ({ ...l, ...FRAMES[`${kind}-${element}`] })));
 
-/** All towers in one picture: a row per type; columns are level * TOWER_FRAMES + frame. */
-export const TOWER: Frame = { width: 100, height: 126, anchorX: 42, anchorY: 102 };
-export const TOWER_FRAMES = 8;
+/** A picture per tower type with a row per level, because a higher level needs more space. The shadow falls to the right. */
+export const TOWER: Frame[] = [
+  { width: 92, height: 104, anchorX: 40, anchorY: 78 },
+  { width: 104, height: 128, anchorX: 42, anchorY: 102 },
+  { width: 124, height: 162, anchorX: 48, anchorY: 134 },
+];
+export const TOWER_FRAMES = 12;
+/** Milliseconds per frame. */
+export const TOWER_FRAME_MS = 85;
+type Muzzle = [right: number, up: number];
+const OLD: Muzzle[] = [[0, 34], [0, 44], [0, 54]];
+/** Where shots start, in pixels from the middle of the tower's tile, by tower type and level. */
+export const MUZZLE: Muzzle[][] = [
+  /* Fire       */ [[0, 24], [0, 52], [0, 76]],
+  /* Water      */ [[0, 26], [0, 63], [16, 76]],
+  /* Earth      */ OLD,
+  /* Air        */ OLD,
+  /* Light      */ [[0, 23], [0, 54], [0, 95]],
+  /* Dark       */ OLD,
+  /* Steam      */ OLD,
+  /* Magma      */ OLD,
+  /* Wildfire   */ OLD,
+  /* Sunlance   */ OLD,
+  /* Hellfire   */ OLD,
+  /* Swamp      */ OLD,
+  /* Blizzard   */ OLD,
+  /* Wellspring */ OLD,
+  /* Abyss      */ OLD,
+  /* Sandstorm  */ OLD,
+  /* Crystal    */ [[0, 20], [0, 48], [0, 72]],
+  /* Tomb       */ OLD,
+  /* Lightning  */ OLD,
+  /* Plague     */ OLD,
+  /* Eclipse    */ OLD,
+];
 /** Entrance and exit, a picture each: what stands behind the creeps, and the pillar in front of them. */
 export const GATE: Frame = { width: 200, height: 212, anchorX: 84, anchorY: 158 };
 /** Floats around the vortex; the frames are one turn. */

@@ -357,7 +357,7 @@ export class Spells {
         }
         break;
       case LIGHT: // beams from the sky; as lightning together with air
-        if (Math.random() < 0.16) effects.shoot(LIGHT, x + dx - 40, y + dy - 460, { x: x + dx, y: y + dy, lift: 0 }, now);
+        if (Math.random() < 0.16) effects.shoot(LIGHT, 1, x + dx - 40, y + dy - 460, { x: x + dx, y: y + dy, lift: 0 }, now);
         effects.ember(x + dy, y + dx * 0.4, 0xfff0a8, now);
         break;
       case DARK: { const a = Math.random() * TURN; effects.pull(x + Math.cos(a) * W, y + Math.sin(a) * H, x, y - 24, Math.random() < 0.5 ? 0xb070ff : 0xe0c0ff, now); break; }

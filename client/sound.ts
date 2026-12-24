@@ -36,12 +36,12 @@ export async function mixSounds(): Promise<void> {
   await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
-function start(name: string, to: () => GainNode, { pan = 0, gain = 1, vary = 0, delay = 0, from = 0 }): AudioBufferSourceNode | null {
+function start(name: string, to: () => GainNode, { pan = 0, gain = 1, vary = 0, rate = 1, delay = 0, from = 0 }): AudioBufferSourceNode | null {
   const buffer = mixed.get(name);
   if (!audio || !buffer || volume === 0) return null;
   const s = audio.createBufferSource(), p = audio.createStereoPanner(), g = audio.createGain();
   s.buffer = buffer;
-  s.playbackRate.value = 1 + (Math.random() - 0.5) * vary;
+  s.playbackRate.value = rate * (1 + (Math.random() - 0.5) * vary);
   p.pan.value = Math.max(-0.75, Math.min(0.75, pan));
   g.gain.value = gain;
   s.connect(p).connect(g).connect(to());
@@ -51,7 +51,7 @@ function start(name: string, to: () => GainNode, { pan = 0, gain = 1, vary = 0, 
 
 const lastPlayed = new Map<string, number>();
 /** `pan` is the place from left (-1) to right (1). The same sound does not start again within `gap` milliseconds. */
-export function play(name: string, { gap = 40, ...o }: { gap?: number; pan?: number; gain?: number; vary?: number } = {}): void {
+export function play(name: string, { gap = 40, ...o }: { gap?: number; pan?: number; gain?: number; vary?: number; rate?: number } = {}): void {
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < gap) return;
   lastPlayed.set(name, now);
@@ -59,7 +59,9 @@ export function play(name: string, { gap = 40, ...o }: { gap?: number; pan?: num
 }
 export const playPlacing = (kind: number, pan: number): void => play(`place${kind}`, { pan });
 export const playUpgrade = (kind: number, level: number, pan: number): void => play(`upgrade-${mainVoice(kind)}-${level}`, { pan });
-export const playShot = (kind: number, pan: number): void => play(`shot-${mainVoice(kind)}`, { pan, gap: 100, vary: 0.2 });
+/** The higher the level, the deeper; level 3 has a fuller sound of its own. */
+export const playShot = (kind: number, level: number, pan: number): void =>
+  play(`shot-${mainVoice(kind)}${level === 2 ? '-3' : ''}`, { pan, gap: 100, vary: 0.2, rate: [1.06, 0.92, 0.84][level] });
 
 let drums: AudioBufferSourceNode | null = null, boss: AudioBufferSourceNode | null = null;
 /** Drums for the last `seconds` before a boss. */

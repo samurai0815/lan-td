@@ -6,8 +6,6 @@ import { ANIMAL, ANIMAL_FRAMES, ANIMALS, CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRE
 
 /** Height of a creep's centre above the ground. */
 export const creepLift = (kind: number, element: number): number => (CREEP_LOOKS[kind][element].tall + CREEP_LOOKS[kind][element].low) / 2;
-/** Height of the tower's crown, where shots start. */
-export const crownHeight = (level: number): number => 34 + level * 10;
 
 export interface Art {
   /** [kind][element][direction][frame] */
@@ -26,6 +24,10 @@ export interface Art {
   /** Like `glow`, but soft to the middle: for smoke and dust. */
   cloud: Texture;
   shard: Texture;
+  /** A flash with four long rays. */
+  star: Texture;
+  /** Light that shines up from the ground and fades; it stands on its lower edge. */
+  pillar: Texture;
   /** By kind, direction and frame. */
   animals: Texture[][][];
   /** Half a butterfly; its middle is on the left. */
@@ -54,11 +56,11 @@ export async function uploadCreeps(renderer: Renderer, art: Art): Promise<void> 
 /** Large, so only the one in use is loaded. */
 export const loadGround = (size: MapSize): Promise<Texture> => load(`ground-${size}`);
 
-/** `count` frames of a picture, next to each other. */
-function cut(sheet: Texture, f: Frame, row: number, from: number, count: number): Texture[] {
+/** `count` frames of a picture, next to each other. `top` is the height of rows with another size above them. */
+function cut(sheet: Texture, f: Frame, row: number, from: number, count: number, top = 0): Texture[] {
   return Array.from({ length: count }, (_, i) => new Texture({
     source: sheet.source,
-    frame: new Rectangle((from + i) * f.width * SCALE, row * f.height * SCALE, f.width * SCALE, f.height * SCALE),
+    frame: new Rectangle((from + i) * f.width * SCALE, (top + row * f.height) * SCALE, f.width * SCALE, f.height * SCALE),
     orig: new Rectangle(0, 0, f.width, f.height),
     defaultAnchor: { x: f.anchorX / f.width, y: f.anchorY / f.height },
   }));
@@ -67,7 +69,8 @@ function cut(sheet: Texture, f: Frame, row: number, from: number, count: number)
 export async function createArt(renderer: Renderer): Promise<Art> {
   // Text in the game is drawn once, so its fonts must be there before.
   await Promise.all(['700 30px Cinzel', '800 15px "Alegreya Sans"'].map((font) => document.fonts.load(font)));
-  const [towers, entrance, exit, stone, meteor, ice, spikes, animals] = await Promise.all(['towers', 'gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', 'animals'].map(load));
+  const [entrance, exit, stone, meteor, ice, spikes, animals] = await Promise.all(['gate-in', 'gate-out', 'rune-stone', 'meteor', 'ice', 'spikes', 'animals'].map(load));
+  const towers = await Promise.all(TOWERS.map((_, kind) => load(`tower-${kind}`)));
   const walk: Texture[][][][] = CREEP_LOOKS.map(() => []), death: Texture[][][][] = CREEP_LOOKS.map(() => []);
   await Promise.all(CREEP_LOOKS.flatMap((row, kind) => row.map(async (look, element) => {
     const sheet = await load(`creep-${kind}-${element}`);
@@ -85,7 +88,10 @@ export async function createArt(renderer: Renderer): Promise<Art> {
   return {
     walk,
     death,
-    towers: TOWERS.map((_, kind) => LEVEL_DAMAGE.map((_, level) => cut(towers, TOWER, kind, level * TOWER_FRAMES, TOWER_FRAMES))),
+    towers: TOWERS.map((_, kind) => LEVEL_DAMAGE.map((_, level) => {
+      const top = TOWER.slice(0, level).reduce((sum, f) => sum + f.height, 0);
+      return cut(towers[kind], TOWER[level], 0, 0, TOWER_FRAMES, top);
+    })),
     gates: { entrance: cut(entrance, GATE, 0, 0, 2), exit: cut(exit, GATE, 0, 0, 2) },
     runeStone: cut(stone, RUNE_STONE, 0, 0, RUNE_FRAMES),
     meteor: cut(meteor, METEOR, 0, 0, METEOR_FRAMES),
@@ -108,6 +114,18 @@ export async function createArt(renderer: Renderer): Promise<Art> {
       }
     }, new Rectangle(-22, -20, 44, 40)),
     shard: draw((g) => g.poly([0, -4, 3, 0, 0, 4, -3, 0]).fill(0xffffff), new Rectangle(-4, -5, 8, 10)),
+    star: draw((g) => {
+      for (const [long, wide, alpha] of [[31, 5, 0.25], [28, 3, 0.45], [24, 1.6, 1]]) {
+        for (const [x, y] of [[long, 0], [0, long], [long * 0.36, long * 0.36], [-long * 0.36, long * 0.36]]) {
+          const k = wide / Math.hypot(x, y);
+          g.poly([x, y, -y * k, x * k, -x, -y, y * k, -x * k]).fill({ color: 0xffffff, alpha });
+        }
+      }
+      g.circle(0, 0, 5).fill({ color: 0xffffff, alpha: 0.6 });
+    }, new Rectangle(-32, -32, 64, 64)),
+    pillar: draw((g) => {
+      for (let i = 0; i < 40; i++) for (let wide = 22; wide > 2; wide -= 1.5) g.rect(-wide / 2, -i * 4 - 4, wide, 4).fill({ color: 0xffffff, alpha: 0.075 * (1 - i / 40) ** 1.5 });
+    }, new Rectangle(-12, -160, 24, 160)),
     ward: draw((g) => {
       const R = WARD_RING;
       g.circle(0, 0, R).fill({ color: 0x6a22ff, alpha: 0.3 });

@@ -5,7 +5,8 @@ import { ELEMENTS, FINAL_BOSS, isBoss, LEVEL_DAMAGE, NEUTRAL, TOWERS } from '../
 import { creature } from './figures.ts';
 import { ball, drum, glow, matte, part, shiny, TURN } from './parts.ts';
 import { addLights, camera } from './studio.ts';
-import { meteor, tower } from './towers.ts';
+import { meteor } from './objects.ts';
+import { tower } from './towers/index.ts';
 
 const GOLD = new THREE.MeshStandardMaterial({ color: 0xf0b740, metalness: 0.45, roughness: 0.32 });
 const DARK = matte(0x2b2440, { flatShading: false }), STEEL = shiny(0xc4d2e6, { emissiveIntensity: 0.12, flatShading: true });
@@ -235,7 +236,7 @@ export const favicon = (renderer: THREE.WebGLRenderer): string => squares(render
 
 export function towerIcons(renderer: THREE.WebGLRenderer): string {
   return squares(renderer, TOWERS.length, LEVEL_DAMAGE.length, 128, (kind, level) => {
-    const scene = new THREE.Scene(), size = [72, 92, 114][level];
+    const scene = new THREE.Scene(), size = [66, 92, 134][level];
     addLights(scene, 4);
     scene.add(tower(kind, level, 0.1));
     return [scene, camera(-size / 2, 20 - size, size, size)];

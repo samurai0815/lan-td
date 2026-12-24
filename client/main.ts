@@ -8,14 +8,14 @@ import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
   type Phase,
 } from '../shared/protocol.ts';
-import { createArt, creepLift, crownHeight, uploadCreeps, WARD_RING } from './art.ts';
+import { createArt, creepLift, uploadCreeps, WARD_RING } from './art.ts';
 import { Effects, MEND_MS, type Target } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
 } from './sound.ts';
 import { Powers } from './powers.ts';
-import { CREEP_LOOKS, DIRECTIONS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
+import { CREEP_LOOKS, DIRECTIONS, MUZZLE, TOWER_FRAME_MS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
@@ -160,6 +160,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   towerSprites.clear();
   for (const s of towerLights.values()) s.destroy();
   towerLights.clear();
+  risen.clear();
   for (const c of corpses.splice(0)) c.sprite.destroy();
   for (const c of creeps.values()) { c.sprite.destroy(); c.ring.destroy(); }
   creeps.clear();
@@ -184,6 +185,9 @@ function addSnapshot(s: Snapshot): void {
 // ---- map and towers
 
 const towerSprites = new Map<number, Sprite>(), towerLights = new Map<number, Sprite>();
+/** When a tower got its last level; it grows out of the ground for a moment. */
+const risen = new Map<number, number>();
+const RISE_MS = 320;
 function setTower(t: TowerView): void {
   const before = towers.get(t.id);
   towers.set(t.id, t);
@@ -194,16 +198,19 @@ function setTower(t: TowerView): void {
     s.position.set(x, y);
     s.zIndex = t.x + t.y;
     towerSprites.set(t.id, s);
-    const light = new Sprite(art.glow);
+    const light = new Sprite(art.cloud); // softer than `glow`, whose bright middle would look like a disc
     light.anchor.set(0.5);
     light.tint = ELEMENTS[TOWERS[t.kind].elements[0]].color;
     lights.addChild(light);
     towerLights.set(t.id, light);
   }
-  towerLights.get(t.id)!.position.set(x, y - crownHeight(t.level));
+  const [right, up] = MUZZLE[t.kind][t.level];
+  towerLights.get(t.id)!.position.set(x + right, y - up);
   if (!state) return; // part of the welcome message, not news
   const color = ELEMENTS[TOWERS[t.kind].elements[0]].color, now = performance.now();
   if (!before || before.level < t.level) {
+    if (before) risen.set(t.id, now);
+    if (before && t.level === 2) effects.ascend(t.kind, x, y, right, up, now);
     effects.ring(x, y, before ? 1.1 : 0.8, color, now, 400);
     effects.spark(x, y - 12, before ? 0xffe08a : 0xa09a8c, before ? 14 : 8, now);
     if (t.owner === me) { if (before) playUpgrade(t.kind, t.level, side(x)); else playPlacing(t.kind, side(x)); }
@@ -219,6 +226,7 @@ function removeTower(id: number): void {
   towerSprites.delete(id);
   towerLights.get(id)?.destroy();
   towerLights.delete(id);
+  risen.delete(id);
   if (selected === id) selected = -1;
 }
 
@@ -292,7 +300,7 @@ function towerUnder(px: number, py: number): TowerView | undefined {
   let best: TowerView | undefined;
   for (const t of towers.values()) {
     const dx = Math.abs(x - screenX(t.x, t.y)), up = screenY(t.x, t.y) - y;
-    if (dx < 16 && up > -10 && up < crownHeight(t.level) + 12 && (!best || t.x + t.y > best.x + best.y)) best = t;
+    if (dx < 16 && up > -10 && up < MUZZLE[t.kind][t.level][1] + 12 && (!best || t.x + t.y > best.x + best.y)) best = t;
   }
   return best;
 }
@@ -313,7 +321,7 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
     const pan = side(screenX(tower.x, tower.y));
     if (tower.id === selected) { playUpgrade(tower.kind, Math.max(1, tower.level), pan); return; }
     playPlacing(tower.kind, pan);
-    if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => playShot(tower.kind, pan), 2000);
+    if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => playShot(tower.kind, tower.level, pan), 2000);
     return;
   }
   const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
@@ -894,15 +902,28 @@ interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: num
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number; slower: number }[] = [];
 
+let animatedAt = 0;
 function animate(now: number): void {
+  const sinceFrame = Math.min(100, now - animatedAt);
+  animatedAt = now;
   const strength = now < shakeFrom || now >= shakeUntil ? 0 : 6 * (shakeUntil - now) / (shakeUntil - shakeFrom);
   app.stage.position.set((Math.random() - 0.5) * strength, (Math.random() - 0.5) * strength);
   for (const [id, light] of towerLights) {
-    const t = towers.get(id)!;
-    towerSprites.get(id)!.texture = art.towers[t.kind][t.level][Math.floor(now / 85 + id * 3) % TOWER_FRAMES];
-    light.scale.set(3.4 + t.level * 0.8 + 0.25 * Math.sin(now / 110 + id * 2));
-    light.alpha = 0.14;
-    towerSprites.get(id)!.tint = powers.heats(t.x, t.y) ? 0xff9a70 : 0xffffff;
+    const t = towers.get(id)!, s = towerSprites.get(id)!, high = t.level === 2;
+    s.texture = art.towers[t.kind][t.level][Math.floor(now / TOWER_FRAME_MS + id * 3) % TOWER_FRAMES];
+    s.anchor.copyFrom(s.texture.defaultAnchor!); // each level has a frame of its own
+    light.scale.set(3 + t.level * 0.6 + 0.2 * Math.sin(now / 110 + id * 2));
+    light.alpha = high ? 0.2 : 0.13;
+    s.tint = powers.heats(t.x, t.y) ? 0xff9a70 : 0xffffff;
+    if (risen.has(id)) { // stretches a little too far, then settles
+      const f = (now - risen.get(id)!) / RISE_MS;
+      s.scale.y = f >= 1 ? 1 : 0.35 + 0.65 * (1 + 2.7 * (f - 1) ** 3 + 1.7 * (f - 1) ** 2);
+      if (f >= 1) risen.delete(id);
+    }
+    if (high && Math.random() < sinceFrame / 260 && onScreen(s.x, s.y)) {
+      const [right, up] = MUZZLE[t.kind][2];
+      effects.idle(t.kind, s.x, s.y, s.x + right, s.y - up, now);
+    }
   }
   for (let i = corpses.length - 1; i >= 0; i--) {
     const { sprite, frames, born, slower } = corpses[i], age = (now - born) / slower;
@@ -1011,12 +1032,12 @@ function drawCreeps(m: GameMap, now: number): void {
     for (let i = 0; i < s.shots.length; i += 2) {
       const t = towers.get(s.shots[i]), c = creeps.get(s.shots[i + 1]);
       if (!t || !c) continue;
-      const x = screenX(t.x, t.y), y = screenY(t.x, t.y) - crownHeight(t.level);
+      const [right, up] = MUZZLE[t.kind][t.level], x = screenX(t.x, t.y) + right, y = screenY(t.x, t.y) - up;
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
-      const hitAt = effects.shoot(t.kind, x, y, c, now), splash = TOWERS[t.kind].splash ?? 0;
+      const hitAt = effects.shoot(t.kind, t.level, x, y, c, now), splash = TOWERS[t.kind].splash ?? 0;
       c.hitAt = Math.max(c.hitAt, hitAt);
       if (splash) for (const near of creeps.values()) if (Math.abs(near.dist - c.dist) <= splash) near.hitAt = Math.max(near.hitAt, hitAt);
-      if (world.scale.x > 0.6 && !showcase) playShot(t.kind, side(x));
+      if (world.scale.x > 0.6 && !showcase) playShot(t.kind, t.level, side(x));
     }
   }
   const end = m.cellX.length - 2;

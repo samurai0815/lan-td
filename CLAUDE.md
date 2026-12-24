@@ -30,6 +30,8 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
   108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
 - [x] Bosses with powers, a magical forest, scarier monsters and a new start screen (version 0.12.0)
+- [ ] New towers (version 0.15.0, branch `towers`): every level has a design of its own, with shots and effects that grow with it.
+  Done: the base, Water, Light, Crystal and Fire. To do: the other 17, see `tools/render/towers/README.md`; then icons and title.
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -84,6 +86,9 @@ To watch in the playtest:
 | The next wave can be called early, by all players together and only on an empty map | alone the pauses at the beginning are long; nobody is overruled, and waves cannot be piled up for their gold |
 | A boss is the first of its wave, also the last one | everyone expects it right after its horn and roar |
 | The end shows plain damage next to gold; "best defender" goes by contribution | damage alone would hide who slowed and supported |
+| Each level of a tower is a design of its own, and level 3 a landmark | bigger copies of the same model did not show what an upgrade is worth |
+| Towers are buildings; only Water has a spirit, as part of its fountain | creatures would be mistaken for monsters |
+| Effects of level 3 are left out when many shots fly at once | a full map would only be white, and slow |
 
 ## Vocabulary
 
@@ -101,6 +106,7 @@ Use these words in code, texts and discussions. Where players read another word,
 - **plot**: the building area of one player. 0 is the outermost.
 - **element**: fire, water, earth, air, light, dark. Each beats one other. Every wave has one, every player collects three.
 - **single / dual tower**: made of one or two elements. **Level** 1 to 3; in code 0 to 2.
+- **plinth**: the foot of a tower; its shape shows the level. **Muzzle**: where its shots start. **Idle effect**: what level 3 does all the time.
 - **aura tower** (support): Wellspring and Crystal. Never shoots, strengthens towers in range.
 - **splash**, **burn** (damage over time), **slow**, **weaken** (takes more damage), **stun**, **pierce** (ignores armour): what a hit can do.
 - **credit / contribution**: damage a tower made possible, including its share for slows, weakening and auras. Decides the 25%.

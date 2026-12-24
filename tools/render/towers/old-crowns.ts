@@ -1,65 +1,13 @@
 // What stands on top of each tower type. `t` runs from 0 to 1 and the motion must close the loop.
 import * as THREE from 'three';
-import { ball, drum, forward, glow, matte, part, ring, shiny, towards, TURN } from './parts.ts';
-import { rough } from './studio.ts';
+import { ball, drum, forward, glow, matte, part, ring, shiny, TURN } from '../parts.ts';
+import { rough } from '../studio.ts';
+import { around, bowl, bubbles, flames, lean, puffs, spike, wave } from './kit.ts';
 
 type Crown = (g: THREE.Object3D, t: number, level: number) => void;
 const IRON = matte(0x3d3a48), WOOD = matte(0x7a5232), BASALT = matte(0x3b3036), WHITE = matte(0xf2f6ff), OBSIDIAN = matte(0x3a2c58, { roughness: 0.35 });
 const GOLD = matte(0xe6ae3e, { metalness: 0.35, roughness: 0.4 }), COPPER = matte(0xc9743f, { metalness: 0.3, roughness: 0.4 });
 const MUD = matte(0x6a4c33), SAND = matte(0xd9b36c), ROCK = matte(0x9a7650), MOSS = matte(0x5f9a3c);
-const wave = (t: number, shift = 0) => Math.sin((t + shift) * TURN);
-
-/** Tongues of fire that sway in a loop; time runs from 0 to 1. */
-export function flames(size: number, time: number, colors = [0xf23c0c, 0xff8a14, 0xffdf6a]): THREE.Group {
-  const g = new THREE.Group(), t = TURN * time;
-  // count, height, colour, distance from the middle, shift towards the camera so that the hot core shows
-  for (const [count, height, color, spread, front] of [[7, 1, colors[0], 0.34, 0], [5, 0.74, colors[1], 0.22, 0.3], [4, 0.5, colors[2], 0.13, 0.6]]) {
-    const m = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * TURN + height * 4, phase = i * 2.4 + height * 9;
-      const h = size * height * (0.75 + 0.22 * Math.sin(t + phase) + 0.13 * Math.sin(2 * t + phase * 1.7)) * (i % 2 ? 0.75 : 1);
-      const cone = new THREE.ConeGeometry(size * 0.2, h, 6, 5), p = cone.attributes.position;
-      for (let v = 0; v < p.count; v++) { // swell in the middle, bend at the top
-        const up = p.getY(v) / h + 0.5, swell = 1 + Math.sin(up * Math.PI) * 0.7;
-        p.setXYZ(v, p.getX(v) * swell + Math.sin(t + phase + up * 3) * up * size * 0.1, p.getY(v) + h / 2, p.getZ(v) * swell + Math.cos(t + phase + up * 2) * up * size * 0.08);
-      }
-      const mesh = new THREE.Mesh(cone, m);
-      const near = front * towards.camera;
-      mesh.position.set(Math.cos(a) * spread * size + near, near * 0.82, Math.sin(a) * spread * size + near);
-      g.add(mesh);
-    }
-  }
-  return g;
-}
-
-/** Calls `make` for n places on a circle. */
-function around(n: number, r: number, turn: number, make: (x: number, z: number, a: number, i: number) => void): void {
-  for (let i = 0; i < n; i++) { const a = (i / n) * TURN + turn; make(Math.cos(a) * r, Math.sin(a) * r, a, i); }
-}
-/** Leans something outwards at angle a. */
-const lean = (o: THREE.Object3D, a: number, by: number) => o.rotation.set(Math.sin(a) * by, 0, -Math.cos(a) * by);
-const spike = (r: number, h: number, sides = 5) => new THREE.ConeGeometry(r, h, sides).translate(0, h / 2, 0);
-
-function bowl(g: THREE.Object3D, m: THREE.Material, rim: THREE.Material, content: THREE.Material, r = 0.27): void {
-  part(g, drum(r, r * 0.5, 0.15), m, 0, 0.06);
-  part(g, drum(r * 1.08, r * 1.08, 0.045), rim, 0, 0.14);
-  part(g, drum(r * 0.88, r * 0.88, 0.02), content, 0, 0.165);
-}
-/** Puffs that rise and fade. */
-function puffs(g: THREE.Object3D, t: number, color: number, y: number, x = 0, z = 0, size = 0.12): void {
-  for (let i = 0; i < 4; i++) {
-    const f = (t + i / 4) % 1;
-    part(g, new THREE.IcosahedronGeometry(size * (0.5 + f), 1), glow(color, 0.85 * (1 - f)), x + Math.sin(i * 2.1 + f * 3) * 0.07, y + f * 0.55, z + Math.cos(i * 2.1) * 0.05);
-  }
-}
-/** Bubbles that swell on a surface. */
-function bubbles(g: THREE.Object3D, t: number, m: THREE.Material, y: number, r: number): void {
-  for (let i = 0; i < 6; i++) {
-    const f = (t + i / 6) % 1, a = i * 2.4;
-    part(g, ball(0.075 * Math.sin(f * Math.PI) + 0.012, 6), m, Math.cos(a) * r * (0.3 + 0.12 * i), y + f * 0.05, Math.sin(a) * r * (0.3 + 0.12 * i));
-  }
-}
-
 const fire: Crown = (g, t, level) => {
   bowl(g, BASALT, level > 0 ? GOLD : IRON, glow(0xff7a1c));
   if (level > 0) around(4, 0.3, TURN / 8, (x, z, a) => lean(part(g, spike(0.045, 0.2 + level * 0.04), level > 1 ? GOLD : BASALT, x, 0.12, z), a, 0.35));

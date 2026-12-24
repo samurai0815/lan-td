@@ -1,11 +1,13 @@
 // Renders the 3D models and the ground to the pictures in client/assets.
-// Usage: npm run bake -- [part of a picture's name]   (needs Chrome, see CHROME)
+// Usage: npm run bake -- [part of a picture's name, or = and the whole name]   (needs Chrome, see CHROME)
+//        npm run bake -- look <file.png> <tower> ...   only shows towers, large and as in the game; changes nothing
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 import { FRAMES } from '../../client/frames.ts';
+import { TOWERS } from '../../shared/data.ts';
 
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
 const here = new URL('./', import.meta.url), assets = new URL('../../client/assets/', import.meta.url);
@@ -26,8 +28,15 @@ try {
   page.on('console', (m) => { if (m.type() === 'error') console.error(m.text()); });
   await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
   await page.waitForFunction('window.pictures', { timeout: 20000 });
-  const names = await page.evaluate('Object.keys(pictures)') as string[];
-  for (const name of names.filter((n) => n.includes(process.argv[2] ?? ''))) {
+  const [wanted = '', file, ...shown] = process.argv.slice(2);
+  if (wanted === 'look') {
+    const kinds = shown.map((name) => TOWERS.findIndex((t) => t.name.toLowerCase() === name.toLowerCase()));
+    if (!kinds.length || kinds.includes(-1)) throw new Error(`Which towers? ${TOWERS.map((t) => t.name).join(' ')}`);
+    const url = await page.evaluate(`look(${JSON.stringify(kinds)})`) as string;
+    await writeFile(file, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+  }
+  const names = wanted === 'look' ? [] : await page.evaluate('Object.keys(pictures)') as string[];
+  for (const name of names.filter((n) => (wanted.startsWith('=') ? n === wanted.slice(1) : n.includes(wanted)))) {
     const start = Date.now();
     const made = await page.evaluate(`pictures[${JSON.stringify(name)}]()`) as string | { url: string; frame: (typeof FRAMES)[string] };
     const url = typeof made === 'string' ? made : made.url;
@@ -36,7 +45,7 @@ try {
     await writeFile(new URL(`${name}.webp`, assets), bytes);
     console.log(`${name}: ${Math.round(bytes.length / 1024)} kB, ${((Date.now() - start) / 1000).toFixed(1)} s`);
   }
-  await writeFile(new URL('../../client/frames.ts', import.meta.url), `// Space that each creep needs in its picture: '<kind>-<element>'. Written by \`npm run bake\`.
+  if (names.some((n) => n.startsWith('creep-') && n.includes(wanted))) await writeFile(new URL('../../client/frames.ts', import.meta.url), `// Space that each creep needs in its picture: '<kind>-<element>'. Written by \`npm run bake\`.
 export const FRAMES: Record<string, { width: number; height: number; anchorX: number; anchorY: number; low: number }> = {
 ${
     Object.entries(FRAMES).sort(([a], [b]) => a.localeCompare(b)).map(([name, f]) => `  '${name}': { ${Object.entries(f).map(([k, v]) => `${k}: ${v}`).join(', ')} },\n`).join('')}};

@@ -9,7 +9,8 @@ import { groundPicture } from './ground.ts';
 import { creepIcons, favicon, framePicture, icons, towerIcons } from './icons.ts';
 import { addLights, camera, createRenderer, HEIGHT_UNIT, shadowCatcher } from './studio.ts';
 import { titlePicture } from './title.ts';
-import { crystals, gate, meteor, runeStone, spikes, tower } from './towers.ts';
+import { crystals, gate, meteor, runeStone, spikes } from './objects.ts';
+import { tower } from './towers/index.ts';
 
 const renderer = createRenderer();
 
@@ -80,14 +81,54 @@ function measure(scene: THREE.Scene, pose: (column: number, row: number) => void
   return { width, height, anchorX: X - left + 2, anchorY: Y - top + 2 };
 }
 
-function towerSheet(): string {
+/** Draws a tower at a time of its loop, `scale` times as large as in the game. */
+function towerCamera(scale: number): (kind: number, level: number, time: number) => HTMLCanvasElement {
   const scene = new THREE.Scene(), place = new THREE.Group();
   addLights(scene, 4);
   scene.add(shadowCatcher(0.45), place);
-  return sheet(TOWER_FRAMES * 3, TOWERS.length, TOWER, scene, (column, kind) => {
+  return (kind, level, time) => {
+    const f = TOWER[level];
     place.clear();
-    place.add(tower(kind, Math.floor(column / TOWER_FRAMES), (column % TOWER_FRAMES) / TOWER_FRAMES));
+    place.add(tower(kind, level, time));
+    renderer.setSize(f.width * scale * 2, f.height * scale * 2);
+    renderer.render(scene, camera(-f.anchorX, -f.anchorY, f.width, f.height));
+    return renderer.domElement;
+  };
+}
+
+/** A row per level, one below the other. */
+function towerSheet(kind: number): string {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, draw = towerCamera(SCALE);
+  canvas.width = Math.max(...TOWER.map((f) => f.width)) * TOWER_FRAMES * SCALE;
+  canvas.height = TOWER.reduce((sum, f) => sum + f.height, 0) * SCALE;
+  c.imageSmoothingQuality = 'high';
+  let y = 0;
+  TOWER.forEach((f, level) => {
+    const w = f.width * SCALE, h = f.height * SCALE;
+    for (let i = 0; i < TOWER_FRAMES; i++) c.drawImage(draw(kind, level, i / TOWER_FRAMES), i * w, y, w, h);
+    y += h;
   });
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
+/** For developers: towers on grass, all levels and three moments, enlarged and next to it as in the game. */
+function look(kinds: number[]): string {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!, big = 3, height = 162, width = 104 + 124 + 92, draw = towerCamera(big);
+  canvas.width = (width * big + 2 * width) * Math.min(2, kinds.length);
+  canvas.height = height * big * Math.ceil(kinds.length / 2);
+  c.fillStyle = '#4a6b3a';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.imageSmoothingQuality = 'high';
+  kinds.forEach((kind, n) => {
+    const left = (n % 2) * (width * big + 2 * width), top = Math.floor(n / 2) * height * big;
+    let x = 0;
+    TOWER.forEach((f, level) => {
+      c.drawImage(draw(kind, level, 0), left + x * big, top + (height - f.height) * big, f.width * big, f.height * big);
+      [0.25, 0.5, 0.75].forEach((time, i) => c.drawImage(draw(kind, level, time), left + width * big + x * 2 * 0.99, top + (i + 1) * height - f.height, f.width, f.height));
+      x += f.width;
+    });
+  });
+  return canvas.toDataURL('image/png');
 }
 
 function gatePicture(color: number): string {
@@ -143,7 +184,6 @@ const pictures: Record<string, () => string | Promise<string | { url: string }>>
   ice: () => objects(ICE_KINDS, ICE, (kind) => { const c = crystals(0x8fdcff, kind * 1.7); c.scale.y = 0.75 + (kind % 3) * 0.2; return c; }),
   spikes: () => objects(SPIKE_KINDS, SPIKE, spikes),
   animals: animalPicture,
-  towers: towerSheet,
   icons: () => icons(renderer),
   'icons-towers': () => towerIcons(renderer),
   'icons-creeps': () => creepIcons(renderer),
@@ -153,4 +193,5 @@ const pictures: Record<string, () => string | Promise<string | { url: string }>>
 };
 CREEP_LOOKS.forEach((row, kind) => row.forEach((_, element) => { pictures[`creep-${kind}-${element}`] = () => creepSheet(kind, element); }));
 for (const size of MAP_SIZES) pictures[`ground-${size}`] = () => groundPicture(renderer, size);
-Object.assign(window, { pictures });
+TOWERS.forEach((_, kind) => { pictures[`tower-${kind}`] = () => towerSheet(kind); });
+Object.assign(window, { pictures, look });

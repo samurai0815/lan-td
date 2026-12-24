@@ -11,7 +11,8 @@ import { animal } from './animals.ts';
 import { creature } from './figures.ts';
 import { island } from './ground.ts';
 import { towards } from './parts.ts';
-import { runeStone, tower } from './towers.ts';
+import { runeStone } from './objects.ts';
+import { tower } from './towers/index.ts';
 
 const W = 2560, H = 1440;
 
