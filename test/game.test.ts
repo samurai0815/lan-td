@@ -11,6 +11,7 @@ import {
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
+import { BESTIARY } from '../shared/bestiary.ts';
 import { CREEP_LOOKS } from '../client/sheets.ts';
 import { filled, readGuide } from '../tools/guide.ts';
 import { Recorder } from '../server/record.ts';
@@ -651,4 +652,12 @@ test('games are written down without names', async () => {
     assert.deepEqual([result, waves.length, waves[0].players[0].towers], ['running', 3, { Fire: [1, 0, 0] }]);
     assert.ok(waves[2].reach > 0.3, `reach ${waves[2].reach}`);
   } finally { rmSync(folder, { recursive: true }); }
+});
+
+test('every creep has a short text', () => {
+  CREEPS.forEach(({ names }, kind) => names.forEach((name, element) => {
+    if (!name) return;
+    const [one, text] = BESTIARY[kind][element];
+    assert.ok(one && text.endsWith('.') && text.length < 75, `${name}: ${text}`);
+  }));
 });

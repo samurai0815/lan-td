@@ -166,6 +166,7 @@ function parse(data: string): ClientMessage | null {
     case 'cast': return int(m.spell) && int(m.level) && Number.isFinite(m.x) && Number.isFinite(m.y) ? (m as ClientMessage) : null;
     case 'pick': return int(m.element) ? (m as ClientMessage) : null;
     case 'build': return int(m.kind) && int(m.x) && int(m.y) ? (m as ClientMessage) : null;
+    case 'inspect':
     case 'upgrade':
     case 'sell': return int(m.id) ? (m as ClientMessage) : null;
     case 'mode': return int(m.id) && (TARGET_MODES as readonly unknown[]).includes(m.mode) ? (m as ClientMessage) : null;
@@ -176,7 +177,7 @@ function parse(data: string): ClientMessage | null {
   }
 }
 
-function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' }>): void {
+function handle(player: number, m: Exclude<ClientMessage, { t: 'hello' | 'inspect' }>): void {
   let changed: Tower | null = null;
   switch (m.t) {
     case 'plot': game.choosePlot(player, m.plot); return;
@@ -260,6 +261,11 @@ wss.on('connection', (ws) => {
       return;
     }
     if (!client || !clients.has(client)) return;
+    if (m.t === 'inspect') {
+      const creep = game.creeps.find((c) => c.id === m.id);
+      if (creep) send(ws, { t: 'creep', id: m.id, maxHp: creep.maxHp });
+      return;
+    }
     handle(client.player, m);
     sendState();
   });

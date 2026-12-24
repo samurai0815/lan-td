@@ -1,0 +1,52 @@
+/** What a single creep is called, and one sentence about it. By kind and element, like the names in data.ts. */
+export const BESTIARY: [name: string, text: string][][] = [
+  [
+    ['Demon', 'Crawled out of a crack in the earth and is still smoking.'],
+    ['Fishman', 'Comes from the depths of the ocean and leaves wet footprints.'],
+    ['Orc', 'Lives in caves, and left his because he heard of a fight.'],
+    ['Yeti', 'Came down from the highest peaks, where only the wind lives.'],
+    ['Ranger', 'Guarded the holy woods once. Now he only follows the light.'],
+    ['Ghoul', 'Slept under a graveyard until somebody woke it.'],
+  ],
+  [
+    ['Raptor', 'Hatched in hot ash and has been running ever since.'],
+    ['Frog', 'One jump, and it is past your best tower.'],
+    ['Bull', 'Puts its head down and runs. Walls are its hobby.'],
+    ['Wind Horse', 'Was born in a storm. Its hooves hardly touch the ground.'],
+    ['Stag', 'A noble animal from a sunlit clearing, and in a great hurry.'],
+    ['Wolf', 'Hunts at night and knows every short cut.'],
+  ],
+  [
+    ['Drake', 'A dragon, only smaller. It does not like to hear that.'],
+    ['Piranha', 'Learned to swim through the air, because there was more to bite.'],
+    ['Rat', 'Where you see one, there are twenty.'],
+    ['Wasp', 'Somebody hit the nest. It thinks it was you.'],
+    ['Spirit', 'A lost soul that floats towards the brightest light.'],
+    ['Bat', 'Hangs in dark caves all day and has poor manners at night.'],
+  ],
+  [
+    ['Barbarian', 'Grew up between volcanoes and wears iron for breakfast.'],
+    ['Crab', 'Carries its castle on its back and walks sideways through trouble.'],
+    ['Stone Giant', 'Was a hill for a thousand years, then it stood up.'],
+    ['Hornet', 'Its shell is as hard as steel, and its temper is worse.'],
+    ['Knight', 'Swore an oath to walk this road to the end.'],
+    ['Skeleton', 'Died in its armour and saw no reason to take it off.'],
+  ],
+  [
+    ['Fire Priest', 'Keeps the holy flame, and his friends, alive.'],
+    ['Squid', 'Has enough arms to bandage everyone at once.'],
+    ['Mushroom King', 'Rules everything that grows in the dark and shares his spores.'],
+    ['Cloud King', 'Lets a soft rain fall on his people, and their wounds close.'],
+    ['Mage', 'Read every book about healing, and one about walking.'],
+    ['Shaman', 'Asks the dead for help. They always answer.'],
+  ],
+  [
+    ['Infernal', 'The heart of a volcano that learned to walk.'],
+    ['Leviathan', 'The oldest hunger of the sea. Sailors never say its name.'],
+    ['Golem', 'Built by a forgotten people to guard a gate that is long gone.'],
+    ['Roc', 'A bird so large that its shadow brings the night.'],
+    ['Seraph', 'A watcher from above that found this world too loud.'],
+    ['Reaper', 'Comes for everyone in the end. Today it is your turn.'],
+  ],
+  Object.assign([], { 6: ['Walking Citadel', 'A fortress that ate its kingdom and is looking for the next one.'] }),
+];

@@ -24,6 +24,7 @@ import { Gates } from './gates.ts';
 import { showIntro } from './intro.ts';
 import { showResult, type Ending } from './result.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
+import { closeCard, endCard, inspected, openCard, setHealth, setMaxHp } from './creep-card.ts';
 import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
 
@@ -127,6 +128,7 @@ function connect(name: string): void {
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
+    else if (m.t === 'creep') setMaxHp(m.id, m.maxHp);
     else if (m.t === 'wave') waveStarts(m.wave, 2.7);
     else if (m.t === 'cast') showCast(m);
     else if (m.t === 'combine') showCombination(m);
@@ -153,6 +155,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   building = selected = casting = -1;
   changingElement = shopOpen = false;
   barContent = pickContent = lobbyContent = spellContent = '';
+  closeCard();
   updateSandbox();
   showResult(null);
   towers = new Map();
@@ -252,12 +255,13 @@ function showOwnPlot(): void {
 }
 
 const canvas = app.canvas;
-let drag: { x: number; y: number; moved: boolean; house: boolean } | null = null;
+/** `creep` is the one under the mouse when it was pressed, because it walks on until the button is up again. */
+let drag: { x: number; y: number; moved: boolean; house: boolean; creep: number } | null = null;
 /** Hands are not steady: a press on the cottage stays a click for longer than elsewhere. */
 const STEADY = 6, STEADY_HOUSE = 40;
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  drag = { x: e.clientX, y: e.clientY, moved: false, house: atCottage(e.clientX, e.clientY) };
+  drag = { x: e.clientX, y: e.clientY, moved: false, house: atCottage(e.clientX, e.clientY), creep: creepUnder(e.clientX, e.clientY) };
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -266,13 +270,13 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < (drag.house ? STEADY_HOUSE : STEADY)) return;
-  drag = { x: e.clientX, y: e.clientY, moved: true, house: false };
+  drag = { x: e.clientX, y: e.clientY, moved: true, house: false, creep: -1 };
   world.position.set(world.x + dx, world.y + dy);
 });
 canvas.addEventListener('pointerup', (e) => {
   // It only opens, so that a double click does not close it again.
   if (drag?.house && e.button === 0) { shopOpen = true; building = -1; updateBar(); }
-  else if (drag && !drag.moved) click(e.button, e.clientX, e.clientY);
+  else if (drag && !drag.moved) click(e.button, e.clientX, e.clientY, drag.creep);
   drag = null;
 });
 canvas.addEventListener('wheel', (e) => {
@@ -304,6 +308,22 @@ function towerUnder(px: number, py: number): TowerView | undefined {
   }
   return best;
 }
+/**
+ * The creep at a point on the screen, or -1. They are small and walk, so close is enough, but not in front of a tower:
+ * towers are clicked far more often.
+ */
+function creepUnder(px: number, py: number): number {
+  if (building >= 0 || casting >= 0) return -1;
+  const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y, reach = 13 / world.scale.x, tower = towerUnder(px, py);
+  let best = -1, closest = 1;
+  for (const [id, { sprite: s, look }] of creeps) {
+    if (tower && tower.x + tower.y > s.zIndex) continue;
+    const width = look.tall * (look.long ? 0.6 : 0.4), middle = s.y - (look.tall + look.low) / 2, height = (look.tall - look.low) / 2 + 4;
+    const away = Math.hypot((x - s.x) / (tower ? width : Math.max(width, reach)), (y - middle) / (tower ? height : Math.max(height, reach)));
+    if (away < closest) [best, closest] = [id, away];
+  }
+  return best;
+}
 function towerAt(x: number, y: number): TowerView | undefined {
   return [...towers.values()].find((t) => t.x === x && t.y === y);
 }
@@ -313,7 +333,7 @@ const side = (x: number): number => ((world.x + x * world.scale.x) / app.screen.
 
 /** Test mode: a click makes a thing heard. A second click on a tower is its upgrade. */
 let demo = 0;
-function listen(tower: TowerView | undefined, px: number, py: number): void {
+function listen(tower: TowerView | undefined, hit: ShownCreep | undefined): void {
   clearTimeout(demo);
   stopBoss();
   shakeUntil = 0;
@@ -324,9 +344,6 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
     if (!TOWERS[tower.kind].aura) demo = window.setTimeout(() => playShot(tower.kind, tower.level, pan), 2000);
     return;
   }
-  const x = (px - world.x) / world.scale.x, y = (py - world.y) / world.scale.y;
-  const hit = [...creeps.values()].filter(({ sprite: s, look }) => Math.abs(x - s.x) < Math.max(12, look.tall * 0.45) && y < s.y + 8 && y > s.y - look.tall - 6)
-    .sort((a, b) => b.sprite.y - a.sprite.y)[0];
   if (!hit) return;
   if (isBoss(hit.kind)) { playDrums(2.7); bossEntrance(hit.element, 2.7); } else play(`death${hit.kind}-${hit.element}`, { pan: side(hit.sprite.x) });
 }
@@ -334,8 +351,8 @@ function listen(tower: TowerView | undefined, px: number, py: number): void {
 /** Whether a click there goes to the cottage. */
 const atCottage = (px: number, py: number): boolean => casting < 0 && hasCottage() && cottage.contains((px - world.x) / world.scale.x, (py - world.y) / world.scale.y);
 
-function click(button: number, px: number, py: number): void {
-  if (button === 2) { building = selected = casting = -1; updateBar(); return; }
+function click(button: number, px: number, py: number, pressed: number): void {
+  if (button === 2) { building = selected = casting = -1; closeCard(); updateBar(); return; }
   if (button !== 0 || !state || !map) return;
   if (casting >= 0) {
     send({ t: 'cast', spell: casting, level: sandboxLevel, ...groundAt(px, py) });
@@ -350,8 +367,13 @@ function click(button: number, px: number, py: number): void {
     if (at.x >= 0 && at.x < map.dim && plot >= 0) send({ t: 'plot', plot });
     return;
   }
-  const tower = building >= 0 ? towerAt(at.x, at.y) : towerUnder(px, py);
-  if (showcase) listen(tower, px, py);
+  const creep = creeps.get(pressed), tower = building >= 0 ? towerAt(at.x, at.y) : creep ? undefined : towerUnder(px, py);
+  if (showcase) listen(tower, creep);
+  closeCard();
+  if (creep) {
+    openCard(pressed, creep.kind, creep.element, snapshots.at(-1)?.health[snapshots.at(-1)!.index.get(pressed) ?? -1] ?? 0);
+    send({ t: 'inspect', id: pressed });
+  }
   if (tower) { selected = tower.id; building = -1; }
   else if (building >= 0) send({ t: 'build', kind: building, ...at });
   else selected = -1;
@@ -370,7 +392,7 @@ addEventListener('keydown', (e) => {
   else if (pressedKey === 'b' && hasCottage()) shopOpen = !shopOpen;
   else if (e.key === 'u' && selected >= 0) send({ t: 'upgrade', id: selected });
   else if (e.key === 't' && selected >= 0) nextMode();
-  else if (e.key === 'Escape') { building = selected = casting = -1; changingElement = shopOpen = false; updatePick(); }
+  else if (e.key === 'Escape') { building = selected = casting = -1; closeCard(); changingElement = shopOpen = false; updatePick(); }
   else if (e.key === 'n' && showcase) names.visible = namesShown = !namesShown;
   else if (e.key === 'f') $('perf').hidden = !$('perf').hidden;
   else if (PAN[e.key]) world.position.set(world.x + PAN[e.key][0], world.y + PAN[e.key][1]);
@@ -1017,6 +1039,7 @@ function drawCreeps(m: GameMap, now: number): void {
     }
     c.dist = dist;
     powers.show(id, c, to.health[i], now);
+    if (id === inspected()) setHealth(to.health[i]);
     if (c.name) c.name.visible = namesShown;
     if (to.health[i] < 1) {
       const r = CREEPS[kind].radius * UNIT, y = s.y - look.tall - 9, w = Math.max(r, 9);
@@ -1047,6 +1070,7 @@ function drawCreeps(m: GameMap, now: number): void {
       walkTo(m, id, c, c.dist += c.speed * (now - drawnAt));
       continue;
     }
+    if (id === inspected()) endCard(c.dist >= end);
     const { x, y } = c.sprite, boss = isBoss(c.kind);
     if (c.dist < end && onScreen(x, y)) {
       effects.burst(x, y - c.lift, elementColor(c.element), CREEPS[c.kind].radius * (boss ? 5 : 3), now);
@@ -1079,6 +1103,8 @@ world.addChild(hint);
 function drawCursor(m: GameMap): void {
   marks.clear();
   hint.visible = false;
+  const creep = creeps.get(inspected());
+  if (creep) marks.ellipse(creep.x, creep.y, creep.wide + 8, creep.wide / 2 + 4).stroke({ width: 3, color: 0xffc94d });
   if (casting >= 0) {
     const at = groundAt(mouse.x, mouse.y);
     const radius = radiusOf(casting), now = performance.now(), partner = casting === CATACLYSM ? -1 : spells.partner(casting, at.x, at.y, radius, now);
@@ -1113,9 +1139,9 @@ app.ticker.add(() => {
     vortex.animate(now);
     gates.animate(now, world.scale.x);
     forest.animate(now);
-    const pointed = atCottage(mouse.x, mouse.y);
+    const pointed = atCottage(mouse.x, mouse.y), clickable = pointed || creepUnder(mouse.x, mouse.y) >= 0;
     cottage.animate(now, hasCottage(), news, pointed);
-    canvas.style.cursor = casting >= 0 ? 'crosshair' : pointed ? 'pointer' : '';
+    canvas.style.cursor = casting >= 0 ? 'crosshair' : clickable ? 'pointer' : '';
     if (Math.random() < 0.12) {
       const gate = Math.random() < 0.5 ? gates.entrance : gates.exit, z = Math.random() * 1.6 - 0.8;
       effects.ember(gate.x - z * HALF_W, gate.y + z * HALF_H - Math.random() * 60, gate.color, now);

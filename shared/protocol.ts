@@ -29,6 +29,8 @@ export type ClientMessage =
   | { t: 'sell'; id: number }
   | { t: 'mode'; id: number; mode: TargetMode }
   | { t: 'gift'; to: number; amount: number }
+  /** How much health a creep has when it is unhurt; the snapshots only tell the share that is left. */
+  | { t: 'inspect'; id: number }
   | { t: 'learn'; spell: number }
   /** The next level of a book. */
   | { t: 'study'; book: Book }
@@ -66,6 +68,8 @@ export type ServerMessage =
   | { t: 'kicked' }
   | { t: 'tower'; tower: TowerView }
   | { t: 'sold'; id: number }
+  /** The answer to `inspect`. */
+  | { t: 'creep'; id: number; maxHp: number }
   /** Sandbox: this wave was sent. */
   | { t: 'wave'; wave: number }
   /** Happens at this server tick. The element decides what a cataclysm does. `level` counts from 0. */

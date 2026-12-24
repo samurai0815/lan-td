@@ -3,28 +3,34 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
-import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
+import { waveHealth } from '../shared/data.ts';
+import { decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot } from '../shared/protocol.ts';
 
 type State = Extract<ServerMessage, { t: 'state' }>;
 type Welcome = Extract<ServerMessage, { t: 'welcome' }>;
 const PORT = 8097;
-const server = spawn(process.execPath, ['--import', 'tsx', new URL('../server/main.ts', import.meta.url).pathname, '--port', String(PORT), '--size', '4'], { stdio: ['ignore', 'pipe', 'inherit'] });
-before(() => new Promise((ok) => server.stdout.once('data', ok)));
-after(() => { server.kill(); });
+const start = (port: number, ...more: string[]) => spawn(process.execPath, ['--import', 'tsx', new URL('../server/main.ts', import.meta.url).pathname, '--port', String(port), '--size', '4', ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
+const servers = [start(PORT), start(PORT + 1, '--test')];
+before(() => Promise.all(servers.map((s) => new Promise((ok) => s.stdout.once('data', ok)))));
+after(() => { for (const s of servers) s.kill(); });
 
 class Client {
   state!: State;
   welcome!: Welcome;
   snapshots = 0;
   kicked = false;
-  private ws = new WebSocket(`ws://localhost:${PORT}`);
-  constructor(readonly name: string) {
+  last: Snapshot | null = null;
+  creep: Extract<ServerMessage, { t: 'creep' }> | null = null;
+  private ws: WebSocket;
+  constructor(readonly name: string, port = PORT) {
+    this.ws = new WebSocket(`ws://localhost:${port}`);
     this.ws.on('open', () => this.send({ t: 'hello', name, key: name }));
     this.ws.on('message', (data, binary) => {
-      if (binary) { this.snapshots++; return; }
+      if (binary) { this.snapshots++; this.last = decodeSnapshot(new Uint8Array(data as Buffer).buffer); return; }
       const m = JSON.parse(String(data)) as ServerMessage;
       if (m.t === 'state') this.state = m;
       if (m.t === 'welcome') this.welcome = m;
+      if (m.t === 'creep') this.creep = m;
       if (m.t === 'kicked') this.kicked = true;
     });
   }
@@ -97,4 +103,21 @@ test('lobby, kick, pause, reconnect', async () => {
   await b2.until('lobby', () => b2.state.phase === 'waiting' && b2.state.players.length === 3);
   assert.deepEqual(b2.state.players[b2.welcome.you].elements, []);
   for (const c of [b2, ...others]) c.close();
+});
+
+test('a player can ask how much health a creep has', async () => {
+  const a = new Client('a', PORT + 1), b = new Client('b', PORT + 1);
+  await b.until('two players', () => b.state.players.length === 2);
+  a.send({ t: 'sandbox' });
+  await a.until('sandbox', () => a.welcome.sandbox);
+  a.send({ t: 'spawn', kind: 0, element: 1, wave: 10, count: 1, portal: false });
+  await a.until('a creep', () => !!a.last?.count);
+  a.send({ t: 'inspect', id: 60000 });
+  a.send({ t: 'inspect', id: a.last!.id[0] });
+  await a.until('its health', () => !!a.creep);
+  assert.equal(a.creep!.id, a.last!.id[0], 'no answer for creeps that do not exist');
+  assert.ok(a.creep!.maxHp > waveHealth(1) / 20, `${a.creep!.maxHp}`);
+  assert.equal(b.creep, null, 'only the one who asked gets the answer');
+  a.close();
+  b.close();
 });

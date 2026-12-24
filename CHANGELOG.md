@@ -2,6 +2,10 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.16.0 (24 December 2026)
+- Click on a monster to see its card: name, weakness, health in numbers, and where it comes from. The card stays until
+  you click somewhere else, also when the monster is gone
+
 ## 0.15.0 (24 December 2026)
 - All 21 towers look new, and each of the three levels has a design of its own. Level 3 is a landmark with moving parts:
   a water spirit rises from its fountain, lava splits a mountain, a tower hangs upside down

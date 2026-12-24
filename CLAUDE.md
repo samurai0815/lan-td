@@ -33,6 +33,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] Harder and better balanced (version 0.14.0), after the first solo games were much too easy
 - [x] New towers (version 0.15.0): every level has a design of its own, with shots, effects and sounds that grow with it.
   How to make or change one: `tools/render/towers/README.md`
+- [x] A card for the creep that a player clicks on (version 0.16.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -66,6 +67,7 @@ To watch in the playtest:
 | Hard has 15% more health than normal, easy 20% less | it sounds little, but the step decides: bots win about 60% on normal, nearly all on easy and almost none with 25% more |
 | Bots win a good half of the games on normal, but only about a third alone | people who think about their towers are better than the bots, most of all alone |
 | The server writes every game to `games/`, without names | two playtests cannot prove a win rate, but 25 waves per game show where it is boring or unfair |
+| In front of a tower a click has to hit a creep exactly, elsewhere close is enough | creeps are small and walk, but towers are clicked far more often |
 | Splash hits at most 4 | otherwise it gets better and better with more players |
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |
@@ -105,6 +107,7 @@ Use these words in code, texts and discussions. Where players read another word,
 
 - **creep** (monster): walks the track. Its **kind** is its role: **walker**, **runner** (fast), **swarm** (many), **armoured**,
   **healer**, **boss**. Its element decides look, name and sound: a fire runner is a raptor. All kinds of one element are its **family**.
+- **creep card**: what a click on a creep shows. Its texts are in `shared/bestiary.ts`; every new creep needs one.
 - **power**: what a boss can do, by its element. The Infernal's **heat** slows towers, the Leviathan heals, the Golem has
   armour, the Roc **dashes**, the Seraph gets a second ward, the Reaper leaves **ghosts**.
 - **last boss**: the Walking Citadel in wave 25, element **neutral**. Its **guards** are walkers of all elements.
