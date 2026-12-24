@@ -82,6 +82,8 @@ To watch in the playtest:
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |
 | Magic signs are heptagrams and alchemists' signs, no religious symbols and no real runes | a six-pointed star is the Star of David, and some real runes are used by neo-Nazis |
 | The next wave can be called early, by all players together and only on an empty map | alone the pauses at the beginning are long; nobody is overruled, and waves cannot be piled up for their gold |
+| A boss is the first of its wave, also the last one | everyone expects it right after its horn and roar |
+| The end shows plain damage next to gold; "best defender" goes by contribution | damage alone would hide who slowed and supported |
 
 ## Vocabulary
 

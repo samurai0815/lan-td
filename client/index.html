@@ -188,8 +188,24 @@
   #message { top: 32%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; text-align: center; pointer-events: none; z-index: 2; }
   #message h2 { margin: 2px 12px; font-size: 32px; }
   #message p { margin: 6px 12px; font-size: 19px; }
-  #message .icon { width: 92px; height: 92px; }
-  #message.lost h2 { background: linear-gradient(#ffd0c0 15%, #f0543c 55%, #8a1a1a 90%); background-clip: text; color: transparent; }
+  #result { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 860px; text-align: center; z-index: 1; }
+  #result.folded { top: 84px; transform: translateX(-50%); width: auto; }
+  #result > .icon { width: 100px; height: 100px; filter: drop-shadow(0 0 16px #ffc95a90); }
+  #result.lost > .icon { border-radius: 8px; filter: drop-shadow(0 0 14px #e0301890); }
+  #result h2 { margin: 0; font-size: 44px; line-height: 1.15; }
+  #result p { margin: 4px 12px; font-size: 18px; }
+  #result .chart { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 6px 18px; align-items: center; margin: 14px 10px 12px; text-align: left; }
+  #result h3 { margin: 0 0 2px; font-size: 17px; color: var(--gold); }
+  #result .name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  #result .name.me { color: var(--gold); }
+  #result .track { display: flex; align-items: center; gap: 7px; border-left: 1px solid #6d5a94; padding: 2px 0; font-variant-numeric: lining-nums tabular-nums; }
+  #result .track:hover { background: #ffffff10; }
+  /* The longest bar leaves room for its number. */
+  #result .track i { flex: none; width: calc(var(--part) * (100% - 78px)); min-width: 2px; height: 14px; border-radius: 0 4px 4px 0; background: #c9932b; }
+  #result .damage i { background: #9a6bff; }
+  #result .actions { display: flex; gap: 14px; justify-content: center; align-items: center; margin-top: 10px; }
+  #result.folded .actions { margin: 0; }
+  #result.lost h2 { background: linear-gradient(#ffd0c0 15%, #f0543c 55%, #8a1a1a 90%); background-clip: text; color: transparent; }
 
   #title { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; background: #1b0f33; z-index: 1; }
   #title .picture { position: absolute; inset: -2%; background: url(/assets/title.webp) center bottom / cover; animation: drift 40s ease-in-out infinite alternate; }
@@ -274,6 +290,7 @@
 <div id="sandbox" class="panel" hidden></div>
 <div id="spells" class="panel" hidden></div>
 <div id="shop" class="panel" hidden></div>
+<div id="result" class="panel" hidden></div>
 <div id="message" class="panel" hidden></div>
 <script type="module" src="/main.js"></script>
 </html>

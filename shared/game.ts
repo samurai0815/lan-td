@@ -43,6 +43,8 @@ export interface Player {
   name: string; gold: number; plot: number; online: boolean; elements: number[];
   /** Credit of all this player's towers, over the game and since the last payout. */
   score: number; waveScore: number;
+  /** For the end of the game: gold from waves and kills, and damage that the own towers and spells did. */
+  income: number; damage: number;
   /** Level of every element's spell; 0 = not learned. */
   spells: number[];
   /** The tick from which each spell can be cast again, Cataclysm included. */
@@ -160,7 +162,7 @@ export class Game {
     const taken = new Set(this.players.map((p) => p.plot));
     const plot = plotOrder(this.map.size).find((p) => !taken.has(p))!;
     const gold = START_GOLD + this.earned * LATE_JOIN_SHARE;
-    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0, spells: SPELLS.map(() => 0), ready: [...SPELLS, CATACLYSM].map(() => 0), book: null }) - 1;
+    return this.players.push({ name, gold, plot, online: true, elements: [], score: 0, waveScore: 0, income: 0, damage: 0, spells: SPELLS.map(() => 0), ready: [...SPELLS, CATACLYSM].map(() => 0), book: null }) - 1;
   }
 
   start(): void {
@@ -490,7 +492,7 @@ export class Game {
     this.nextWaveAt = this.tick + ticks(SECONDS_BETWEEN_WAVES);
     const active = this.activePlayers;
     const income = waveBaseGold(this.wave);
-    for (const p of this.players) if (p.online) p.gold += income;
+    for (const p of this.players) if (p.online) this.earn(p, income);
     this.earned += income;
 
     const health = this.healthOf(this.wave);
@@ -501,7 +503,7 @@ export class Game {
     for (const g of groups) {
       for (let i = 0; i < g.count; i++) {
         this.spawnQueue.push({
-          at: this.tick + (g.kind === FINAL_BOSS ? 1 : (i + 0.5) / g.count) * ticks(SPAWN_SECONDS), // behind its guards
+          at: this.tick + ((isBoss(g.kind) ? i : i + 0.5) / g.count) * ticks(SPAWN_SECONDS), // a boss comes first, right after its horn
           kind: g.kind, element: element === NEUTRAL && g.kind !== FINAL_BOSS ? i % ELEMENTS.length : element,
           hp: health * g.health * (g.kind === FINAL_BOSS ? this.lastBossFactor : g.kind === BOSS && this.bossPowers ? BOSS_POWERS[element].health : 1), bounty: (gold * g.health) / totalHealth, dist: 0,
         });
@@ -754,6 +756,7 @@ export class Game {
     const weaken = c.weakenUntil > this.tick ? c.weaken : 0;
     const dealt = Math.min(c.hp, amount * (1 + weaken));
     c.hp -= dealt;
+    this.players[by.owner].damage += dealt;
 
     // Support towers get the part that would not have happened without them. A slow gets
     // only a quarter of its share: busy towers would have hit another creep instead.
@@ -790,9 +793,14 @@ export class Game {
     this.earned += bounty / this.activePlayers;
   }
 
+  private earn(p: Player, gold: number): void {
+    p.gold += gold;
+    p.income += gold;
+  }
+
   private splitEqually(gold: number): void {
     const active = this.activePlayers;
-    for (const p of this.players) if (p.online) p.gold += gold / active;
+    for (const p of this.players) if (p.online) this.earn(p, gold / active);
   }
 
   /** Pays the contribution gold of the past wave. What the cap cuts off is split equally. */
@@ -804,7 +812,7 @@ export class Game {
       let left = this.contributionPool;
       for (const p of online) {
         const gold = Math.min(cap, (this.contributionPool * p.waveScore) / total);
-        p.gold += gold;
+        this.earn(p, gold);
         left -= gold;
       }
       this.splitEqually(left);

@@ -2,6 +2,12 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.13.0 (24 December 2026)
+- The end of a game has its own window: victory or defeat, and how much gold every player earned and how much damage they did
+- Horns sound when a game starts
+- A boss now walks in right after its horn, before the other monsters of its wave
+- The sandbox can show the end of a game, with invented numbers
+
 ## 0.12.3 (23 December 2026)
 - No more waiting: when no monsters are left, a button calls the next wave (key G). In a group, everyone has to press it
 

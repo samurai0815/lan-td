@@ -272,8 +272,8 @@ let tickAvg = 0, tickMax = 0;
 function sendState(): void {
   broadcast({
     t: 'state', phase: game.phase, wave: game.wave, lives: game.livesLeft, nextWaveIn: game.secondsToNextWave, canHurry: game.canHurry,
-    players: game.players.map(({ name, gold, plot, online, elements, score, book }, i) => ({
-      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score), book,
+    players: game.players.map(({ name, gold, plot, online, elements, score, income, damage, book }, i) => ({
+      name, gold: Math.floor(gold), plot, online, elements, score: Math.round(score), income: Math.round(income), damage: Math.round(damage), book,
       spells: ALL_SPELLS.map((s) => game.spellLevel(i, s)), waits: ALL_SPELLS.map((s) => game.spellWait(i, s)), picks: game.openPicks(i), canChange: game.canChangeElement(i), eager: game.isEager(i),
     })),
     host: host(), paused, difficulty: game.difficulty, cottage: game.cottage, tickAvg, tickMax,

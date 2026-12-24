@@ -266,6 +266,16 @@ const make = (seconds: number, room: number, build: (m: Mix) => void) => () => {
 export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   ['sell', 0.1, make(0.8, 0.5, (m) => m.clip('coins', { gain: 0.8 }))],
   ['gift', 0.1, make(1.4, 1, (m) => { m.clip('coins', { gain: 0.6 }); bell(m, 1047, 0.12, 0.2, 0.8); bell(m, 1568, 0.22, 0.2, 0.9); })],
+  // Two horns call each other, then all of them together
+  ['start', 0.18, make(4.6, 2.4, (m) => {
+    boom(m, 0, 95, 38, 0.9, 0.45);
+    [[146.8, 0, 0.3], [146.8, 0.3, 0.18], [220, 0.48, 0.75]].forEach(([p, at, long]) => horn(m, p, at, long, 0.42, 1700));
+    [[220, 1.15, 0.3], [220, 1.45, 0.18], [293.7, 1.63, 2.1]].forEach(([p, at, long]) => horn(m, p, at, long, 0.42, 2400));
+    for (const p of [146.8, 220, 370]) horn(m, p, 1.63, 2.1, 0.22, 1800);
+    boom(m, 1.63, 100, 40, 1.1, 0.65);
+    m.clip('thud', { at: 1.63, gain: 0.7, speed: 0.55, room: 0.4 });
+    for (let i = 0; i < 9; i++) bell(m, 1175 * [1, 1.26, 1.5][i % 3], 1.75 + i * 0.11, 0.05, 1.1, m.random() * 1.4 - 0.7);
+  })],
   ['wave', 0.12, make(2.4, 2, (m) => { horn(m, 146.8, 0, 0.6, 0.3); horn(m, 220, 0.42, 1.5, 0.35); })],
   ['leak', 0.16, make(1.8, 1.4, (m) => { boom(m, 0, 80, 40, 0.6, 0.7); bell(m, 233, 0, 0.35, 1.5); bell(m, 247, 0, 0.3, 1.4); m.clip('glass', { gain: 0.3, speed: 0.7, room: 0.4 }); })],
   ['won', 0.2, make(5, 2.5, (m) => {

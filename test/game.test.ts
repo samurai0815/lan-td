@@ -204,6 +204,34 @@ test('undefended game is lost, and the same inputs give the same result', () => 
   assert.deepEqual(play(), r);
 });
 
+test('statistics: all gold from waves and kills, and all damage', () => {
+  const g = game(2, [WATER, FIRE]);
+  const tile = firstTile(g, g.players[0].plot);
+  assert.ok(g.build(0, 1, ...tile), 'a tower');
+  const spent = START_GOLD - g.players[0].gold, hurt = new Map<number, number>();
+  let dealt = 0;
+  while (g.phase === 'running' && g.wave < 3) {
+    g.step();
+    for (const c of g.creeps) { dealt += (hurt.get(c.id) ?? c.maxHp) - c.hp; hurt.set(c.id, c.hp); }
+  }
+  const [a, b] = g.players;
+  assert.ok(Math.abs(a.income - (a.gold - START_GOLD + spent)) < 1e-6 && a.income > 0, 'income of the first player');
+  assert.ok(Math.abs(b.income - (b.gold - START_GOLD)) < 1e-6 && b.income > 0, 'income of the second player');
+  assert.equal(b.damage, 0);
+  assert.ok(a.damage >= dealt - 1e-6 && a.damage > 0, `${a.damage} of at least ${dealt}`); // the last hit on a creep is not seen here
+  assert.ok(Math.abs(a.damage + b.damage - a.score - b.score) < 1e-6, 'credit is the same damage, shared out differently');
+});
+
+test('a boss comes first in its wave', () => {
+  for (const wave of [5, WAVES]) {
+    const g = game(8, [FIRE], 8);
+    g.wave = wave - 1;
+    while (g.wave < wave) g.step();
+    g.step();
+    assert.deepEqual(g.creeps.map((c) => c.kind), [waveKind(wave)]);
+  }
+});
+
 test('the next wave comes early when everyone calls it, but only on an empty map', () => {
   const g = game(2, [FIRE]);
   const until = () => g.secondsToNextWave;

@@ -22,6 +22,7 @@ import { Cottage } from './cottage.ts';
 import { Forest } from './forest.ts';
 import { Gates } from './gates.ts';
 import { showIntro } from './intro.ts';
+import { showResult, type Ending } from './result.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
 import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
@@ -153,6 +154,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   changingElement = shopOpen = false;
   barContent = pickContent = lobbyContent = spellContent = '';
   updateSandbox();
+  showResult(null);
   towers = new Map();
   for (const s of towerSprites.values()) s.destroy();
   towerSprites.clear();
@@ -375,13 +377,12 @@ addEventListener('keydown', (e) => {
 // ---- HUD
 
 let message = '';
-function showMessage(title: string, text = '', result: 'won' | 'lost' | '' = ''): void {
+function showMessage(title: string, text = ''): void {
   if (message === title + text) return;
   message = title + text;
   const e = $('message');
   e.hidden = !title;
-  e.className = `panel ${result}`;
-  e.replaceChildren(...(result === 'won' ? [icon('crown')] : []), el('h2', 'golden', title), ...(text ? [el('p', '', text)] : []));
+  e.replaceChildren(el('h2', 'golden', title), ...(text ? [el('p', '', text)] : []));
 }
 
 function button(label: Item | Item[], onClick: () => void, on = false, disabled = false): HTMLButtonElement {
@@ -531,7 +532,7 @@ function updateBar(): void {
   } else if (building >= 0) chosen(building, 0, '');
   if (showcase) {
     rows.push(el('div', 'hint', key('N'), ' names on or off. Click a tower to hear it, again for its upgrade. Click a monster, too: a boss announces itself.'));
-    const more = [['Wave', 'wave'], ['Life lost', 'leak'], ['Last boss falls', `death${FINAL_BOSS}-${NEUTRAL}`], ['Victory', 'won'], ['Defeat', 'lost'], ['Sell', 'sell'], ['Gift', 'gift']];
+    const more = [['Game starts', 'start'], ['Wave', 'wave'], ['Life lost', 'leak'], ['Last boss falls', `death${FINAL_BOSS}-${NEUTRAL}`], ['Victory', 'won'], ['Defeat', 'lost'], ['Sell', 'sell'], ['Gift', 'gift']];
     rows.push(el('div', 'actions', ...more.map(([label, sound]) => button(label, () => play(sound)))));
   }
   else if (kinds.length) {
@@ -728,6 +729,8 @@ function updateSandbox(): void {
     row(change('From the entrance', { portal: false }), change('From the portal', { portal: true })),
     el('p', '', ''), monsters,
     button('Remove all monsters', () => send({ t: 'clear' })),
+    el('p', '', 'The end of a game'),
+    row(button('Victory', () => tryEnding(true)), button('Defeat', () => tryEnding(false))),
   );
 }
 
@@ -805,19 +808,40 @@ function updateHud(): void {
     }
     return line;
   }));
-  const best = state.players.reduce((a, b) => (b.score > a.score ? b : a));
-  const end = `Best defender: ${best.name} with ${Math.round((best.score / total) * 100)}% of the damage.`;
   // Before every game, and for those who join a running one.
   if (!stress && !showcase && introducedIn !== 'waiting' && (state.phase === 'waiting' || (!introducedIn && !state.players[me].elements.length))) showIntro(state.cottage);
+  if (introducedIn === 'waiting' && state.phase === 'running' && !showcase) play('start');
   introducedIn = state.phase;
-  if (state.phase === 'won') showMessage('You held the spiral!', end, 'won');
-  else if (state.phase === 'lost') showMessage(`Overrun in wave ${state.wave}`, end, 'lost');
-  else showMessage(state.paused && !showcase ? 'Paused' : '');
+  const over = state.phase === 'won' || state.phase === 'lost', { host, players } = state;
+  showMessage(state.paused && !showcase && !over ? 'Paused' : '');
+  if (over) {
+    showResult(ending(state.phase === 'won', state.wave), () => {
+      if (host !== me) return [el('span', 'dim', `${players[host]?.name} can open the lobby for a new game.`)];
+      const again = button('Back to lobby', () => send({ t: 'lobby' }));
+      again.className = 'main';
+      return [again];
+    });
+  } else if (!sandbox) showResult(null);
   terrain.setPlayers(state.players, me, state.phase === 'waiting');
   updateBar();
   updatePick();
   updateLobby();
   drawMinimap(map);
+}
+
+const ending = (won: boolean, wave: number): Ending =>
+  ({ won, wave, element: waveElements[wave - 1], players: state!.players.map(({ name, income, damage, score }, i) => ({ name, income, damage, score, me: i === me })) });
+
+/** Sandbox: the end of a game with invented numbers. */
+function tryEnding(won: boolean): void {
+  const end = ending(won, won ? WAVES : 17);
+  end.players = [...end.players.map((p) => p.name), 'Merlin', 'Morgana', 'Gertrude the Beige', 'Ada', 'Bo', 'Circe', 'Prospero'].slice(0, 8)
+    .map((name, i) => ({ name, income: [5210, 4890, 5630, 4710, 5080, 4540, 4980, 4460][i], damage: [412600, 288100, 530900, 198700, 365200, 97400, 301800, 154300][i], score: [40, 30, 47, 25, 36, 34, 30, 18][i], me: i === me }));
+  showResult(null);
+  const close = button('Close', () => showResult(null));
+  close.className = 'main';
+  showResult(end, () => [el('span', 'dim', 'Invented numbers'), close]);
+  play(won ? 'won' : 'lost');
 }
 
 const mini = $('mini').querySelector('canvas')!;

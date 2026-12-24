@@ -48,6 +48,8 @@ export interface PlayerView {
   canChange: boolean;
   /** Damage dealt and enabled so far. */
   score: number;
+  /** Gold from waves and kills so far, and damage that the own towers and spells did. */
+  income: number; damage: number;
   /** Level of every spell, Cataclysm last; 0 = not learned. */
   spells: number[];
   /** Seconds until each can be cast again. */

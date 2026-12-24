@@ -53,7 +53,7 @@ const parts: Record<string, () => string> = {
   elements: () => table(['Element', 'Strong against', 'Weak against'], ELEMENTS.map((e, i) => [e.name, ELEMENTS[beats(i)].name, ELEMENTS.find((_, o) => beats(o) === i)!.name])),
   monsters: () => table(['Role', 'Speed (tiles/s) ', 'Lives lost ', 'Special'], CREEPS.map((c, i) => [c.role, String(c.speed), c.lives > 100 ? 'all' : String(c.lives),
     ['', 'fast', 'come in large numbers', `take ${percent(1 - ARMOUR)} less damage, unless the tower ignores armour`, 'heal the monsters around them', 'very tough, cannot be stunned, slowed only half as much',
-      'comes alone and slowly behind its guards; no element is strong or weak against it'][i]])),
+      'comes first, but slowly, so its guards overtake it; no element is strong or weak against it'][i]])),
   families: () => table(['Element', ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.role)], ELEMENTS.map((e, i) => [`**${e.name}**`, ...CREEPS.slice(0, FINAL_BOSS).map((c) => c.names[i])])),
   bosses: () => table(['Boss', 'Element', 'Weak against', 'What it does', 'What helps'], BOSS_POWERS.map((b, e) => [`**${CREEPS[BOSS].names[e]}**`, ELEMENTS[e].name, ELEMENTS.find((_, o) => beats(o) === e)!.name, ...[
     [`Towers within ${HEAT_RADIUS} tiles shoot ${percent(HEAT_SLOW)} slower`, 'Towers with a long range'],

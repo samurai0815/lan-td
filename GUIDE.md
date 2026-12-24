@@ -130,7 +130,7 @@ Every element has its own family of monsters. What a monster can do depends on i
 | Armoured | 3.5 | 1 | take 40% less damage, unless the tower ignores armour |
 | Healers | 4 | 1 | heal the monsters around them |
 | Boss | 3 | 5 | very tough, cannot be stunned, slowed only half as much |
-| Last boss | 1.8 | all | comes alone and slowly behind its guards; no element is strong or weak against it |
+| Last boss | 1.8 | all | comes first, but slowly, so its guards overtake it; no element is strong or weak against it |
 <!-- end -->
 
 ### Bosses
