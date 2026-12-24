@@ -2,6 +2,14 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.14.0 (24 December 2026)
+- The game is harder, above all in the first ten waves and when you play alone. One upgraded tower no longer holds for long
+- Water and Earth were far too good and are weaker now. Hellfire, Plague, Sandstorm, Wildfire, Abyss and Magma hit harder,
+  so mixing towers pays off
+- Easy, normal and hard are further apart
+- Every game is written down in the folder `games`, on the computer that runs it: lives, gold and towers per wave, no names.
+  Send me such a file if a game was too easy or too hard
+
 ## 0.13.0 (24 December 2026)
 - The end of a game has its own window: victory or defeat, and how much gold every player earned and how much damage they did
 - Horns sound when a game starts

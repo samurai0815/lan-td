@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { BOSS, COTTAGE_SCALING, CREEPS, DIFFICULTY, ELEMENTS, PLAYER_SCALING, playerScaling, SPELLS, TOWERS, WAVES, type Difficulty } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
-import { MAGE, WARES } from './bot.ts';
+import { MAGE, SENSIBLE, SPREAD, WARES } from './bot.ts';
 import { runAll, stopPool } from './pool.ts';
 import type { Job, Result } from './run.ts';
 
@@ -12,6 +12,7 @@ const { values, positionals } = parseArgs({
     games: { type: 'string', default: '140' },
     rounds: { type: 'string', default: '4' },
     size: { type: 'string' },
+    players: { type: 'string' },
     health: { type: 'string', default: '1' },
     cottage: { type: 'boolean', default: false },
   },
@@ -19,8 +20,12 @@ const { values, positionals } = parseArgs({
 const games = Number(values.games), healthFactor = Number(values.health);
 const ALL_GROUPS: [MapSize, number][] = [[4, 4], [8, 8], [12, 10], [12, 12], [16, 16]];
 /** `--size` picks one map. */
-const GROUPS = ALL_GROUPS.filter(([size]) => !values.size || size === Number(values.size));
-const TARGET = 0.45;
+const GROUPS = ALL_GROUPS.filter(([size]) => !values.size || size === Number(values.size)).map(([size, n]): [MapSize, number] => [size, Number(values.players ?? n)]);
+/**
+ * How often average bots should win on normal. People who think about their towers are clearly better than these bots, most
+ * of all alone, where nobody makes up for a bad choice.
+ */
+const target = (players: number): number => (players === 1 ? 0.4 : 0.55);
 const wares = values.cottage ? WARES : undefined;
 
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -71,35 +76,35 @@ const reports: Record<string, () => Promise<void>> = {
 
   /** Contribution per gold of every tower, averaged over group sizes. 1 = average. */
   async towers() {
-    const results = (await runBatches(GROUPS.map(([size, players]) => batch(Math.ceil(games / 2), { size, players }))));
+    const results = await runBatches(GROUPS.map(([size, players]) => [SENSIBLE, SPREAD].flatMap((style) => batch(Math.ceil(games / 4), { size, players, style }))));
     const table = results.map(efficiency);
     console.log('Tower'.padEnd(12) + GROUPS.map(([, n]) => `${n}p`.padStart(7)).join('') + '   mean');
     TOWERS.forEach((t, k) => console.log(t.name.padEnd(12) + table.map((e) => e[k].toFixed(2).padStart(7)).join('') + mean(table.map((e) => e[k])).toFixed(2).padStart(7)));
   },
 
   /**
-   * Adjusts tower damage until every element is equally good for the team, and all towers
-   * with the same elements earn the same contribution per gold.
+   * Adjusts tower damage. Two things count half each: how far a team gets that builds nothing else, and the contribution
+   * per gold in teams that mix, because an area tower is weak alone and good next to others. Single towers aim a
+   * little lower, because they are cheap and available from the start.
    */
   async tune() {
     let damage = TOWERS.map((t) => t.damage);
-    const target = ELEMENTS.map(() => 1);
     for (let round = 0; round < Number(values.rounds); round++) {
-      const seed = 10000 * round + 1;
-      const [small, ...others] = await runBatches([
-        batch(games, { size: 4, players: 4, damage, healthFactor }, seed),
-        batch(Math.ceil(games / 6), { size: 8, players: 8, damage, healthFactor }, seed),
-        batch(Math.ceil(games / 6), { size: 12, players: 10, damage, healthFactor }, seed),
-      ]);
-      const slope = ownerEffect(small), parts = [small, ...others].map(efficiency);
-      console.log(`round ${round + 1}: won ${[small, ...others].map((r) => pct(winRate(r))).join(' ')}, points per owner: `
-        + ELEMENTS.map((e, i) => `${e.name} ${(slope[i] * 100).toFixed(1)}`).join(', '));
-      slope.forEach((s, e) => { target[e] *= Math.exp(-1.5 * s); });
+      const parts: { team: number; alone: number[]; gold: number[] }[] = [];
+      for (const [size, players] of [[4, 1], [4, 4], [8, 8]] as [MapSize, number][]) {
+        const n = Math.ceil(games / players ** 0.5), { team, alone } = await strengths(size, players, n, damage, 10000 * (round + 1));
+        const [mixed] = await runBatches([batch(4 * n, { size, players, damage, wares, healthFactor: team }, 10000 * (round + 1))]);
+        parts.push({ team, alone: alone.map((x) => (x.length ? mean(x) / team : 1)), gold: efficiency(mixed) });
+      }
+      const middle = (list: number[]) => Math.exp(mean(list.map(Math.log)));
+      console.log(`round ${round + 1}: strength of mixed teams ${parts.map((p) => p.team.toFixed(2)).join(' ')}`);
       damage = damage.map((d, k) => {
-        const goal = TOWERS[k].elements.reduce((g, e) => g * target[e], 1);
-        return d * (mean(parts.map((e) => e[k])) / goal) ** -0.6;
+        if (TOWERS[k].aura) return d;
+        const alone = middle(parts.map((p) => p.alone[k])), gold = middle(parts.map((p) => p.gold[k])), goal = TOWERS[k].elements.length === 1 ? 0.8 : 0.95;
+        const next = d * (goal / Math.sqrt(alone * gold)) ** 0.7;
+        console.log(`  ${TOWERS[k].name.padEnd(11)}alone ${parts.map((p) => pct(p.alone[k])).join(' ')}, per gold ${parts.map((p) => pct(p.gold[k])).join(' ')}: damage ${d.toFixed(1)} -> ${next.toFixed(1)}`);
+        return next;
       });
-      console.log('  ' + TOWERS.map((x, k) => `${x.name} ${damage[k].toFixed(1)}`).join(', '));
     }
   },
 
@@ -171,6 +176,33 @@ const reports: Record<string, () => Promise<void>> = {
     }
   },
 
+  /**
+   * Strength of teams that build only one type of tower, as a share of the strength of sensible teams that mix. Nothing
+   * should be far above 100%: then one tower would be the whole game. With two elements, both orders are tried.
+   */
+  async only() {
+    const [size, players] = GROUPS[0], { team, alone } = await strengths(size, players, games);
+    console.log(`${players} players on map ${size}: sensible team ${team.toFixed(2)}`);
+    TOWERS.forEach((t, k) => { if (alone[k].length) console.log(`${t.name.padEnd(12)}${alone[k].map((x) => pct(x / team)).join('  ')}`); });
+  },
+
+  /** How long a few towers hold if their owners then do nothing. One should not be enough for the first boss. */
+  async lazy() {
+    const groups = [[4, 1], ...GROUPS.slice(0, 2)] as [MapSize, number][], median = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1];
+    const list = (['easy', 'normal', 'hard'] as const).flatMap((difficulty) => groups.flatMap(([size, players]) => [1, 2, 3].map((towers) => ({ difficulty, size, players, towers }))));
+    const elements = [...ELEMENTS.keys()];
+    const results = await runBatches(list.flatMap(({ towers, ...o }) => elements.map((only) => batch(Math.ceil(games / 6), { ...o, skill: 'strong' as const, mustHave: [only], style: { focus: true, only, towers } }))));
+    list.forEach((o, i) => console.log(`${o.difficulty.padEnd(7)}${String(o.players).padStart(2)}p, ${o.towers} tower(s) each; first life lost / defeat in wave: `
+      + elements.map((e) => { const r = results[i * 6 + e]; return `${ELEMENTS[e].name} ${median(r.map((x) => x.lost.findIndex((n) => n > 0) >>> 0).map((w) => Math.min(w, 99)))}/${median(r.map((x) => x.wave))}`; }).join('  ')));
+  },
+
+  /** Different ways to play, on every difficulty. */
+  async styles() {
+    const list = GROUPS.flatMap(([size, players]) => (Object.keys(DIFFICULTY) as Difficulty[]).flatMap((difficulty) => [SENSIBLE, SPREAD].map((style) => ({ size, players, difficulty, style }))));
+    const results = await runBatches(list.map((o) => batch(games, { ...o, wares, healthFactor })));
+    list.forEach((o, i) => console.log(`${String(o.players).padStart(2)}p ${o.difficulty.padEnd(7)}${o.style === SENSIBLE ? 'finishes towers' : 'spreads gold   '} ${pct(winRate(results[i]))} won, winners keep ${pct(mean(results[i].filter((x) => x.won).map((x) => x.livesShare)))} lives`));
+  },
+
   async skills() {
     const list = (['weak', 'average', 'strong'] as const).flatMap((skill) => (Object.keys(DIFFICULTY) as Difficulty[]).map((difficulty) => ({ skill, difficulty })));
     const results = await runBatches(list.map((o) => batch(Math.ceil(games / 2), { size: 8, players: 8, ...o })));
@@ -184,7 +216,7 @@ const reports: Record<string, () => Promise<void>> = {
     const results = await runBatches(jobs);
     GROUPS.forEach(([size, players], g) => {
       const quarter = (q: number) => pct(winRate(results[g].slice((q * games) / 4, ((q + 1) * games) / 4)));
-      console.log(`${players} players on map ${size}: factor ${crossing(jobs[g].map((j) => j.lastBossFactor), results[g].map((x) => x.won)).toFixed(2)}, won from weak to strong: ${[0, 1, 2, 3].map(quarter).join(' ')}`);
+      console.log(`${players} players on map ${size}: factor ${crossing(jobs[g].map((j) => j.lastBossFactor), results[g].map((x) => x.won), target(GROUPS[g][1])).toFixed(2)}, won from weak to strong: ${[0, 1, 2, 3].map(quarter).join(' ')}`);
     });
   },
 
@@ -198,7 +230,7 @@ const reports: Record<string, () => Promise<void>> = {
         ...job, healthFactor: factor[p] * (1 - w + (2 * w * (i + 0.5)) / games),
       })));
       const results = await runBatches(jobs);
-      results.forEach((r, p) => { factor[p] = crossing(jobs[p].map((j) => j.healthFactor), r.map((x) => x.won)); });
+      results.forEach((r, p) => { factor[p] = crossing(jobs[p].map((j) => j.healthFactor), r.map((x) => x.won), target(points[p].players)); });
     }
     points.forEach(({ size, players }, p) => {
       const now = (wares ? COTTAGE_SCALING : PLAYER_SCALING)[size].find(([n]) => n === players)![1];
@@ -206,6 +238,17 @@ const reports: Record<string, () => Promise<void>> = {
     });
   },
 };
+
+/** Monster health that sensible teams beat half of the time, and teams that build only one type of tower. */
+async function strengths(size: MapSize, players: number, n: number, damage?: number[], seed = 3000): Promise<{ team: number; alone: number[][] }> {
+  const plans = TOWERS.flatMap(({ elements: [a, b], aura }, only) => (aura ? [] : b === undefined ? [{ only, mustHave: [a] }] : [{ only, mustHave: [a, b] }, { only, mustHave: [b, a] }]));
+  // Evenly spread from hopeless to trivial, so the share of games won tells where the middle is.
+  const low = 0.25, high = 4, vary = (job: Partial<Job>) => batch(n, { size, players, damage, ...job }, seed).map((j, i) => ({ ...j, healthFactor: healthFactor * low * (high / low) ** ((i + 0.5) / n) }));
+  const middle = (r: Result[]) => healthFactor * low * (high / low) ** winRate(r);
+  const [team, ...rest] = await runBatches([vary({ wares }), vary({ wares }).map((j) => ({ ...j, seed: j.seed + 5000 })), ...plans.map(({ only, mustHave }) => vary({ mustHave, style: { focus: true, only } }))]);
+  const alone = rest.slice(1).map(middle);
+  return { team: middle([...team, ...rest[0]]), alone: TOWERS.map((_, k) => alone.filter((__, i) => plans[i].only === k)) };
+}
 
 /** Linear fit of won against the number of owners, per element. */
 function ownerEffect(results: Result[]): number[] {
@@ -221,7 +264,7 @@ function efficiency(results: Result[]): number[] {
 }
 
 /** Logistic fit of won against health factor; returns where the target chance is met. */
-function crossing(x: number[], won: boolean[]): number {
+function crossing(x: number[], won: boolean[], chance = 0.5): number {
   const m = mean(x);
   let a = 0, b = -5;
   for (let i = 0; i < 20000; i++) {
@@ -232,7 +275,7 @@ function crossing(x: number[], won: boolean[]): number {
     });
     a += (0.5 * da) / x.length; b += (20 * db) / x.length;
   }
-  const at = m + (Math.log(TARGET / (1 - TARGET)) - a) / b;
+  const at = m + (Math.log(chance / (1 - chance)) - a) / b;
   return Math.max(Math.min(...x), Math.min(Math.max(...x), at));
 }
 

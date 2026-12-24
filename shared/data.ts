@@ -94,28 +94,28 @@ export const SLOW_SECONDS = 1.5, WEAKEN_SECONDS = 3, BURN_SECONDS = 4;
 export const STUN_IMMUNITY_SECONDS = 3;
 
 export const TOWERS: TowerType[] = [
-  { name: 'Fire', elements: [FIRE], text: 'Hits up to 4 creeps in an area', damage: 14, range: 3.5, cooldown: 1, splash: 1.5 },
-  { name: 'Water', elements: [WATER], text: 'Slows', damage: 32, range: 4, cooldown: 0.8, slow: [0.25, 0.32, 0.4] },
-  { name: 'Earth', elements: [EARTH], text: 'Heavy hits, ignores armour', damage: 65, range: 3.2, cooldown: 2, pierce: true },
-  { name: 'Air', elements: [AIR], text: 'Fast, long range', damage: 5.5, range: 5.5, cooldown: 0.4 },
-  { name: 'Light', elements: [LIGHT], text: 'Hits 3 creeps', damage: 12.7, range: 4, cooldown: 0.9, targets: 3 },
-  { name: 'Dark', elements: [DARK], text: 'Curse: damage over time, blocks healing', damage: 5.9, range: 4, cooldown: 1, burn: 2 },
+  { name: 'Fire', elements: [FIRE], text: 'Hits up to 4 creeps in an area', damage: 16, range: 3.5, cooldown: 1, splash: 1.5 },
+  { name: 'Water', elements: [WATER], text: 'Slows', damage: 15, range: 4, cooldown: 0.8, slow: [0.25, 0.32, 0.4] },
+  { name: 'Earth', elements: [EARTH], text: 'Heavy hits, ignores armour', damage: 42, range: 3.2, cooldown: 2, pierce: true },
+  { name: 'Air', elements: [AIR], text: 'Fast, long range', damage: 4.5, range: 5.5, cooldown: 0.4 },
+  { name: 'Light', elements: [LIGHT], text: 'Hits 3 creeps', damage: 10.3, range: 4, cooldown: 0.9, targets: 3 },
+  { name: 'Dark', elements: [DARK], text: 'Curse: damage over time, blocks healing', damage: 6.2, range: 4, cooldown: 1, burn: 2 },
 
-  { name: 'Steam', elements: [FIRE, WATER], text: 'Hits and slows an area', damage: 49, range: 3.5, cooldown: 1, splash: 1.2, slow: [0.2, 0.27, 0.35] },
-  { name: 'Magma', elements: [FIRE, EARTH], text: 'Burns an area, short range', damage: 22.5, range: 3, cooldown: 1.4, splash: 1.5, burn: 1.5 },
-  { name: 'Wildfire', elements: [FIRE, AIR], text: 'Burns 3 creeps', damage: 9.8, range: 4.5, cooldown: 1, targets: 3, burn: 1 },
-  { name: 'Sunlance', elements: [FIRE, LIGHT], text: 'Very long range, ignores armour', damage: 84, range: 7, cooldown: 1.8, pierce: true },
-  { name: 'Hellfire', elements: [FIRE, DARK], text: 'Slow, huge explosions', damage: 57, range: 4, cooldown: 3, splash: 1.9 },
-  { name: 'Swamp', elements: [WATER, EARTH], text: 'Slows an area strongly', damage: 51, range: 3.5, cooldown: 1, splash: 1.9, slow: [0.35, 0.43, 0.5] },
-  { name: 'Blizzard', elements: [WATER, AIR], text: 'Slows 4 creeps', damage: 20.5, range: 4.8, cooldown: 0.9, targets: 4, slow: [0.25, 0.32, 0.4] },
+  { name: 'Steam', elements: [FIRE, WATER], text: 'Hits and slows an area', damage: 36.5, range: 3.5, cooldown: 1, splash: 1.2, slow: [0.2, 0.27, 0.35] },
+  { name: 'Magma', elements: [FIRE, EARTH], text: 'Burns an area, short range', damage: 26, range: 3, cooldown: 1.4, splash: 1.5, burn: 1.5 },
+  { name: 'Wildfire', elements: [FIRE, AIR], text: 'Burns 3 creeps', damage: 12.7, range: 4.5, cooldown: 1, targets: 3, burn: 1 },
+  { name: 'Sunlance', elements: [FIRE, LIGHT], text: 'Very long range, ignores armour', damage: 71, range: 7, cooldown: 1.8, pierce: true },
+  { name: 'Hellfire', elements: [FIRE, DARK], text: 'Slow, huge explosions', damage: 106, range: 4, cooldown: 3, splash: 1.9 },
+  { name: 'Swamp', elements: [WATER, EARTH], text: 'Slows an area strongly', damage: 37, range: 3.5, cooldown: 1, splash: 1.9, slow: [0.35, 0.43, 0.5] },
+  { name: 'Blizzard', elements: [WATER, AIR], text: 'Slows 4 creeps', damage: 18.5, range: 4.8, cooldown: 0.9, targets: 4, slow: [0.25, 0.32, 0.4] },
   { name: 'Wellspring', elements: [WATER, LIGHT], text: 'Nearby towers shoot faster', damage: 0, range: 3.5, cooldown: 1, aura: { type: 'speed', bonus: [0.25, 0.4, 0.6] } },
-  { name: 'Abyss', elements: [WATER, DARK], text: 'Takes a share of current health', damage: 54, range: 4, cooldown: 1.5, percent: 0.06 },
-  { name: 'Sandstorm', elements: [EARTH, AIR], text: 'Area takes more damage', damage: 20.5, range: 4, cooldown: 1.2, splash: 1.5, weaken: [0.12, 0.18, 0.25] },
+  { name: 'Abyss', elements: [WATER, DARK], text: 'Takes a share of current health', damage: 66, range: 4, cooldown: 1.5, percent: 0.06 },
+  { name: 'Sandstorm', elements: [EARTH, AIR], text: 'Area takes more damage', damage: 32, range: 4, cooldown: 1.2, splash: 1.5, weaken: [0.12, 0.18, 0.25] },
   { name: 'Crystal', elements: [EARTH, LIGHT], text: 'Nearby towers hit harder', damage: 0, range: 3.5, cooldown: 1, aura: { type: 'damage', bonus: [0.25, 0.4, 0.6] } },
-  { name: 'Tomb', elements: [EARTH, DARK], text: 'Stuns', damage: 138, range: 3.5, cooldown: 2, stun: [0.6, 0.8, 1] },
-  { name: 'Lightning', elements: [AIR, LIGHT], text: 'Hits 5 creeps', damage: 13.5, range: 5, cooldown: 0.8, targets: 5 },
-  { name: 'Plague', elements: [AIR, DARK], text: 'Area damage over time, blocks healing', damage: 6.4, range: 4.5, cooldown: 1.5, splash: 1.5, burn: 3 },
-  { name: 'Eclipse', elements: [LIGHT, DARK], text: 'Target takes much more damage, ignores armour', damage: 26, range: 4.5, cooldown: 1, pierce: true, weaken: [0.2, 0.3, 0.4] },
+  { name: 'Tomb', elements: [EARTH, DARK], text: 'Stuns', damage: 126, range: 3.5, cooldown: 2, stun: [0.6, 0.8, 1] },
+  { name: 'Lightning', elements: [AIR, LIGHT], text: 'Hits 5 creeps', damage: 14, range: 5, cooldown: 0.8, targets: 5 },
+  { name: 'Plague', elements: [AIR, DARK], text: 'Area damage over time, blocks healing', damage: 11.5, range: 4.5, cooldown: 1.5, splash: 1.5, burn: 3 },
+  { name: 'Eclipse', elements: [LIGHT, DARK], text: 'Target takes much more damage, ignores armour', damage: 27, range: 4.5, cooldown: 1, pierce: true, weaken: [0.2, 0.3, 0.4] },
 ];
 export const levelCost = (kind: number): number[] =>
   TOWERS[kind].elements.length === 1 ? LEVEL_COST.single : LEVEL_COST.dual;
@@ -340,34 +340,42 @@ export function waveGroups(wave: number, players: number): { kind: number; count
   }
 }
 
+/** Waves without a boss get this share of health on top in wave 1, then less and less until `EARLY_UNTIL`. */
+const EARLY_HEALTH = 0.9, EARLY_UNTIL = 19;
+/** 1 in the first wave, 0 from `EARLY_UNTIL` on. */
+const early = (wave: number): number => Math.max(0, 1 - (wave - 1) / (EARLY_UNTIL - 1));
 /** Health per player and wave, before player scaling and difficulty. */
-export const waveHealth = (wave: number): number => 230 * wave ** 0.95 * 1.11 ** (wave - 1);
+export const waveHealth = (wave: number): number => 230 * wave ** 0.95 * 1.11 ** (wave - 1)
+  * (isBoss(waveKind(wave)) ? 1 : 1 + EARLY_HEALTH * early(wave));
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export const DIFFICULTY: Record<Difficulty, number> = { easy: 0.85, normal: 1, hard: 1.1 };
+export const DIFFICULTY: Record<Difficulty, number> = { easy: 0.8, normal: 1, hard: 1.15 };
 
 /** Health factor by map size and active players, so that every group has the same chance. */
 export const PLAYER_SCALING: Record<MapSize, [players: number, factor: number][]> = {
-  4: [[1, 0.67], [2, 1.13], [3, 1.34], [4, 1.5]],
-  8: [[2, 1.11], [4, 1.2], [6, 1.32], [8, 1.5]],
-  12: [[4, 1.09], [8, 1.28], [10, 1.42], [12, 1.52]],
-  16: [[6, 1.12], [12, 1.46], [16, 1.58]],
+  4: [[1, 0.64], [2, 0.9], [3, 1.1], [4, 1.31]],
+  8: [[2, 0.88], [4, 1.13], [6, 1.23], [8, 1.41]],
+  12: [[4, 1.07], [8, 1.23], [10, 1.37], [12, 1.47]],
+  16: [[6, 1.05], [12, 1.42], [16, 1.53]],
 };
 /**
  * The same for games with the cottage, because spells make the players stronger. Bots get the same chance as without
  * it. They cast every spell the moment it is ready; people do not, so for them it may be a little harder.
  */
 export const COTTAGE_SCALING: typeof PLAYER_SCALING = {
-  4: [[1, 0.7], [2, 1.13], [3, 1.37], [4, 1.56]],
-  8: [[2, 1.12], [4, 1.26], [6, 1.39], [8, 1.59]],
-  12: [[4, 1.25], [8, 1.51], [10, 1.68], [12, 1.77]],
-  16: [[6, 1.34], [12, 1.7], [16, 1.87]],
+  4: [[1, 0.66], [2, 0.9], [3, 1.12], [4, 1.31]],
+  8: [[2, 0.88], [4, 1.14], [6, 1.28], [8, 1.48]],
+  12: [[4, 1.13], [8, 1.31], [10, 1.49], [12, 1.64]],
+  16: [[6, 1.18], [12, 1.54], [16, 1.74]],
 };
-export function playerScaling(size: MapSize, players: number, cottage = false): number {
+/** Small groups start with this factor and come down to their own one: the first tower is as good alone as in a team. */
+const FIRST_SCALING = 0.95;
+export function playerScaling(size: MapSize, players: number, cottage = false, wave = WAVES): number {
   const points = (cottage ? COTTAGE_SCALING : PLAYER_SCALING)[size];
-  for (let i = 1; i < points.length; i++) {
+  let own = points[points.length - 1][1];
+  for (let i = points.length - 1; i > 0; i--) {
     const [n0, f0] = points[i - 1], [n1, f1] = points[i];
-    if (players <= n1) return f0 + ((f1 - f0) * (players - n0)) / (n1 - n0);
+    if (players <= n1) own = f0 + ((f1 - f0) * (players - n0)) / (n1 - n0);
   }
-  return points[points.length - 1][1];
+  return own + Math.max(0, FIRST_SCALING - own) * early(wave);
 }

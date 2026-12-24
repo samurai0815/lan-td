@@ -2,7 +2,7 @@ import { ALL_SPELLS, BOOK_COST, BOSS, CREEPS, ELEMENTS, SPELL_COST, TOWERS, WALK
 import { Game, type Creep, type Tower } from '../shared/game.ts';
 import type { MapSize } from '../shared/map.ts';
 import { seeded } from '../shared/random.ts';
-import { Bot, type Habit, type Skill, type Ware } from './bot.ts';
+import { Bot, type Habit, type Skill, type Style, type Ware } from './bot.ts';
 
 export interface Job {
   size: MapSize; players: number; seed: number;
@@ -11,6 +11,8 @@ export interface Job {
   /** What the bots may buy in the cottage; without it the cottage is closed. */
   wares?: Ware[];
   habit?: Habit;
+  /** How the bots build; without it they finish one tower after the other. */
+  style?: Style;
   /** Elements that every bot takes. */
   mustHave?: number[];
   /** Every boss but the last has this element, with its power or without. */
@@ -58,7 +60,7 @@ export function run(job: Job): Result {
     g.waveElements.forEach((_, i) => { if (waveKind(i + 1) === BOSS) g.waveElements[i] = job.boss!.element; });
   }
   for (let i = 0; i < players; i++) g.addPlayer(`Bot ${i + 1}`);
-  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave, job.wares, job.habit));
+  const bots = g.players.map((_, i) => new Bot(g, i, skill === 'mixed' ? MIX[(i + seed) % 3] : skill, seeded(seed * 1000 + i), job.mustHave, job.wares, job.habit, job.style));
   g.start();
 
   const startLives = g.lives;

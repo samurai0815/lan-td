@@ -53,6 +53,7 @@ Its changelog is `CHANGELOG.md`; every version needs an entry there.
   (SIL Open Font License, texts in `client/assets/OFL-*.txt`).
 - `client/main.ts`: input, HUD and frame loop; `terrain.ts`, `forest.ts`, `gates.ts`, `vortex.ts`, `powers.ts` (bosses), `art.ts`, `effects.ts` and `sound.ts` next to it
 - `sim/`: bots and balance reports
+- `games/`: how each game went, one file per game, written by the server. Only for balancing, without names, not in git
 
 ### Balancing
 
@@ -62,6 +63,9 @@ Bots play complete games on all but two processor cores:
     npm run balance -- towers      # contribution per gold of every tower
     npm run balance -- owners      # is any element better for the team than others?
     npm run balance -- gold        # equal split against payment by contribution
+    npm run balance -- styles      # chance to win on every difficulty, for bots that finish towers or spread their gold
+    npm run balance -- lazy        # how long do one, two or three towers hold if nothing else is built?
+    npm run balance -- only        # strength of teams that build only one type of tower
     npm run balance -- skills      # weak, average and strong bots on every difficulty
     npm run balance -- ward        # outer against inner plots
     npm run balance -- tune        # suggests tower damage

@@ -8,7 +8,7 @@ import {
 
 const FILE = new URL('../GUIDE.md', import.meta.url);
 /** Contribution per gold in complete games of bots, 1 = average: the last column of `npm run balance -- towers`. */
-const VALUE = [0.94, 1.42, 1.00, 0.77, 1.18, 0.72, 1.31, 0.98, 0.74, 0.98, 0.68, 1.52, 1.21, 1.10, 1.10, 0.90, 0.93, 0.73, 1.02, 0.68, 0.84];
+const VALUE = [1.27, 0.94, 0.78, 0.78, 1.22, 0.90, 1.19, 1.27, 1.00, 0.96, 1.21, 1.41, 1.32, 0.80, 1.07, 1.27, 0.62, 0.69, 1.24, 1.33, 0.81];
 
 const TOP = LEVEL_DAMAGE.length - 1;
 const number = (n: number): string => Math.round(n).toLocaleString('en-US');
@@ -64,7 +64,7 @@ const parts: Record<string, () => string> = {
     [`Sets ${GHOSTS} ghosts free when it dies. They are of the light element`, 'Splash damage, and not killing it right at the exit'],
   ][e]])),
   waves: () => table(['Wave ', 'Monsters', 'Number ', 'Health each ', 'Gold per player '], waves.map((w) => {
-    const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8), last = waveKind(w) === FINAL_BOSS;
+    const groups = waveGroups(w, 8), health = waveHealth(w) * playerScaling(8, 8, false, w), last = waveKind(w) === FINAL_BOSS;
     return [String(w), groups.map((g) => (g.kind === FINAL_BOSS ? CREEPS[g.kind].names[NEUTRAL] : CREEPS[g.kind].role + (last ? ' of all elements' : ''))).join(' + '),
       groups.map((g) => g.count).join(' + '), groups.map((g) => round(health * g.health)).join(' + '), number(waveBaseGold(w) + waveKillGold(w))];
   })),
