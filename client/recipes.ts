@@ -148,8 +148,8 @@ function upgrading(voice: Voice, level: number): Mix {
   return m;
 }
 
-/** Short and dry, there are many of them. */
-const SHOTS: Partial<Record<Voice, (m: Mix) => void>> = {
+/** Short and dry, there are many of them. Named after a voice, or after a tower that shoots with a sound of its own. */
+const SHOTS: Record<string, (m: Mix) => void> = {
   fire(m) { m.clip('fire-whoosh', { gain: 3, speed: 1.7 }); crackle(m, 6, 0.05, 0.25, 1500, 5000, 0.5); },
   water(m) { m.clip('splash', { from: 0.1, seconds: 0.35, speed: 1.3, fadeOut: 0.2, highpass: 500 }); },
   earth(m) { m.clip('stone', { from: 0.2, seconds: 0.3, fadeOut: 0.2 }); m.clip('thud', { gain: 0.6, speed: 0.8, seconds: 0.25 }); },
@@ -161,6 +161,34 @@ const SHOTS: Partial<Record<Voice, (m: Mix) => void>> = {
   steam(m) { m.noise('highpass', [[0, 3000]], [[0, 0], [0.02, 0.5], [0.3, 0]]); },
   deep(m) { m.tone(55, 0.4, { type: 'triangle', gain: 0.6, attack: 0.04 }); m.noise('lowpass', [[0, 250], [0.1, 600], [0.4, 120]], [[0, 0], [0.08, 0.6], [0.4, 0]]); },
   zap(m) { crackle(m, 14, 0, 0.13, 2500, 9000, 1.2, 1); m.tone(120, 0.06, { type: 'sawtooth', gain: 0.25, lowpass: [[0, 6000], [0.06, 1500]] }); },
+  Magma(m) { boom(m, 0, 120, 60, 0.2, 0.5); m.clip('mud', { gain: 0.7, speed: 0.75, seconds: 0.25, lowpass: 1800, fadeOut: 0.12 }); m.clip('fire-whoosh', { at: 0.03, gain: 1.6, speed: 1.2 }); },
+  Wildfire(m) { m.noise('bandpass', [[0, 700], [0.18, 1900], [0.32, 900]], [[0, 0], [0.07, 0.55], [0.32, 0]], { q: 1.4, pan: [[0, -0.3], [0.3, 0.3]] }); m.clip('fire-whoosh', { gain: 2.4, speed: 2 }); crackle(m, 9, 0.04, 0.25, 2000, 6000, 0.45); },
+  Sunlance(m) { bell(m, 880, 0, 0.26, 0.4); m.tone(220, 0.35, { type: 'sawtooth', gain: 0.16, lowpass: [[0, 2600], [0.3, 300]] }); m.noise('bandpass', [[0, 3000], [0.2, 900]], [[0, 0.4], [0.24, 0]], { q: 1.5 }); },
+  Hellfire(m) { boom(m, 0, 95, 40, 0.4, 0.7); m.clip('fire-burst', { gain: 1.6, speed: 0.85 }); m.noise('lowpass', [[0, 900], [0.4, 150]], [[0, 0], [0.04, 0.5], [0.45, 0]]); },
+  Sandstorm(m) { m.noise('bandpass', [[0, 1100], [0.15, 2300], [0.35, 1300]], [[0, 0], [0.09, 0.55], [0.38, 0]], { q: 0.9, pan: [[0, -0.4], [0.35, 0.4]] }); crackle(m, 26, 0, 0.32, 1800, 4500, 0.35, 2); },
+  Tomb(m) { boom(m, 0, 100, 45, 0.3, 0.6); m.clip('stone', { from: 0.18, gain: 1, speed: 0.7, seconds: 0.35, fadeOut: 0.2 }); m.clip('breath', { gain: 0.8, speed: 1.3, seconds: 0.5, fadeOut: 0.3 }); },
+  Plague(m) { m.clip('squelch', { gain: 0.9, speed: 0.85, seconds: 0.25, lowpass: 2400, fadeOut: 0.12 }); m.noise('bandpass', [[0, 1600], [0.4, 700]], [[0, 0], [0.05, 0.35], [0.42, 0]], { q: 1.1 }); },
+  Eclipse(m) { m.noise('lowpass', [[0, 300], [0.12, 1600], [0.3, 200]], [[0, 0], [0.11, 0.5], [0.32, 0]]); bell(m, 587, 0.08, 0.16, 0.4); bell(m, 622, 0.08, 0.12, 0.4); m.tone(73.4, 0.35, { type: 'triangle', gain: 0.4 }); },
+};
+export const shotVoice = (kind: number): string => (TOWERS[kind].name in SHOTS ? TOWERS[kind].name : mainVoice(kind));
+/** What comes on top on level 3. All of it is lower or longer than the shot itself; `render` makes them equally loud. */
+const GREAT: Record<string, (m: Mix) => void> = {
+  earth(m) { m.clip('rubble', { at: 0.08, gain: 0.5, speed: 0.6, seconds: 0.55, fadeOut: 0.4, lowpass: 2600, room: 0.3 }); m.clip('hit', { gain: 0.5, speed: 0.5, lowpass: 1100 }); },
+  air(m) { m.noise('bandpass', [[0, 420], [0.25, 1100], [0.7, 480]], [[0, 0], [0.14, 0.8], [0.75, 0]], { q: 2, pan: [[0, -0.5], [0.7, 0.5]], room: 0.4 }); },
+  dark(m) { for (const [p, pan] of [[55, -0.4], [58.3, 0.4]]) m.tone(p, 0.9, { type: 'sawtooth', gain: 0.15, pan, lowpass: [[0, 900], [0.7, 140]], room: 0.5 }); m.clip('breath', { at: 0.06, gain: 1.1, speed: 0.6, seconds: 0.5, fadeIn: 0.05, fadeOut: 0.4, room: 0.6 }); },
+  ice(m) { m.clip('glass', { at: 0.04, gain: 0.2, speed: 0.6, seconds: 0.5, fadeOut: 0.4, room: 0.5 }); m.noise('bandpass', [[0, 600], [0.2, 1500], [0.7, 600]], [[0, 0], [0.12, 0.5], [0.75, 0]], { q: 1.6, room: 0.4 }); },
+  mud(m) { m.clip('squelch', { at: 0.05, gain: 1.1, speed: 0.5, seconds: 0.35, fadeOut: 0.2, lowpass: 1500, room: 0.2 }); },
+  steam(m) { m.noise('bandpass', [[0, 1500], [0.8, 500]], [[0, 0], [0.04, 0.6], [0.3, 0.3], [0.85, 0]], { q: 0.8, room: 0.3 }); },
+  deep(m) { for (const [p, pan] of [[41.2, -0.4], [61.7, 0.4]]) m.tone(p, 1, { type: 'triangle', gain: 0.5, pan, attack: 0.05, room: 0.4 }); m.clip('roar', { from: 0.3, seconds: 0.5, gain: 0.25, speed: 0.6, fadeIn: 0.1, fadeOut: 0.3, lowpass: 450, room: 0.5 }); },
+  zap(m) { m.clip('thunder', { at: 0.03, from: 0.7, seconds: 0.9, gain: 1, fadeIn: 0.02, fadeOut: 0.7, lowpass: 1800, room: 0.3 }); },
+  Magma(m) { m.clip('fire-burst', { at: 0.04, gain: 1.3, speed: 0.7, room: 0.2 }); crackle(m, 14, 0.15, 0.6, 900, 3000, 0.4); },
+  Wildfire(m) { m.clip('fire-long', { at: 0.05, gain: 1.6, seconds: 0.7, fadeOut: 0.5, lowpass: 2500 }); m.noise('bandpass', [[0, 400], [0.2, 1000], [0.7, 400]], [[0, 0], [0.12, 0.6], [0.75, 0]], { q: 1.8, room: 0.3 }); },
+  Sunlance(m) { bell(m, 440, 0.01, 0.2, 0.9); m.tone(110, 0.8, { type: 'sawtooth', gain: 0.22, lowpass: [[0, 1800], [0.7, 160]], room: 0.3 }); },
+  Hellfire(m) { m.clip('thunder', { at: 0.02, from: 0.7, seconds: 1, gain: 1, speed: 0.8, fadeOut: 0.8, lowpass: 900, room: 0.3 }); m.clip('fire-long', { at: 0.1, gain: 1.2, seconds: 0.8, speed: 0.7, fadeOut: 0.6, lowpass: 1800 }); },
+  Sandstorm(m) { m.noise('bandpass', [[0, 350], [0.25, 900], [0.8, 380]], [[0, 0], [0.16, 0.8], [0.85, 0]], { q: 1.2, pan: [[0, 0.4], [0.8, -0.4]], room: 0.3 }); },
+  Tomb(m) { bell(m, 98, 0.01, 0.35, 1); m.clip('hit', { gain: 0.6, speed: 0.45, lowpass: 900, room: 0.3 }); },
+  Plague(m) { m.clip('mud', { at: 0.1, gain: 0.7, speed: 0.5, seconds: 0.28, fadeOut: 0.12, lowpass: 1300 }); m.clip('breath', { at: 0.05, gain: 1, speed: 0.55, seconds: 0.5, fadeIn: 0.1, fadeOut: 0.4, room: 0.5 }); },
+  Eclipse(m) { bell(m, 146.8, 0.05, 0.3, 1); m.tone(55, 0.9, { type: 'sawtooth', gain: 0.25, lowpass: [[0, 700], [0.8, 140]], room: 0.4 }); },
 };
 
 /** What a creep of each kind sounds like when it dies; `p` is its pitch. */
@@ -292,14 +320,15 @@ export const SOUNDS: [name: string, loudness: number, make: () => Mix][] = [
   })],
   ...ELEMENTS.map((_, e): [string, number, () => Mix] => [`element${e}`, 0.15, make(2.2, 1.4, VOICES[ELEMENT_VOICE[e]])]),
   ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}`, 0.05, make(0.6, 0.3, build)]),
-  // Level 3: a deep push below it, a second, slower layer and more room
-  ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}-3`, 0.05, make(1.1, 0.7, (m) => {
+  // Level 3: a deep push below it, a second, slower layer and more room. It lasts longer, so it has to be quieter to seem as loud as level 1.
+  ...Object.entries(SHOTS).map(([voice, build]): [string, number, () => Mix] => [`shot-${voice}-3`, 0.04, make(1.1, 0.7, (m) => {
     build(m);
     m.shift = 0.05;
     m.scale = 0.5;
     build(m);
     m.shift = 0;
     m.scale = 1;
+    GREAT[voice]?.(m);
     boom(m, 0, 105, 44, 0.45, voice === 'light' || voice === 'air' ? 0.17 : 0.33); // light and air stay light
     m.noise('lowpass', [[0, 700], [0.6, 120]], [[0, 0], [0.03, 0.25], [0.7, 0]], { room: 0.5 });
   })]),

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ball, forward, glow, horn, matte, part, ring, shiny, TURN } from '../parts.ts';
 import { around, facing, GOLD, lancet, lathe, leaf, plinth, wave, type Model } from './kit.ts';
 
-const WHITE = matte(0xf6f3ff, { flatShading: false, roughness: 0.5 }), SHADE = matte(0xb9bddb), ROOF = matte(0x7f9fe0, { flatShading: false, roughness: 0.4, metalness: 0.1 });
+const WHITE = matte(0xf6f3ff, { flatShading: false, roughness: 0.5 }), SHADE = matte(0xb9bddb), PETAL = matte(0xfff3d6, { flatShading: false, roughness: 0.45, side: THREE.DoubleSide, emissive: 0xffe9c4, emissiveIntensity: 0.42 });
 const LEAF = matte(0xe9b445, { flatShading: false, metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide, emissive: 0xa86c10, emissiveIntensity: 0.45 });
 const BLADE = matte(0xf6f3ff, { flatShading: false, roughness: 0.5, side: THREE.DoubleSide });
 const SUN = glow(0xffe27a), CORE = glow(0xfffdf0);
@@ -24,11 +24,14 @@ const windows = (g: THREE.Object3D, n: number, turn: number, r: number, y: numbe
   part(o, lancet(w * 1.55, h * 1.18), GOLD, 0, -h * 0.05, 0.002).rotation.x = -lean;
   part(o, lancet(w, h), SUN, 0, 0, 0.012).rotation.x = -lean;
 });
-/** A high, narrow roof that bends inwards, with a small golden point. */
-function roof(g: THREE.Object3D, x: number, y: number, z: number, r: number, h: number): void {
-  part(g, lathe([[r * 1.12, 0], [r * 0.62, h * 0.22], [r * 0.26, h * 0.58], [0, h]], 10), ROOF, x, y, z);
-  part(g, ring(r * 1.08, 0.016), GOLD, x, y, z);
-  part(g, new THREE.OctahedronGeometry(0.032).scale(0.8, 1.9, 0.8), SUN, x, y + h, z);
+/** A bud of white and golden leaves instead of a roof: cones on white towers look like a fairy tale castle. */
+function bud(g: THREE.Object3D, x: number, y: number, z: number, r: number, h: number, m = PETAL): void {
+  const o = new THREE.Group();
+  o.position.set(x, y, z);
+  g.add(o);
+  around(5, r * 0.8, 0.3, (lx, lz, a) => { part(o, leaf(h, r * 1.25, r * 0.2, -r * 0.9), m, lx, 0, lz).rotation.y = Math.PI / 2 - a; });
+  if (m === PETAL) around(5, r, 0.3 + TURN / 10, (lx, lz, a) => { part(o, leaf(h * 0.55, r * 0.9, r * 0.75, r * 0.3), LEAF, lx, -0.01, lz).rotation.y = Math.PI / 2 - a; });
+  part(o, ring(r, 0.016), GOLD);
 }
 
 export const light: Model = [
@@ -60,7 +63,7 @@ export const light: Model = [
       const l = part(g, leaf(0.2, 0.11, 0.08, 0.05), LEAF, x * 1.1, top + 1.4, z * 1.1);
       l.rotation.y = Math.PI / 2 - a;
     });
-    roof(g, 0, top + 1.44, 0, 0.24, 0.58);
+    bud(g, 0, top + 1.44, 0, 0.2, 0.56);
     sun(g, t, top + 1.13, 0.2);
   },
   (g, t) => {
@@ -73,7 +76,7 @@ export const light: Model = [
     around(4, 0.4, TURN / 8, (x, z, a) => {
       part(g, lathe([[0.1, 0], [0.07, 0.1], [0.062, 0.62], [0.095, 0.7], [0.095, 0.74]], 10), WHITE, x, top - 0.1, z);
       part(g, new THREE.BoxGeometry(0.035, 0.17, 0.035), SUN, x, top + 0.46, z).scale.set(3.2, 1, 3.2);
-      roof(g, x, top + 0.63, z, 0.092, 0.4);
+      bud(g, x, top + 0.63, z, 0.085, 0.42, LEAF); // white ones on slim towers would be candles
       const inner = 0.15 / 0.4;
       part(g, horn([[x * 0.94, top + 0.4, z * 0.94], [x * 0.75, top + 0.66, z * 0.75], [x * inner, top + 0.92, z * inner]], 0.03, 0.022), WHITE).name = String(a);
     });

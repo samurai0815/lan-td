@@ -1,6 +1,6 @@
 // Plays the sounds, which are mixed beforehand (recipes.ts).
 import { loadClips } from './mixer.ts';
-import { DRUM_SECONDS, mainVoice, SOUNDS } from './recipes.ts';
+import { DRUM_SECONDS, mainVoice, shotVoice, SOUNDS } from './recipes.ts';
 
 let audio: AudioContext | null = null;
 let master: GainNode;
@@ -61,7 +61,7 @@ export const playPlacing = (kind: number, pan: number): void => play(`place${kin
 export const playUpgrade = (kind: number, level: number, pan: number): void => play(`upgrade-${mainVoice(kind)}-${level}`, { pan });
 /** The higher the level, the deeper; level 3 has a fuller sound of its own. */
 export const playShot = (kind: number, level: number, pan: number): void =>
-  play(`shot-${mainVoice(kind)}${level === 2 ? '-3' : ''}`, { pan, gap: 100, vary: 0.2, rate: [1.06, 0.92, 0.84][level] });
+  play(`shot-${shotVoice(kind)}${level === 2 ? '-3' : ''}`, { pan, gap: 100, vary: 0.2, rate: [1.06, 0.92, 0.84][level] });
 
 let drums: AudioBufferSourceNode | null = null, boss: AudioBufferSourceNode | null = null;
 /** Drums for the last `seconds` before a boss. */

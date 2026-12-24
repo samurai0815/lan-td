@@ -1,6 +1,6 @@
 // Pieces that several towers share. A tower's own ideas belong in its own file. See README.md in this folder.
 import * as THREE from 'three';
-import { ball, drum, forward, glow, matte, part, towards, TURN } from '../parts.ts';
+import { ball, drum, forward, glow, matte, part, shiny, towards, TURN } from '../parts.ts';
 import { rough } from '../studio.ts';
 
 /** Builds one level into `g`; the ground is at 0. `t` runs from 0 to 1, and the motion must close the loop. */
@@ -93,10 +93,12 @@ export function plinth(g: THREE.Object3D, level: 0 | 1 | 2, { stone, dark, trim,
   part(g, new THREE.BoxGeometry(0.86, 0.03, 0.86), light, 0, 0.115);
   part(g, drum(0.44, 0.48, 0.16, 8), stone, 0, 0.19);
   part(g, drum(0.45, 0.45, 0.035, 8), trim, 0, 0.275);
+  // Wide, cut stones: anything narrow and bright on a post looks like a candle.
+  const cut = shiny((light as THREE.MeshBasicMaterial).color.getHex(), { flatShading: true, emissiveIntensity: 0.55 });
   for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     part(g, drum(0.07, 0.095, 0.24, 4), stone, x * 0.4, 0.23, z * 0.4);
     part(g, drum(0.095, 0.095, 0.03, 4), trim, x * 0.4, 0.355, z * 0.4);
-    part(g, new THREE.OctahedronGeometry(0.062).scale(0.8, 1.5, 0.8), light, x * 0.4, 0.45, z * 0.4);
+    part(g, drum(0.045, 0.085, 0.06, 6), cut, x * 0.4, 0.4, z * 0.4);
   }
   return 0.295;
 }

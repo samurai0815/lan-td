@@ -46,30 +46,29 @@ export const TOWER_FRAMES = 12;
 /** Milliseconds per frame. */
 export const TOWER_FRAME_MS = 85;
 type Muzzle = [right: number, up: number];
-const OLD: Muzzle[] = [[0, 34], [0, 44], [0, 54]];
 /** Where shots start, in pixels from the middle of the tower's tile, by tower type and level. */
 export const MUZZLE: Muzzle[][] = [
   /* Fire       */ [[0, 24], [0, 52], [0, 76]],
   /* Water      */ [[0, 26], [0, 63], [16, 76]],
-  /* Earth      */ OLD,
-  /* Air        */ OLD,
+  /* Earth      */ [[0, 34], [0, 32], [0, 75]],
+  /* Air        */ [[0, 30], [0, 49], [0, 95]],
   /* Light      */ [[0, 23], [0, 54], [0, 95]],
-  /* Dark       */ OLD,
-  /* Steam      */ OLD,
-  /* Magma      */ OLD,
-  /* Wildfire   */ OLD,
-  /* Sunlance   */ OLD,
-  /* Hellfire   */ OLD,
-  /* Swamp      */ OLD,
-  /* Blizzard   */ OLD,
-  /* Wellspring */ OLD,
-  /* Abyss      */ OLD,
-  /* Sandstorm  */ OLD,
+  /* Dark       */ [[0, 28], [0, 41], [0, 48]],
+  /* Steam      */ [[0, 37], [1, 60], [2, 104]],
+  /* Magma      */ [[0, 17], [0, 52], [0, 75]],
+  /* Wildfire   */ [[0, 30], [0, 65], [0, 86]],
+  /* Sunlance   */ [[13, 31], [29, 62], [33, 96]],
+  /* Hellfire   */ [[6, 32], [1, 76], [6, 80]],
+  /* Swamp      */ [[-9, 30], [-9, 31], [0, 27]],
+  /* Blizzard   */ [[0, 27], [6, 76], [0, 92]],
+  /* Wellspring */ [[0, 31], [0, 80], [0, 90]],
+  /* Abyss      */ [[11, 23], [4, 38], [0, 87]],
+  /* Sandstorm  */ [[4, 37], [0, 78], [0, 101]],
   /* Crystal    */ [[0, 20], [0, 48], [0, 72]],
-  /* Tomb       */ OLD,
-  /* Lightning  */ OLD,
-  /* Plague     */ OLD,
-  /* Eclipse    */ OLD,
+  /* Tomb       */ [[-4, 24], [-7, 18], [0, 72]],
+  /* Lightning  */ [[0, 39], [0, 72], [0, 91]],
+  /* Plague     */ [[0, 28], [2, 43], [3, 54]],
+  /* Eclipse    */ [[0, 33], [0, 53], [0, 86]],
 ];
 /** Entrance and exit, a picture each: what stands behind the creeps, and the pillar in front of them. */
 export const GATE: Frame = { width: 200, height: 212, anchorX: 84, anchorY: 158 };

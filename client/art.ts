@@ -2,6 +2,7 @@
 import { Assets, Graphics, Rectangle, Texture, type Renderer, type WebGLRenderer } from 'pixi.js';
 import { LEVEL_DAMAGE, TOWERS } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
+import { drawShots, type Picture } from './shot-art.ts';
 import { ANIMAL, ANIMAL_FRAMES, ANIMALS, CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
 
 /** Height of a creep's centre above the ground. */
@@ -34,6 +35,8 @@ export interface Art {
   wing: Texture;
   /** A small whirl of wind. */
   gust: Texture;
+  /** What towers throw, and what is left of it on the ground. */
+  shots: Record<Picture, Texture>;
   /** The ward of a creep: a ring on the ground with the radius WARD_RING, seen from above. */
   ward: Texture;
 }
@@ -113,6 +116,7 @@ export async function createArt(renderer: Renderer): Promise<Art> {
         }
       }
     }, new Rectangle(-22, -20, 44, 40)),
+    shots: drawShots(draw),
     shard: draw((g) => g.poly([0, -4, 3, 0, 0, 4, -3, 0]).fill(0xffffff), new Rectangle(-4, -5, 8, 10)),
     star: draw((g) => {
       for (const [long, wide, alpha] of [[31, 5, 0.25], [28, 3, 0.45], [24, 1.6, 1]]) {

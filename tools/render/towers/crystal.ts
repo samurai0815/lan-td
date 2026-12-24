@@ -5,7 +5,7 @@ import { rough } from '../studio.ts';
 import { around, facing, gem, GOLD, lean, plinth, SILVER, wave, type Model } from './kit.ts';
 
 const ROCK = matte(0x4a4a62), DARK = matte(0x343448), EDGE = matte(0x676582);
-const TEAL = shiny(0x22e0d0, { flatShading: true, emissiveIntensity: 0.42 }), PINK = shiny(0xff5cc0, { flatShading: true, emissiveIntensity: 0.42 }), PALE = shiny(0xb8fff4, { flatShading: true, emissiveIntensity: 0.5 });
+const TEAL = shiny(0x22e0d0, { flatShading: true, emissiveIntensity: 0.42 }), PINK = shiny(0xff5cc0, { flatShading: true, emissiveIntensity: 0.42 }), PALE = shiny(0xffe9a8, { flatShading: true, emissiveIntensity: 0.6 }); // the light in it
 const SHINE = glow(0x8ffff0), ROSE = glow(0xffa8e0);
 const STONES = (trim: THREE.Material) => ({ stone: ROCK, dark: DARK, trim, glow: SHINE });
 
@@ -52,7 +52,7 @@ export const crystal: Model = [
     const big = part(g, gem(1.75, 0.235), TEAL, 0, y, 0);
     big.rotation.y = (t * TURN) / 6;
     part(g, gem(0.32, 0.235).rotateX(Math.PI), TEAL, 0, y + 0.04, 0).rotation.y = (-t * TURN) / 6 + Math.PI; // its lower point
-    part(facing(g, y + 0.35), gem(0.95, 0.07), glow(0xd8fffa), 0, 0, 0.27); // light inside
+    part(facing(g, y + 0.35), gem(0.95, 0.07), glow(0xfff0b8), 0, 0, 0.27); // light inside
     grow(g, PINK, 0.22, top + 0.22, -0.13, 1.0, 0.115, -0.5, 0.3);
     grow(g, PINK, -0.15, top + 0.22, 0.2, 0.86, 0.11, 2.3, 0.34);
     grow(g, PALE, 0.18, top + 0.2, 0.18, 0.46, 0.085, 0.8, 0.5);
@@ -68,6 +68,6 @@ export const crystal: Model = [
       part(o, gem(0.15, 0.035), i % 2 ? PINK : TEAL, 0.05, 0).rotation.z = -0.5;
       g.add(o);
     });
-    for (const [r, h, m] of [[0.36, 1.55, SHINE], [0.29, 1.78, ROSE]] as const) part(g, ring(r, 0.011), m, 0, top + h + 0.04 * wave(t, 0.3)).rotation.set(0.2 * wave(t), 0, 0.2 * wave(t, 0.25));
+    for (const [r, h, m] of [[0.36, 1.55, SHINE], [0.29, 1.78, glow(0xffe08a)]] as const) part(g, ring(r, 0.011), m, 0, top + h + 0.04 * wave(t, 0.3)).rotation.set(0.2 * wave(t), 0, 0.2 * wave(t, 0.25));
   },
 ];
