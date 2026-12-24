@@ -2,6 +2,12 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.18.0 (24 December 2026)
+- Friends can join from outside the local network: the game also works over https, through a tunnel
+- The game can ask for a password. Without one, everything is as before
+- What you type while the game is loading is no longer deleted
+- The browser keeps the graphics and sounds, so the game loads much faster from the second time on
+
 ## 0.17.0 (24 December 2026)
 - The Walking Citadel keeps its ward behind the vortex. Combine two spells on it to break the ward for 8 seconds, and
   take turns: golden rings show when all towers should hit it. Towers with two elements wear the ward down, but slowly

@@ -4,7 +4,7 @@ import type { MapSize } from './map.ts';
 export type Phase = 'waiting' | 'running' | 'won' | 'lost';
 
 export type ClientMessage =
-  | { t: 'hello'; name: string; key: string }
+  | { t: 'hello'; name: string; key: string; password?: string }
   /** Lobby: move to a free plot. */
   | { t: 'plot'; plot: number }
   // Only the host may send these.
@@ -66,6 +66,8 @@ export type ServerMessage =
   | { t: 'welcome'; you: number; size: MapSize; stress: boolean; test: boolean; showcase: boolean; sandbox: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
   | { t: 'full' }
   | { t: 'kicked' }
+  /** The password was wrong. */
+  | { t: 'locked' }
   | { t: 'tower'; tower: TowerView }
   | { t: 'sold'; id: number }
   /** The answer to `inspect`. */

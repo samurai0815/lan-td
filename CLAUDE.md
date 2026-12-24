@@ -95,6 +95,7 @@ To watch in the playtest:
 | Every boss has a power, and a little less health to make up for it | the draw changes how you play, not only what you see; with its power a boss gets as far as without |
 | Powers depend on place and health, not on time | the network format stays small, and slowing the Roc or healing on a long track stays fair |
 | The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
+| A password is optional and off by default | the LAN party needs none, but a game that can be reached through a tunnel does |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |

@@ -10,8 +10,9 @@ import { decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot }
 type State = Extract<ServerMessage, { t: 'state' }>;
 type Welcome = Extract<ServerMessage, { t: 'welcome' }>;
 const PORT = 8097;
-const start = (port: number, ...more: string[]) => spawn(process.execPath, ['--import', 'tsx', new URL('../server/main.ts', import.meta.url).pathname, '--port', String(port), '--size', '4', ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
-const servers = [start(PORT), start(PORT + 1, '--test')];
+const PASSWORD = 'open sesame';
+const start = (port: number, ...more: string[]) => spawn(process.execPath, ['--import', 'tsx', new URL('../server/main.ts', import.meta.url).pathname, '--port', String(port), '--size', '4', ...more], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, LAN_TD_PASSWORD: port === PORT - 1 ? PASSWORD : '' } });
+const servers = [start(PORT), start(PORT + 1, '--test'), start(PORT - 1)];
 before(() => Promise.all(servers.map((s) => new Promise((ok) => s.stdout.once('data', ok)))));
 after(() => { for (const s of servers) s.kill(); });
 
@@ -20,12 +21,13 @@ class Client {
   welcome!: Welcome;
   snapshots = 0;
   kicked = false;
+  locked = false;
   last: Snapshot | null = null;
   creep: Extract<ServerMessage, { t: 'creep' }> | null = null;
   private ws: WebSocket;
-  constructor(readonly name: string, port = PORT) {
+  constructor(readonly name: string, port = PORT, password?: string) {
     this.ws = new WebSocket(`ws://localhost:${port}`);
-    this.ws.on('open', () => this.send({ t: 'hello', name, key: name }));
+    this.ws.on('open', () => this.send({ t: 'hello', name, key: name, password }));
     this.ws.on('message', (data, binary) => {
       if (binary) { this.snapshots++; this.last = decodeSnapshot(new Uint8Array(data as Buffer).buffer); return; }
       const m = JSON.parse(String(data)) as ServerMessage;
@@ -33,9 +35,10 @@ class Client {
       if (m.t === 'welcome') this.welcome = m;
       if (m.t === 'creep') this.creep = m;
       if (m.t === 'kicked') this.kicked = true;
+      if (m.t === 'locked') this.locked = true;
     });
   }
-  send(m: ClientMessage | { t: 'hello'; name: string; key: string }): void { this.ws.send(JSON.stringify(m)); }
+  send(m: ClientMessage | { t: 'hello'; name: string; key: string; password?: string }): void { this.ws.send(JSON.stringify(m)); }
   close(): void { this.ws.close(); }
   async until(what: string, check: () => boolean): Promise<void> {
     for (let i = 0; i < 150; i++) {
@@ -45,6 +48,33 @@ class Client {
     assert.fail(`${this.name}: never saw "${what}"`);
   }
 }
+
+test('a password keeps strangers out', async () => {
+  const strangers = [new Client('none', PORT - 1), new Client('wrong', PORT - 1, 'guess')];
+  const friend = new Client('friend', PORT - 1, PASSWORD);
+  await friend.until('own state', () => friend.state.players.length === 1);
+  await friend.until('strangers sent away', () => strangers.every((s) => s.locked));
+  assert.ok(strangers.every((s) => !s.welcome && !s.state), 'strangers learn nothing about the game');
+  assert.equal(friend.state.players.length, 1);
+  for (const [port, field] of [[PORT, 'hidden'], [PORT - 1, 'required']] as const) {
+    assert.match(await (await fetch(`http://localhost:${port}/`)).text(), new RegExp(`id="password"[^>]* ${field}>`));
+  }
+  friend.close();
+});
+
+test('browsers download a file only once', async () => {
+  for (const path of ['', 'main.js', 'assets/title.webp']) {
+    const url = `http://localhost:${PORT}/${path}`, first = await fetch(url), etag = first.headers.get('etag')!;
+    assert.equal(first.status, 200);
+    assert.ok((await first.arrayBuffer()).byteLength > 0);
+    assert.equal(first.headers.get('cache-control'), 'no-cache', 'the browser has to ask, or it misses updates');
+    const again = await fetch(url, { headers: { 'if-none-match': etag } });
+    assert.equal(again.status, 304);
+    assert.equal((await again.arrayBuffer()).byteLength, 0);
+    assert.equal((await fetch(url, { headers: { 'if-none-match': '"old"' } })).status, 200);
+  }
+  assert.equal((await fetch(`http://localhost:${PORT}/nothing`)).status, 404);
+});
 
 test('lobby, kick, pause, reconnect', async () => {
   const a = new Client('a');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readdir, readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
@@ -26,6 +27,9 @@ if (!MAP_SIZES.includes(firstSize)) {
   process.exit(1);
 }
 
+/** Only for games that can be reached from the internet. Not an argument, because every user of the computer can read those. */
+const password = process.env.LAN_TD_PASSWORD ?? '';
+
 const root = new URL('..', import.meta.url);
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('client/main.ts', root))],
@@ -42,17 +46,21 @@ const changelog = (await readFile(new URL('CHANGELOG.md', root), 'utf8'))
     return `<h3>${title}</h3><ul>${lines.filter((l) => l.startsWith('- ')).map((l) => `<li>${l.slice(2)}</li>`).join('')}</ul>`;
   }).join('');
 const files: Record<string, { type: string; body: string | Uint8Array }> = {
-  '/': { type: 'text/html; charset=utf-8', body: page.replace('{{version}}', version).replace('{{changelog}}', () => changelog) },
+  '/': { type: 'text/html; charset=utf-8', body: page.replace('{{version}}', version).replace('{{password}}', password ? 'required' : 'hidden').replace('{{changelog}}', () => changelog) },
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
 const TYPES: Record<string, string> = { webp: 'image/webp', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', ogg: 'audio/ogg' };
 for (const name of await readdir(new URL('client/assets/', root))) {
   files[`/assets/${name}`] = { type: TYPES[name.split('.').at(-1)!], body: await readFile(new URL(`client/assets/${name}`, root)) };
 }
+const etags = new Map(Object.entries(files).map(([path, { body }]) => [path, `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`]));
 const http = createServer((req, res) => {
-  const file = files[(req.url ?? '/').split('?')[0]];
-  if (!file) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': file.type, 'cache-control': 'no-store' }).end(file.body);
+  const path = (req.url ?? '/').split('?')[0], file = files[path], etag = etags.get(path);
+  if (!file || !etag) { res.writeHead(404).end(); return; }
+  // Browsers keep everything but ask every time whether it is still the same, so nobody plays with old files after an update.
+  const headers = { etag, 'cache-control': 'no-cache' };
+  if (req.headers['if-none-match']?.includes(etag)) { res.writeHead(304, headers).end(); return; }
+  res.writeHead(200, { ...headers, 'content-type': file.type }).end(file.body);
 });
 
 let difficulty: Difficulty = 'normal';
@@ -249,13 +257,19 @@ function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'dif
 
 const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
 wss.on('connection', (ws) => {
-  let client: Client | null = null;
+  let client: Client | null = null, locked = false;
   ws.on('error', () => ws.terminate());
   ws.on('message', (data) => {
     const m = parse(String(data));
     if (!m) return;
     if (m.t === 'hello') {
-      if (client) return;
+      if (client || locked) return;
+      if (password && m.password !== password) {
+        // The wait makes guessing slow.
+        locked = true;
+        setTimeout(() => { if (ws.readyState === WebSocket.OPEN) { send(ws, { t: 'locked' }); ws.close(); } }, 1000);
+        return;
+      }
       client = { ws, key: m.key, name: m.name.trim().slice(0, 16) || 'Player', player: -1 };
       join(client);
       return;

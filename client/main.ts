@@ -34,6 +34,11 @@ const DELAY_TICKS = TICKS_PER_SNAPSHOT + 1.5;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+// Before the graphics load, and only into empty fields: people start typing while they wait.
+const nameInput = $<HTMLInputElement>('name'), passwordInput = $<HTMLInputElement>('password');
+nameInput.value ||= localStorage.getItem('lan-td-name') ?? '';
+passwordInput.value ||= localStorage.getItem('lan-td-password') ?? '';
+
 const app = new Application();
 await app.init({ resizeTo: window, background: 0x0b0e13, antialias: true, autoDensity: true, resolution: devicePixelRatio, preference: 'webgl' });
 document.body.prepend(app.canvas);
@@ -117,14 +122,16 @@ function playerKey(): string {
 
 function connect(name: string): void {
   let final = false;
-  ws = new WebSocket(`ws://${location.host}`);
+  // Behind a tunnel the page comes over https, and browsers then refuse plain ws.
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => { showMessage(''); send({ t: 'hello', name, key: playerKey() }); };
+  ws.onopen = () => { showMessage(''); send({ t: 'hello', name, key: playerKey(), password: passwordInput.value }); };
   ws.onmessage = (e) => {
     if (e.data instanceof ArrayBuffer) { addSnapshot(decodeSnapshot(e.data)); return; }
     const m = JSON.parse(e.data) as ServerMessage;
     if (m.t === 'full') { final = true; showMessage('No room left', 'All plots are taken.'); }
     else if (m.t === 'kicked') { final = true; showMessage('Removed', 'The host removed you from this game.'); }
+    else if (m.t === 'locked') { final = true; askPassword(); }
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
@@ -145,6 +152,8 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   me = m.you;
   $('title').hidden = true;
   ({ waveElements, stress, test, showcase, sandbox, addresses } = m);
+  // Players from outside cannot use the addresses of the local network.
+  if (location.protocol === 'https:') addresses = [location.origin];
   map = createMap(m.size);
   terrain.setMap(map);
   effects.clear();
@@ -1170,11 +1179,17 @@ app.ticker.add(() => {
 
 // ---- join
 
-const nameInput = $<HTMLInputElement>('name');
-nameInput.value = localStorage.getItem('lan-td-name') ?? '';
+function askPassword(): void {
+  showMessage('');
+  $('title').hidden = $('join').hidden = false;
+  passwordInput.value = '';
+  passwordInput.placeholder = 'Wrong password';
+  passwordInput.focus();
+}
 $('join').addEventListener('submit', (e) => {
   e.preventDefault();
   localStorage.setItem('lan-td-name', nameInput.value);
+  localStorage.setItem('lan-td-password', passwordInput.value);
   $('join').hidden = true;
   showMessage('Joining...');
   nameInput.blur();

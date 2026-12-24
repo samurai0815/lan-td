@@ -13,7 +13,11 @@ Step by step for Windows: [INSTALL-WINDOWS.txt](INSTALL-WINDOWS.txt).
     npm start                  # --port changes the port (8080)
 
 The server prints the addresses that guests open in their browser. It listens on the whole network
-and has no password, so only run it on a network you trust.
+and has no password, so only run it on a network you trust. For a game that can be reached from the internet, set one:
+
+    LAN_TD_PASSWORD=secret npm start
+
+A tunnel that offers https (Tailscale Funnel, for example) only has to forward to the port; WebSockets must pass.
 
 ## Lobby
 
