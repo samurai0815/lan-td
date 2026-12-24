@@ -2,6 +2,9 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.16.1 (24 December 2026)
+- The changelog on the start screen shows whole sentences again; longer entries were cut off
+
 ## 0.16.0 (24 December 2026)
 - Click on a monster to see its card: name, weakness, health in numbers, and where it comes from. The card stays until
   you click somewhere else, also when the monster is gone

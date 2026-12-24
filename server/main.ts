@@ -33,12 +33,12 @@ const bundle = await build({
 });
 const { version } = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as { version: string };
 const page = await readFile(new URL('client/index.html', root), 'utf8');
-/** Only headings and lists. */
+/** Only headings and lists. Long entries go on in the next line, indented. */
 const changelog = (await readFile(new URL('CHANGELOG.md', root), 'utf8'))
   .replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
   .split(/^## /m).slice(1)
   .map((part) => {
-    const [title, ...lines] = part.trim().split(/\r?\n/);
+    const [title, ...lines] = part.trim().replace(/\r?\n +/g, ' ').split(/\r?\n/);
     return `<h3>${title}</h3><ul>${lines.filter((l) => l.startsWith('- ')).map((l) => `<li>${l.slice(2)}</li>`).join('')}</ul>`;
   }).join('');
 const files: Record<string, { type: string; body: string | Uint8Array }> = {

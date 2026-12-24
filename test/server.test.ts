@@ -1,6 +1,7 @@
 // Runs the real server and plays through lobby, kick, pause and reconnect.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { waveHealth } from '../shared/data.ts';
@@ -120,4 +121,11 @@ test('a player can ask how much health a creep has', async () => {
   assert.equal(b.creep, null, 'only the one who asked gets the answer');
   a.close();
   b.close();
+});
+
+test('the start screen shows the whole changelog', async () => {
+  const words = (text: string) => text.replace(/<[^>]*>/g, ' ').replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).split(/[\s#-]+/).filter(Boolean);
+  const file = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'), page = await (await fetch(`http://localhost:${PORT}/`)).text();
+  const shown = page.slice(page.indexOf('<h3>'), page.indexOf('<form method="dialog">'));
+  assert.deepEqual(words(shown), words(file.slice(file.indexOf('## '))));
 });
