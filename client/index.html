@@ -72,7 +72,7 @@
   #players .off { opacity: .45; }
   #players .me { color: var(--gold); font-weight: 700; }
   #host { display: flex; gap: 6px; }
-  #creep { width: 0; min-width: 100%; display: grid; grid-template-columns: 64px 1fr; gap: 6px 12px; align-items: center; }
+  #creep { width: 296px; display: grid; grid-template-columns: 64px 1fr; gap: 6px 12px; align-items: center; }
   #creep > .creep { width: 64px; height: 64px; border-radius: 6px; background-color: #0d0a1880; box-shadow: 0 0 0 1px #8a6a2c; }
   #creep h3 { margin: 0; color: var(--gold); font-size: 20px; line-height: 24px; }
   #creep .weak .icon { width: 22px; height: 22px; }
@@ -130,7 +130,9 @@
   #pick small .icon { width: 18px; height: 18px; }
   #mini { bottom: 6px; right: 6px; }
   #mini canvas { display: block; margin: -6px; }
-  #perf { bottom: 6px; left: 6px; font-size: 14px; color: var(--dim); }
+  #corner { position: fixed; bottom: 6px; left: 6px; display: grid; gap: 6px; justify-items: start; pointer-events: none; }
+  #corner .panel { position: static; }
+  #perf { font-size: 14px; color: var(--dim); }
   #lobby { top: 6px; right: 6px; width: 330px; }
   #lobby h3 { margin: 0 0 4px; font-size: 21px; color: var(--gold); }
   #lobby p { margin: 9px 0 4px; font-size: 16px; color: #cfc8de; }
@@ -258,12 +260,12 @@
   #join input { width: 230px; font-size: 21px; }
   #join button { font-size: 20px; min-width: 130px; }
   /* The minimap keeps its size, because clicks on it are measured in pixels. */
-  @media (max-width: 1600px) { .panel:not(#mini, #left *), #left { zoom: .8; } }
+  @media (max-width: 1600px) { .panel:not(#mini, #left *, #corner *), #left, #corner { zoom: .8; } }
   @media (max-width: 1600px) { #spells { bottom: 215px; } }
   @media (min-width: 2400px) { #spells { bottom: 138px; } }
   #spells.many { bottom: 215px; }
   @media (max-width: 1900px) { #bar .tools { flex-direction: column; } }
-  @media (min-width: 2400px) { .panel:not(#mini, #left *), #left { zoom: 1.25; } }
+  @media (min-width: 2400px) { .panel:not(#mini, #left *, #corner *), #left, #corner { zoom: 1.25; } }
   [hidden] { display: none !important; }
 </style>
 <div id="top" class="panel" hidden></div>
@@ -274,13 +276,15 @@
   <div id="players" class="panel"></div>
   <div id="host" class="small panel" hidden></div>
   <label id="sound" class="small panel">Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label>
-  <div id="creep" class="panel" hidden></div>
 </div>
 <div id="lobby" class="panel" hidden></div>
 <div id="pick" class="panel" hidden></div>
 <div id="bar" class="panel" hidden></div>
 <div id="mini" class="panel" hidden><canvas width="260" height="130"></canvas></div>
-<div id="perf" class="small panel" hidden></div>
+<div id="corner">
+  <div id="creep" class="panel" hidden></div>
+  <div id="perf" class="small panel" hidden></div>
+</div>
 <div id="title">
   <div class="picture"></div>
   <h1 class="golden">LAN Tower Defence</h1>
