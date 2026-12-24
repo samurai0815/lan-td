@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import {
   AIR, ARMOUR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
   FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  CITADEL_OPEN_SECONDS, CITADEL_WEAR, GHOSTS, HEAT_SLOW, HURRY_SECONDS, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
+  CITADEL_OPEN_SECONDS, CITADEL_SPELL_CAP, CITADEL_WEAR, GHOSTS, HEAT_SLOW, HURRY_SECONDS, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -694,4 +694,29 @@ test('the last boss keeps its ward until two spells combine', () => {
   };
   assert.ok(worn(combination(FIRE, LIGHT)), 'towers with two elements wear it down');
   assert.ok(!worn(EARTH), 'towers with one element do not');
+});
+
+test('no spell ends the last boss at once, and alone it is no weaker than the bosses before', () => {
+  const fresh = (kind: number, wave: number) => {
+    const g = new Game({ size: 4, sandbox: true });
+    g.addPlayer('a');
+    g.start();
+    g.sandboxCreeps(kind, 0, wave, 1, true);
+    g.step();
+    return { g, boss: g.creeps[0] };
+  };
+  assert.ok(fresh(FINAL_BOSS, 25).boss.maxHp > fresh(BOSS, 20).boss.maxHp);
+  assert.equal(fresh(FINAL_BOSS, 1).boss.maxHp, fresh(FINAL_BOSS, 25).boss.maxHp, 'the sandbox shows it at full strength');
+  const left = (...spells: [spell: number, element: number][]) => {
+    const { g, boss } = fresh(FINAL_BOSS, 25);
+    for (const [spell, element] of spells) {
+      const i = Math.round(boss.dist);
+      assert.ok(g.cast(0, spell, g.map.cellX[i], g.map.cellY[i], { level: 3, element }));
+      for (let t = 0; t < 2; t++) g.step();
+    }
+    for (let t = 0; t < 8 * TICKS_PER_SECOND; t++) g.step();
+    return boss.hp / boss.maxHp;
+  };
+  CATACLYSMS.forEach(({ name }, element) => assert.ok(left([CATACLYSM, element]) >= 0.999 - CITADEL_SPELL_CAP, name));
+  for (const { name, elements: [a, b] } of TOWERS) if (b !== undefined) assert.ok(left([a, 0], [b, 0]) > 0.6, name); // two spells, what they become, and more damage from some
 });

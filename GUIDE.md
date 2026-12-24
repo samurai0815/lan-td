@@ -156,6 +156,7 @@ It is also the only one that keeps its ward behind the vortex. Only **two spells
 touching the ward is enough. Golden rings show that it is open. Wardbane alone or a Cataclysm does not help, and more
 combinations at the same time do not last longer, so take turns! Towers with two elements wear the ward down, too, but
 slowly: it breaks when they did 15% of the Citadel's health to it. Without the wizard's cottage, its ward ends at the vortex.
+No single spell, combination or Cataclysm takes more than 12% of its health.
 
 **The ward:** on the way in, a ward absorbs 58% of all damage. The vortex in the centre removes it (except for the
 Walking Citadel), so towers do far more on the way back.

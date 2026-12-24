@@ -72,6 +72,7 @@ To watch in the playtest:
 | The server writes every game to `games/`, without names | two playtests cannot prove a win rate, but 25 waves per game show where it is boring or unfair |
 | In front of a tower a click has to hit a creep exactly, elsewhere close is enough | creeps are small and walk, but towers are clicked far more often |
 | Only a combination of two spells breaks the ward of the last boss; towers with two elements wear it down | the finale should be won together. Being immune to single towers changed nothing for teams (9 to 15% of the damage) and trapped beginners |
+| No spell takes more than 12% of the last boss's health | with one player, a single Sunbeam killed it from full health |
 | Splash hits at most 4 | otherwise it gets better and better with more players |
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |

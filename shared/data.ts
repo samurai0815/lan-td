@@ -304,6 +304,8 @@ export const CITADEL_OPEN_SECONDS = 8;
 export const CITADEL_RADIUS = 1.5;
 /** Towers with two elements wear its ward down: it also breaks when they did this share of its health to it. */
 export const CITADEL_WEAR = 0.15;
+/** No spell, combination or cataclysm takes more than this share of its health, or one Sunbeam would end the game for a single player. */
+export const CITADEL_SPELL_CAP = 0.12;
 
 /** Whether creeps have their ward at this place, if no spell took it. `last` is the end of the track. */
 export function wardedAt(kind: number, element: number, dist: number, centre: number, last: number, cottage: boolean): boolean {
@@ -324,6 +326,8 @@ export function waveKind(wave: number): number {
 export const bossCount = (players: number): number => Math.ceil(players / 4);
 /** Share of the last wave's health per player, from `npm run balance -- citadel`. Low, because it must not escape. */
 const FINAL_BOSS_HEALTH = 0.14;
+/** Small groups get some on top, or it would be weaker than the boss of wave 20: half as much again for one player, nothing from 4 on. */
+const finalBossHealth = (players: number): number => FINAL_BOSS_HEALTH * (players + Math.max(0, 4 - players) / 6);
 
 /** One wave as groups. `health` is each creep's share of the wave's health per player. */
 export function waveGroups(wave: number, players: number): { kind: number; count: number; health: number }[] {
@@ -344,7 +348,7 @@ export function waveGroups(wave: number, players: number): { kind: number; count
     }
     case FINAL_BOSS: return [
       { kind: WALKER, count: 6 * players, health: 0.3 / 6 }, // some of every element
-      { kind: FINAL_BOSS, count: 1, health: FINAL_BOSS_HEALTH * players },
+      { kind: FINAL_BOSS, count: 1, health: finalBossHealth(players) },
     ];
     default: return [{ kind: WALKER, count: 8 * players, health: 1 / 8 }];
   }

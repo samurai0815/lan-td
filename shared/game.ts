@@ -5,7 +5,7 @@ import {
   combination, COMBINE_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DARK, DIFFICULTY, EARTH, elementFactor, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, FIRE, FROST_SECONDS, FROST_SLOW, HEAL_RADIUS, HEAL_SHARE,
   HEX_SECONDS, HEX_WEAKEN, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, LIGHT, NEUTRAL, PICK_WAVES, playerScaling, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, WATER,
   HURRY_SECONDS, SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
-  BOSS_POWERS, CITADEL_OPEN_SECONDS, CITADEL_RADIUS, CITADEL_WEAR, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
+  BOSS_POWERS, CITADEL_OPEN_SECONDS, CITADEL_RADIUS, CITADEL_SPELL_CAP, CITADEL_WEAR, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Aura, type Blow, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
@@ -306,7 +306,7 @@ export class Game {
       if (s.hit.size >= limit) return;
       if (s.hit.has(c) || (element === AIR && (isBoss(c.kind) || c.banished))) continue;
       s.hit.add(c);
-      const damage = value * elementFactor(element, c.element) * (element === EARTH ? 1 : this.armourOf(c));
+      const damage = this.capped(c, value * elementFactor(element, c.element) * (element === EARTH ? 1 : this.armourOf(c)));
       if (element === FIRE) { this.ignite(by, c, damage); continue; }
       this.deal(by, c, damage);
       switch (element) {
@@ -343,13 +343,16 @@ export class Game {
       if (blow.slow) this.slow(by[0], c, blow.slow, BLOW_SECONDS);
       if (blow.stun) this.stun(c, blow.stun);
       by.forEach((source, i) => {
-        const damage = ((value * blow.share) / blow.limit / by.length) * elementFactor(elements[i], c.element) * (blow.pierce ? 1 : this.armourOf(c));
+        const damage = this.capped(c, ((value * blow.share) / blow.limit) * elementFactor(elements[i], c.element) * (blow.pierce ? 1 : this.armourOf(c))) / by.length;
         if (blow.burn) this.ignite(source, c, damage); else this.deal(source, c, damage);
       });
       // Last, so that it does not raise the damage of this blow.
       if (blow.weaken) this.weaken(by.at(-1)!, c, blow.weaken, BLOW_SECONDS);
     }
   }
+
+  /** The last boss has to be worn down, not blown up. */
+  private capped(c: Creep, damage: number): number { return c.kind === FINAL_BOSS ? Math.min(damage, CITADEL_SPELL_CAP * c.maxHp) : damage; }
 
   private ignite(by: Source, c: Creep, damage: number): void {
     // The last part is dealt before it ends, wherever this tick lies between two.
@@ -524,7 +527,7 @@ export class Game {
 
   /** Creeps as strong as in the given wave, from the entrance or from the portal in the centre. */
   sandboxCreeps(kind: number, element: number, wave: number, count: number, portal: boolean): boolean {
-    if (kind === FINAL_BOSS) element = NEUTRAL;
+    if (kind === FINAL_BOSS) [element, wave] = [NEUTRAL, WAVES]; // it exists only there, and is a joke with less health
     if (!this.sandbox || !CREEPS[kind]?.names[element] || wave < 1 || wave > WAVES || count < 1) return false;
     const example = Array.from({ length: WAVES }, (_, i) => i + 1).find((w) => waveKind(w) === kind)!;
     const share = waveGroups(example, this.activePlayers).find((g) => g.kind === kind)!.health;
