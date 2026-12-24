@@ -371,7 +371,7 @@ function click(button: number, px: number, py: number, pressed: number): void {
   if (showcase) listen(tower, creep);
   closeCard();
   if (creep) {
-    openCard(pressed, creep.kind, creep.element, snapshots.at(-1)?.health[snapshots.at(-1)!.index.get(pressed) ?? -1] ?? 0);
+    openCard(pressed, creep.kind, creep.element, state.cottage, snapshots.at(-1)?.health[snapshots.at(-1)!.index.get(pressed) ?? -1] ?? 0);
     send({ t: 'inspect', id: pressed });
   }
   if (tower) { selected = tower.id; building = -1; }
@@ -707,7 +707,7 @@ function waveStarts(wave: number, drumSeconds = 0): void {
     if (drumSeconds) { stopBoss(); playDrums(drumSeconds); }
     bossEntrance(e, drumSeconds);
   }
-  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${creepName(kind, e)}`), ...(ELEMENTS[e] ? [elementIcon(e)] : []), ...(kind === BOSS ? [el('small', '', capital(BOSS_POWERS[e].text))] : []));
+  $('banner').replaceChildren(creepIcon(kind, e), el('span', 'golden', `Wave ${wave}: ${creepName(kind, e)}`), ...(ELEMENTS[e] ? [elementIcon(e)] : []), ...(kind === BOSS ? [el('small', '', capital(BOSS_POWERS[e].text))] : kind === FINAL_BOSS && state?.cottage ? [el('small', '', 'Combine two spells to break its ward')] : []));
   restartAnimation($('banner'));
 }
 
@@ -990,7 +990,7 @@ function drawCreeps(m: GameMap, now: number): void {
   const f = to === from ? 1 : Math.max(0, Math.min(1, (at - from.tick) / (to.tick - from.tick)));
 
   healthBars.clear();
-  powers.begin();
+  powers.begin(!!state?.cottage);
   for (let i = 0; i < to.count; i++) {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
     const banished = j !== undefined && to.dist[i] < from.dist[j] - 1; // back at the entrance, without flying there
@@ -1018,7 +1018,7 @@ function drawCreeps(m: GameMap, now: number): void {
     if (warded !== c.warded) {
       c.warded = warded;
       c.wardAt = now;
-      const broken = !warded && wardedAt(kind, element, dist, m.centre, m.cellX.length - 1); // by a spell, not because it ends here
+      const broken = !warded && wardedAt(kind, element, dist, m.centre, m.cellX.length - 1, !!state?.cottage); // by a spell, not because it ends here
       if (broken) effects.shatter(c, c.wide, now);
       else if (warded) effects.mend(c, c.wide, now);
       if ((broken || warded) && onScreen(x, ground)) play(broken ? 'ward-breaks' : 'ward-returns', { pan: side(x), gap: 90, vary: 0.2 });

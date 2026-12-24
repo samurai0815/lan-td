@@ -34,6 +34,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] New towers (version 0.15.0): every level has a design of its own, with shots, effects and sounds that grow with it.
   How to make or change one: `tools/render/towers/README.md`
 - [x] A card for the creep that a player clicks on (version 0.16.0)
+- [x] The last boss keeps its ward until two spells combine (version 0.17.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -47,7 +48,9 @@ To watch in the playtest:
 - Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
 - First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
 - Do people find out about combinations by themselves, and do they talk to each other to make them?
-- Does the last boss feel like a finale? Bots win about every second game against it.
+- Does the last boss feel like a finale, and do people take turns to break its ward? Bots that get there with enough lives
+  kill it in 9 of 10 games, after two thirds to four fifths of the way.
+- With 8 players bots lose most games in waves 19, 20 and 23 (healers, bosses), hardly any to the last boss.
 - With 4 players, bosses escape in about 80% of the cases (bots), with 8 in 40%. Frustrating? Then less health on map 4.
 - Are 45 seconds enough to build before the first wave?
 
@@ -68,6 +71,7 @@ To watch in the playtest:
 | Bots win a good half of the games on normal, but only about a third alone | people who think about their towers are better than the bots, most of all alone |
 | The server writes every game to `games/`, without names | two playtests cannot prove a win rate, but 25 waves per game show where it is boring or unfair |
 | In front of a tower a click has to hit a creep exactly, elsewhere close is enough | creeps are small and walk, but towers are clicked far more often |
+| Only a combination of two spells breaks the ward of the last boss; towers with two elements wear it down | the finale should be won together. Being immune to single towers changed nothing for teams (9 to 15% of the damage) and trapped beginners |
 | Splash hits at most 4 | otherwise it gets better and better with more players |
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |

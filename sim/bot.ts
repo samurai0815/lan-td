@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARD,
+  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, FINAL_BOSS, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARD,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -138,6 +138,8 @@ export class Bot {
     const { game, player, random } = this, { map, creeps } = game;
     if (!creeps.length) return;
     const place = (c: Creep) => Math.min(map.cellX.length - 1, Math.round(c.dist));
+    // Two spells together break the ward of the last boss, so everybody aims at it.
+    const citadel = creeps.find((c) => c.kind === FINAL_BOSS && game.warded(c));
     for (const spell of ALL_SPELLS) {
       const level = game.spellLevel(player, spell);
       if (!level || game.spellWait(player, spell)) continue;
@@ -147,10 +149,11 @@ export class Bot {
       let best = 0, x = 0, y = 0;
       const consider = (cx: number, cy: number, factor: number) => {
         const near = creeps.filter((c) => Math.hypot(map.cellX[place(c)] - cx, map.cellY[place(c)] - cy) <= radius);
-        const value = factor * this.value(spell, level - 1, near) * (helps ? 0.6 + 0.6 * guns(cx, cy) : 1);
+        const value = factor * (this.value(spell, level - 1, near) + (citadel && spell !== CATACLYSM && near.includes(citadel) ? 2 : 0)) * (helps ? 0.6 + 0.6 * guns(cx, cy) : 1);
         if (value > best) { best = value; x = cx; y = cy; }
       };
       if (spell !== CATACLYSM) for (const w of game.waiting) if (w.element !== spell) consider(w.x, w.y, blowOf(combination(w.element, spell)).limit ? 2 : 1 + 2 * guns(w.x, w.y));
+      if (citadel) consider(map.cellX[place(citadel)], map.cellY[place(citadel)], 1);
       for (let i = 0; i < 2 * SKILL[this.skill].tilesCompared; i++) { const at = place(creeps[Math.floor(random() * creeps.length)]); consider(map.cellX[at], map.cellY[at], 1); }
       if (best < 1) continue;
       const waiting = game.waiting.some((w) => w.element !== spell && Math.hypot(w.x - x, w.y - y) <= Math.max(w.radius, radius));

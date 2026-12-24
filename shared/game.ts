@@ -5,7 +5,7 @@ import {
   combination, COMBINE_SHARE, CONTRIBUTION_CAP, CONTRIBUTION_SHARE, CREEPS, DARK, DIFFICULTY, EARTH, elementFactor, WARDBANE_SECONDS, BOSS, ELEMENTS, FINAL_BOSS, FIRE, FROST_SECONDS, FROST_SLOW, HEAL_RADIUS, HEAL_SHARE,
   HEX_SECONDS, HEX_WEAKEN, ARMOURED, ARMOUR, isBoss, LATE_JOIN_SHARE, LEVEL_DAMAGE, levelCost, LIGHT, NEUTRAL, PICK_WAVES, playerScaling, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, WATER,
   HURRY_SECONDS, SECONDS_BETWEEN_WAVES, SECONDS_TO_FIRST_WAVE, SELL_REFUND, HEALER, SLOW_SECONDS, SPAWN_SECONDS, SPELLS, SPLASH_LIMIT, START_GOLD,
-  BOSS_POWERS, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
+  BOSS_POWERS, CITADEL_OPEN_SECONDS, CITADEL_RADIUS, CITADEL_WEAR, dashes, DASH_SPEED, GHOST_HEALTH, GHOSTS, HEAT_RADIUS, HEAT_SLOW, REGROW_SHARE, SWARM, wardedAt,
   startLives, STUN_IMMUNITY_SECONDS, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, waveBaseGold, waveGroups, waveHealth,
   waveKillGold, waveKind, WAVES, WEAKEN_SECONDS, WARD, type Aura, type Blow, type Book, type Difficulty, type TargetMode,
 } from './data.ts';
@@ -20,6 +20,8 @@ export interface Creep {
   slow: number; slowUntil: number; slowBy: Source | null;
   weaken: number; weakenUntil: number; weakenBy: Source | null;
   stunUntil: number;
+  /** Damage from towers with two elements since the ward was broken; only counted for the last boss. */
+  wear: number;
   /** Without its ward until then. */
   bareUntil: number;
   /** Was sent back to the entrance before. */
@@ -310,7 +312,7 @@ export class Game {
       switch (element) {
         case WATER: this.slow(by, c, FROST_SLOW, FROST_SECONDS[level]); break;
         case AIR: c.dist = 0; c.banished = true; break;
-        case LIGHT: c.bareUntil = this.tick + ticks(WARDBANE_SECONDS); break;
+        case LIGHT: if (!this.keepsWard(c)) c.bareUntil = this.tick + ticks(WARDBANE_SECONDS); break;
         case DARK: this.weaken(by, c, HEX_WEAKEN[level], HEX_SECONDS); break;
       }
     }
@@ -324,6 +326,7 @@ export class Game {
     const tower = combination(o.element, s.element), blow = blowOf(tower), x = (s.x + o.x) / 2, y = (s.y + o.y) / 2;
     const radius = Math.max(s.radius, o.radius) * (blow.wide ?? 1);
     this.combinations.push({ tower, players: [o.by.owner, s.by.owner], x, y, radius, tick: this.tick });
+    for (const c of this.alive(cellsInRange(this.map, x, y, radius + CITADEL_RADIUS))) if (this.keepsWard(c)) this.openWard(c);
     this.blow([o.by, s.by], [o.element, s.element], blow, COMBINE_SHARE * (SPELL_VALUE[s.level] + SPELL_VALUE[o.level]), Math.min(s.level, o.level), x, y, radius);
   }
 
@@ -593,13 +596,21 @@ export class Game {
   private armourOf(c: Creep): number { return c.kind === ARMOURED || (this.hasPower(c, EARTH) && c.hp > c.maxHp / 2) ? ARMOUR : 1; }
 
   warded(c: Creep): boolean {
-    return c.bareUntil <= this.tick && wardedAt(this.bossPowers ? c.kind : 0, c.element, c.dist, this.map.centre, this.map.cellX.length - 1);
+    return c.bareUntil <= this.tick && wardedAt(this.bossPowers ? c.kind : 0, c.element, c.dist, this.map.centre, this.map.cellX.length - 1, this.cottage);
+  }
+
+  /** The last boss, if there are spells against its ward. */
+  private keepsWard(c: Creep): boolean { return c.kind === FINAL_BOSS && this.cottage; }
+
+  private openWard(c: Creep): void {
+    c.bareUntil = this.tick + ticks(CITADEL_OPEN_SECONDS);
+    c.wear = 0;
   }
 
   private addCreep(kind: number, element: number, hp: number, bounty: number, dist: number, wave = this.wave): void {
     this.creeps.push({
       id: this.nextCreepId, wave, kind, element, hp, maxHp: hp, dist, bounty,
-      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
+      slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, wear: 0, banished: false, burns: [],
     });
     this.nextCreepId = (this.nextCreepId + 1) & 0xffff;
   }
@@ -746,8 +757,13 @@ export class Game {
   private damage(t: Tower, c: Creep, amount: number): void {
     let factor = TOWER_FACTOR[t.kind][c.element];
     if (!TOWERS[t.kind].pierce) factor *= this.armourOf(c);
-    if (this.warded(c)) factor *= this.ward;
+    const warded = this.warded(c), before = c.hp;
+    if (warded) factor *= this.ward;
     this.deal(t, c, amount * factor, t);
+    if (warded && this.keepsWard(c) && TOWERS[t.kind].elements.length === 2) {
+      c.wear += before - c.hp;
+      if (c.wear >= CITADEL_WEAR * c.maxHp) this.openWard(c);
+    }
   }
 
   /** Damage from a tower or a spell; armour, elements and the ward are already in the amount. */

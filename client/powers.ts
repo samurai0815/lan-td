@@ -1,11 +1,11 @@
 // What the powers of the bosses look like. The rules are in shared/game.ts.
 import { Graphics, Sprite } from 'pixi.js';
-import { AIR, BOSS, DARK, dashes, EARTH, FIRE, HEAT_RADIUS, WATER } from '../shared/data.ts';
+import { AIR, BOSS, DARK, dashes, EARTH, FINAL_BOSS, FIRE, HEAT_RADIUS, WATER } from '../shared/data.ts';
 import type { Art } from './art.ts';
 import type { Effects, Target } from './effects.ts';
 import { CIRCLE_H, CIRCLE_W, screenX, screenY } from './view.ts';
 
-interface Boss extends Target { sprite: Sprite; look: { tall: number }; kind: number; element: number; dist: number }
+interface Boss extends Target { sprite: Sprite; look: { tall: number }; kind: number; element: number; dist: number; warded: boolean; wide: number }
 const STONES = 7;
 
 export class Powers {
@@ -17,14 +17,19 @@ export class Powers {
   /** `hear` plays a sound at a place of the world. */
   constructor(private readonly art: Art, private readonly effects: Effects, private readonly hear: (name: string, x: number, y: number) => void) {}
 
+  /** Whether the last boss keeps its ward until two spells break it. */
+  private lasting = false;
+
   /** Before the creeps of a frame. */
-  begin(): void {
+  begin(cottage: boolean): void {
+    this.lasting = cottage;
     this.ground.clear();
     this.hot = [];
   }
 
   /** Once per frame for every creep. `health` is 0..1. */
   show(id: number, c: Boss, health: number, now: number): void {
+    if (c.kind === FINAL_BOSS && this.lasting) this.citadel(c, now);
     if (c.kind !== BOSS) return;
     let m = this.memory.get(c);
     if (!m) this.memory.set(c, m = { health, healsUntil: 0, dashing: false, stones: c.element === EARTH && health > 0.5 ? this.armour(c) : [] });
@@ -63,6 +68,18 @@ export class Powers {
       m.dashing = dashing;
     }
     m.health = health;
+  }
+
+  /** Violet light rises from its ward. While that is broken, golden rings run together below it: now is the time. */
+  private citadel(c: Boss, now: number): void {
+    const a = Math.random() * Math.PI * 2, color = c.warded ? 0xb478ff : 0xffc94d;
+    if (Math.random() < 0.7) this.effects.ember(c.x + Math.cos(a) * c.wide, c.y + (Math.sin(a) * c.wide) / 2, color, now);
+    if (c.warded) return;
+    this.ground.ellipse(c.x, c.y, c.wide * 1.5, c.wide * 0.75).fill({ color, alpha: 0.3 });
+    for (let i = 0; i < 2; i++) {
+      const f = 1 - ((now / 900 + i / 2) % 1), r = c.wide * (0.9 + 0.9 * f);
+      this.ground.ellipse(c.x, c.y, r, r / 2).stroke({ width: 6, color, alpha: 1 - f });
+    }
   }
 
   /** The ghosts themselves are creeps. */

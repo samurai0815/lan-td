@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import {
   AIR, ARMOUR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
   FINAL_BOSS, FIRE, HEX_WEAKEN, LIGHT, NEUTRAL, SPELL_COOLDOWN, SPELL_COST, SPELL_SECONDS, SPELL_VALUE, TOWER_FACTOR, WALKER, WARDBANE_SECONDS, WAVES, SELL_REFUND, SPELLS, START_GOLD, startLives, TOWERS, WARD, WATER, waveBaseGold,
-  GHOSTS, HEAT_SLOW, HURRY_SECONDS, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
+  CITADEL_OPEN_SECONDS, CITADEL_WEAR, GHOSTS, HEAT_SLOW, HURRY_SECONDS, STRONG, TICKS_PER_SECOND, wardedAt, waveKillGold, waveKind, WEAK,
 } from '../shared/data.ts';
 import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
@@ -371,7 +371,7 @@ test('the tables in the guide match the game; otherwise run `npm run guide`', ()
 
 const spellCreep = (id: number, kind: number, dist: number, element = NEUTRAL, hp = 1e5) => ({
   id, wave: 20, kind, element, hp, maxHp: hp, dist, bounty: 0,
-  slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, banished: false, burns: [],
+  slow: 0, slowUntil: 0, slowBy: null, weaken: 0, weakenUntil: 0, weakenBy: null, stunUntil: 0, bareUntil: 0, wear: 0, banished: false, burns: [],
 });
 /** A game with creeps on the way out, and where they are. Creeps are of no element, so that nothing is strong or weak. */
 function spellGame(options: { sandbox?: boolean; cottage?: boolean }, count = 40) {
@@ -600,7 +600,7 @@ test('bosses: each one has its power', () => {
     at(0.4);
     c.bareUntil = 1e9;
     assert.equal(g.warded(c), false, 'Wardbane takes it');
-    assert.equal(wardedAt(BOSS, DARK, centre + 0.4 * (last - centre), centre, last), false, 'only the Seraph');
+    assert.equal(wardedAt(BOSS, DARK, centre + 0.4 * (last - centre), centre, last, true), false, 'only the Seraph');
   }
   { // Reaper
     const { g, c } = boss(DARK), gold = g.players[0].gold;
@@ -660,4 +660,38 @@ test('every creep has a short text', () => {
     const [one, text] = BESTIARY[kind][element];
     assert.ok(one && text.endsWith('.') && text.length < 75, `${name}: ${text}`);
   }));
+});
+
+test('the last boss keeps its ward until two spells combine', () => {
+  const start = (cottage = true) => {
+    const s = spellGame({ sandbox: cottage }, 0), boss = spellCreep(0, FINAL_BOSS, s.out);
+    s.g.creeps = [boss];
+    return { ...s, boss, cast: (spell: number) => { const i = Math.round(boss.dist); return s.g.cast(0, spell, s.g.map.cellX[i], s.g.map.cellY[i]); } };
+  };
+  const { g, seconds, boss, cast } = start();
+  assert.ok(g.warded(boss), 'also on the way out');
+  cast(LIGHT);
+  seconds(1);
+  assert.ok(g.warded(boss), 'Wardbane alone is not enough');
+  cast(FIRE);
+  seconds(0.2);
+  assert.ok(!g.warded(boss));
+  seconds(CITADEL_OPEN_SECONDS - 0.5);
+  assert.ok(!g.warded(boss));
+  seconds(1);
+  assert.ok(g.warded(boss), 'it comes back');
+  assert.ok(!start(false).g.warded(start(false).boss), 'no spells, no ward on the way out');
+
+  const worn = (kind: number) => {
+    const { g, seconds, boss } = start(), { dim, tile } = g.map, cell = Math.round(boss.dist);
+    boss.hp = boss.maxHp = 400;
+    const spot = [...tile.keys()].filter((i) => tile[i] === BUILD).sort((a, b) => Math.hypot((a % dim) - g.map.cellX[cell + 3], Math.floor(a / dim) - g.map.cellY[cell + 3]) - Math.hypot((b % dim) - g.map.cellX[cell + 3], Math.floor(b / dim) - g.map.cellY[cell + 3])).slice(0, 4);
+    for (const i of spot) for (const p of [0, 1, 2]) g.build(p, kind, i % dim, Math.floor(i / dim));
+    let open = false;
+    for (let i = 0; i < 400; i++) { seconds(0.05); open ||= boss.hp > 0 && !g.warded(boss); }
+    assert.ok(boss.hp < (1 - 2 * CITADEL_WEAR) * boss.maxHp, `${boss.hp} left`);
+    return open;
+  };
+  assert.ok(worn(combination(FIRE, LIGHT)), 'towers with two elements wear it down');
+  assert.ok(!worn(EARTH), 'towers with one element do not');
 });

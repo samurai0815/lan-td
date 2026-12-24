@@ -295,9 +295,19 @@ export const dashes = (id: number, dist: number): boolean => (dist + id * 5) % D
 export const SECOND_WARD = [0.3, 0.55];
 export const GHOSTS = 5, GHOST_HEALTH = 0.06;
 
+/**
+ * The portal does not take the ward of the last boss. Only a combination of two spells breaks it, for this many seconds;
+ * more of them at once do not add up. Without the cottage nobody has spells, so its ward ends in the centre like all others.
+ */
+export const CITADEL_OPEN_SECONDS = 8;
+/** Radius of its ward. The combination only has to touch it, because aiming at something so tall is hard. */
+export const CITADEL_RADIUS = 1.5;
+/** Towers with two elements wear its ward down: it also breaks when they did this share of its health to it. */
+export const CITADEL_WEAR = 0.15;
+
 /** Whether creeps have their ward at this place, if no spell took it. `last` is the end of the track. */
-export function wardedAt(kind: number, element: number, dist: number, centre: number, last: number): boolean {
-  if (dist < centre) return true;
+export function wardedAt(kind: number, element: number, dist: number, centre: number, last: number, cottage: boolean): boolean {
+  if (dist < centre || (kind === FINAL_BOSS && cottage)) return true;
   const out = (dist - centre) / (last - centre);
   return kind === BOSS && element === LIGHT && out >= SECOND_WARD[0] && out < SECOND_WARD[1];
 }

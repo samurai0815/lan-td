@@ -2,6 +2,10 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.17.0 (24 December 2026)
+- The Walking Citadel keeps its ward behind the vortex. Combine two spells on it to break the ward for 8 seconds, and
+  take turns: golden rings show when all towers should hit it. Towers with two elements wear the ward down, but slowly
+
 ## 0.16.1 (24 December 2026)
 - The changelog on the start screen shows whole sentences again; longer entries were cut off
 

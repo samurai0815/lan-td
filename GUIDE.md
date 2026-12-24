@@ -152,8 +152,13 @@ They come in waves 5, 10, 15 and 20, always four different ones. Each has a powe
 The **Walking Citadel** ends the game in wave 25. One is enough: if it gets out, all lives are lost. It belongs to no
 element, so every tower does its normal damage. Its guards are walkers of all six elements.
 
-**The ward:** on the way in, a ward absorbs 58% of all damage. The vortex in the centre removes it, so towers do
-far more on the way back.
+It is also the only one that keeps its ward behind the vortex. Only **two spells that combine** break it, for 8 seconds;
+touching the ward is enough. Golden rings show that it is open. Wardbane alone or a Cataclysm does not help, and more
+combinations at the same time do not last longer, so take turns! Towers with two elements wear the ward down, too, but
+slowly: it breaks when they did 15% of the Citadel's health to it. Without the wizard's cottage, its ward ends at the vortex.
+
+**The ward:** on the way in, a ward absorbs 58% of all damage. The vortex in the centre removes it (except for the
+Walking Citadel), so towers do far more on the way back.
 
 ## Waves
 

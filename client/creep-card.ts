@@ -25,9 +25,10 @@ function showHealth(end = ''): void {
   bar.className = share > 0.5 ? '' : share > 0.25 ? 'half' : 'low';
 }
 
-export function openCard(id: number, kind: number, element: number, share: number): void {
+export function openCard(id: number, kind: number, element: number, cottage: boolean, share: number): void {
   const [name, text] = BESTIARY[kind][element], counter = ELEMENTS.findIndex((_, i) => beats(i) === element);
   const power = kind === BOSS ? BOSS_POWERS[element].text : '', trait = power ? power[0].toUpperCase() + power.slice(1) : TRAITS[kind];
+  const ward = kind === FINAL_BOSS && cottage ? 'Its ward breaks only when two spells combine, or when towers with two elements wear it down.' : '';
   shown = { id, maxHp: 0, share };
   card.replaceChildren(
     creepIcon(kind, element),
@@ -35,6 +36,7 @@ export function openCard(id: number, kind: number, element: number, share: numbe
     el('div', 'health', bar, numbers),
     el('p', '', text),
     ...(trait ? [el('p', 'dim', `${trait}.`)] : []),
+    ...(ward ? [el('p', 'dim', ward)] : []),
   );
   card.hidden = false;
   showHealth();
