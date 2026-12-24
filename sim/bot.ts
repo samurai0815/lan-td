@@ -1,7 +1,7 @@
 // Computer players for balancing. They choose towers at random on purpose: a bot that
 // only builds what it believes to be strong would hide weak and overpowered towers.
 import {
-  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS,
+  AIR, ALL_SPELLS, available, blowOf, BOOK_COST, CATACLYSM, CATACLYSM_RADIUS, CATACLYSMS, combination, DARK, isBoss, levelCost, LIGHT, SPELL_COST, SPELLS, STRONG, TICKS_PER_SECOND, TOWER_FACTOR, TOWERS, WARD,
   type Book,
 } from '../shared/data.ts';
 import { cellsInRange, type Creep, type Game, type Tower } from '../shared/game.ts';
@@ -29,6 +29,18 @@ export const USUAL: Habit = { visits: 0.25, towersFirst: 4 };
 /** Wants Cataclysm as soon as possible. */
 export const MAGE: Habit = { visits: 0.8, towersFirst: 2 };
 
+/** How a bot builds. */
+export interface Style {
+  /** Finishes a tower before it builds the next, like most people. Otherwise it spreads its gold. */
+  focus: boolean;
+  /** Builds nothing but this tower, or its elements' single towers until it is available. */
+  only?: number;
+  /** Stops for good after this many finished towers. */
+  towers?: number;
+}
+export const SENSIBLE: Style = { focus: true };
+export const SPREAD: Style = { focus: false };
+
 type Plan = { ware: Ware; cost: number } | { upgrade: number; cost: number } | { kind: number; tile: number; cost: number };
 
 export class Bot {
@@ -44,13 +56,13 @@ export class Bot {
 
   constructor(
     private readonly game: Game, private readonly player: number, private readonly skill: Skill,
-    private readonly random: Random, mustHave: number[] = [], private readonly wares: Ware[] = WARES, private readonly habit = USUAL,
+    private readonly random: Random, mustHave: number[] = [], private readonly wares: Ware[] = WARES, private readonly habit = USUAL, private readonly style = SENSIBLE,
   ) {
     const { map } = game;
     this.tiles = [];
     map.plot.forEach((p, t) => { if (p === game.players[player].plot && map.tile[t] === BUILD) this.tiles.push(t); });
     const others = shuffled([0, 1, 2, 3, 4, 5].filter((e) => !mustHave.includes(e)), random);
-    this.elements = shuffled([...mustHave, ...others].slice(0, 3), random);
+    this.elements = style.only === undefined ? shuffled([...mustHave, ...others].slice(0, 3), random) : [...mustHave, ...others].slice(0, 3);
     this.book = this.wares.filter((w): w is Book => typeof w === 'string')[Math.floor(random() * 2)] ?? this.wares.find((w): w is Book => typeof w === 'string');
     this.taste = TOWERS.map(() => 0.5 + random());
     this.offset = Math.floor(random() * SKILL[skill].seconds * TICKS_PER_SECOND);
@@ -63,6 +75,7 @@ export class Bot {
     if (game.cottage) this.castSpells();
     for (let i = 0; i < 5; i++) {
       this.plan ??= this.choose();
+      if (!this.plan) return;
       if (game.players[player].gold < this.plan.cost) return;
       if ('ware' in this.plan) {
         const { ware } = this.plan;
@@ -78,23 +91,35 @@ export class Bot {
     }
   }
 
-  private choose(): Plan {
+  private choose(): Plan | null {
     const { game, player, random } = this;
     const own = [...game.towers.values()].filter((t) => t.owner === player);
+    const open = own.filter((t) => t.level < 2);
+    const { focus, only, towers = Infinity } = this.style;
+    if (focus && own.length >= towers) return open.length ? this.raise(open[0]) : null;
     const wares = this.onSale();
     if (wares.length && random() < this.habit.visits) return wares[Math.floor(random() * wares.length)];
-    const open = own.filter((t) => t.level < 2);
-    if (own.length >= 4 && open.length && random() < 0.6) {
-      const t = this.weighted(open, (o) => this.worth(o.kind) * o.cells.length);
-      return { upgrade: t.id, cost: levelCost(t.kind)[t.level + 1] };
+    // With a second element, single towers that were only just begun stay as they are.
+    const begun = open.filter((t) => t.level > 0 || TOWERS[t.kind].elements.length === 2 || t.kind === only || game.players[player].elements.length === 1);
+    if (focus && begun.length) return this.raise(begun.reduce((a, b) => (b.invested > a.invested ? b : a)));
+    if (!focus && own.length >= 4 && open.length && random() < 0.6) {
+      return this.raise(this.weighted(open, (o) => this.worth(o.kind) * o.cells.length));
     }
     const auras = own.filter((t) => TOWERS[t.kind].aura).length;
     const { elements } = game.players[player];
     const kinds = TOWERS.map((_, k) => k).filter((k) => available(k, elements)
-      && (!TOWERS[k].aura || own.length >= 6 * (auras + 1)));
+      && (!TOWERS[k].aura || (only === undefined && own.length >= (focus ? 4 : 6) * (auras + 1))));
+    if (only !== undefined) {
+      const kind = available(only, elements) ? only : elements[0];
+      return { kind, tile: this.bestTile(kind, own), cost: levelCost(kind)[0] };
+    }
     const dual = kinds.filter((k) => TOWERS[k].elements.length === 2);
     const kind = this.weighted(dual.length && random() < 0.7 ? dual : kinds, (k) => this.worth(k));
     return { kind, tile: this.bestTile(kind, own), cost: levelCost(kind)[0] };
+  }
+
+  private raise(t: Tower): Plan {
+    return { upgrade: t.id, cost: levelCost(t.kind)[t.level + 1] };
   }
 
   private onSale(): { ware: Ware; cost: number }[] {
@@ -180,7 +205,7 @@ export class Bot {
       } while (!this.game.canBuildAt(this.player, x, y) && ++tries < 50);
       const score = aura
         ? own.reduce((sum, o) => sum + (Math.hypot(o.x - x, o.y - y) <= range ? o.invested : 0), 0)
-        : cellsInRange(map, x, y, range).length * (1 + auraAt(own, x, y));
+        : cellsInRange(map, x, y, range).reduce((sum, c) => sum + (c < map.centre ? WARD : 1), 0) * (1 + auraAt(own, x, y));
       if (score > bestScore) { bestScore = score; best = t; }
     }
     return best;

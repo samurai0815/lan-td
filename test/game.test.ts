@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import {
   AIR, ARMOUR, beats, BLAZE_SECONDS, BLESSING_SECONDS, blowOf, BOOK_COST, BOSS, CATACLYSM, CATACLYSM_DELAY, CATACLYSM_VALUE, CATACLYSMS, combination, COMBINE_SHARE, CREEPS, DARK, EARTH, elementFactor, ELEMENTS,
@@ -10,6 +13,7 @@ import { Game, plotOrder, type Creep } from '../shared/game.ts';
 import { BUILD, createMap, MAP_SIZES, type MapSize } from '../shared/map.ts';
 import { CREEP_LOOKS } from '../client/sheets.ts';
 import { filled, readGuide } from '../tools/guide.ts';
+import { Recorder } from '../server/record.ts';
 import { decodeSnapshot, DIST_SCALE, encodeSnapshot } from '../shared/protocol.ts';
 
 for (const size of MAP_SIZES) {
@@ -627,4 +631,24 @@ test('books: one per player, for all their towers', () => {
   assert.ok(early.cells.length > cells, 'towers that stand there already see further');
   assert.equal(p.gold, 5000 - 60 - BOOK_COST.reduce((a, b) => a + b));
   assert.equal(g.players[1].book, null);
+});
+
+test('games are written down without names', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'lan-td-'));
+  try {
+    const g = new Game({ size: 4, seed: 5 }), recorder = new Recorder(g, pathToFileURL(`${folder}/games/`), 'x');
+    g.addPlayer('Somebody');
+    g.start();
+    g.pick(0, FIRE);
+    const { map } = g, tile = [...map.plot.keys()].find((t) => map.plot[t] === g.players[0].plot && map.tile[t] === BUILD)!;
+    assert.ok(g.build(0, FIRE, tile % map.dim, Math.floor(tile / map.dim)));
+    while (g.wave < 3) { g.step(); recorder.step(); }
+    await recorder.saved();
+    const files = readdirSync(`${folder}/games`);
+    assert.equal(files.length, 1);
+    const text = readFileSync(`${folder}/games/${files[0]}`, 'utf8'), { waves, result } = JSON.parse(text);
+    assert.ok(!text.includes('Somebody'), 'no names');
+    assert.deepEqual([result, waves.length, waves[0].players[0].towers], ['running', 3, { Fire: [1, 0, 0] }]);
+    assert.ok(waves[2].reach > 0.3, `reach ${waves[2].reach}`);
+  } finally { rmSync(folder, { recursive: true }); }
 });

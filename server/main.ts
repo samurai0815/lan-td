@@ -8,6 +8,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { ALL_SPELLS, CATACLYSM, BOOKS, DIFFICULTY, ELEMENTS,  TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, type Difficulty } from '../shared/data.ts';
 import { Game, type Tower } from '../shared/game.ts';
 import { MAP_SIZES, type MapSize } from '../shared/map.ts';
+import { Recorder } from './record.ts';
 import { encodeSnapshot, type ClientMessage, type ServerMessage, type TowerView } from '../shared/protocol.ts';
 
 const { values: args } = parseArgs({
@@ -61,6 +62,8 @@ type Mode = 'normal' | 'showcase' | 'sandbox';
 const newGame = (size: MapSize, mode: Mode = 'normal') =>
   new Game({ size, difficulty, cottage, stress: mode === 'showcase' ? 108 : mode === 'sandbox' ? 0 : stress, showcase: mode === 'showcase', sandbox: mode === 'sandbox', seed: Math.floor(Math.random() * 2 ** 32) });
 let game = newGame(firstSize);
+const record = () => new Recorder(game, new URL('games/', root), version);
+let recorder = record();
 /** Browser key -> player index, so a reload or crash gets the same plot back. */
 let keys = new Map<string, number>();
 /** Kicked browsers stay out until the next lobby. */
@@ -112,6 +115,7 @@ function join(c: Client): void {
 function lobby(size: MapSize, keepElements: boolean, mode: Mode = 'normal'): void {
   const old = game, present = [...clients].sort((a, b) => a.player - b.player);
   game = newGame(size, mode);
+  recorder = record();
   paused = false;
   keys = new Map();
   const seats = new Map<number, number>();
@@ -291,7 +295,10 @@ function loop(): void {
     loops++;
     const begin = performance.now();
     // Nobody there: the game waits for the first player to come back.
-    if (clients.size && !paused) game.step();
+    if (clients.size && !paused) {
+      game.step();
+      if (!game.sandbox && !game.showcase && !game.stress) recorder.step();
+    }
     if (!paused) for (const s of game.shots) shots.push(s);
     for (const c of game.combinations.splice(0)) broadcast({ t: 'combine', ...c });
     if (loops % TICKS_PER_SNAPSHOT === 0 && game.phase === 'running') {

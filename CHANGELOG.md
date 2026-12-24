@@ -2,6 +2,22 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.15.0 (24 December 2026)
+- All 21 towers look new, and each of the three levels has a design of its own. Level 3 is a landmark with moving parts:
+  a water spirit rises from its fountain, lava splits a mountain, a tower hangs upside down
+- Every tower has its own shot, from boulders and wind blades to tombstones and black suns. Level 3 charges up, fires
+  something big and hits hard
+- Upgrading a tower to level 3 is a moment to watch
+- New icons and a new start screen with the new towers
+
+## 0.14.0 (24 December 2026)
+- The game is harder, above all in the first ten waves and when you play alone. One upgraded tower no longer holds for long
+- Water and Earth were far too good and are weaker now. Hellfire, Plague, Sandstorm, Wildfire, Abyss and Magma hit harder,
+  so mixing towers pays off
+- Easy, normal and hard are further apart
+- Every game is written down in the folder `games`, on the computer that runs it: lives, gold and towers per wave, no names.
+  Send me such a file if a game was too easy or too hard
+
 ## 0.13.0 (24 December 2026)
 - The end of a game has its own window: victory or defeat, and how much gold every player earned and how much damage they did
 - Horns sound when a game starts

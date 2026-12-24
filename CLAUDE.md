@@ -30,8 +30,9 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   combinations, Cataclysm as the reward, a window that explains the game. Balance (bots): a team with spells has 104 to
   108% of the strength of one without the cottage and wins as often (48 to 64% against 43 to 61%).
 - [x] Bosses with powers, a magical forest, scarier monsters and a new start screen (version 0.12.0)
-- [ ] New towers (version 0.15.0, branch `towers`): every level has a design of its own, with shots and effects that grow with it.
-  Done: the base, Water, Light, Crystal and Fire. To do: the other 17, see `tools/render/towers/README.md`; then icons and title.
+- [x] Harder and better balanced (version 0.14.0), after the first solo games were much too easy
+- [x] New towers (version 0.15.0): every level has a design of its own, with shots, effects and sounds that grow with it.
+  How to make or change one: `tools/render/towers/README.md`
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -40,8 +41,8 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 
 To watch in the playtest:
 
-- Groups of 8 and more rarely lose lives before wave 18 (bots). Too easy for too long?
-- Swamp and Water are strong; Hellfire, Plague, Dark, Tomb and Wildfire are weak per gold.
+- Compare the files in `games/` with the bots, wave by wave: lives, how far creeps get, gold that lies around.
+- Alone, Water is still the best start (about one and a half times as good as a mixed start), Light and Dark are the hardest.
 - Abyss takes 1.2% of a boss's current health per hit on every level. Do many cheap ones beat the late bosses?
 - First game without the cottage, second with it. Then decide what the party gets. (It is switched on by default.)
 - Do people find out about combinations by themselves, and do they talk to each other to make them?
@@ -57,6 +58,14 @@ To watch in the playtest:
 | Double spiral: in on one track, out on the other | every plot sees every creep twice |
 | Ward until the centre | otherwise the outer plots kill nearly everything and the inner players have nothing to do |
 | Kill gold 75% equal, 25% by contribution | rewards good play without leaving anyone behind; contribution includes slows and support |
+| The balance is tested with bots that play like people: finish a tower before the next, build only one type, or build one tower and wait | bots that choose at random hid that one Water tower held until wave 16 and that Water alone won every game on hard |
+| Tower damage counts two things: teams that build only this tower, and contribution per gold in mixed teams | an area tower is weak alone and good next to others; one number alone was misleading |
+| Extra health in early waves, not in boss waves | waves up to 18 were two to four times too easy, but bosses were not; more health everywhere would have hit the bosses first |
+| Small groups start with almost the same health per player as large ones and get relief later | the first tower is as good alone as in a team; what is missing later are the others' slows and auras |
+| The start gold stays at 200 | with only 60, weak elements lost at once and Water still held until wave 16 |
+| Hard has 15% more health than normal, easy 20% less | it sounds little, but the step decides: bots win about 60% on normal, nearly all on easy and almost none with 25% more |
+| Bots win a good half of the games on normal, but only about a third alone | people who think about their towers are better than the bots, most of all alone |
+| The server writes every game to `games/`, without names | two playtests cannot prove a win rate, but 25 waves per game show where it is boring or unfair |
 | Splash hits at most 4 | otherwise it gets better and better with more players |
 | Three elements per player | nobody can build everything, so the team has to agree |
 | Server decides everything, 20 ticks per second; clients only draw | no cheating, no drifting apart |
@@ -129,7 +138,8 @@ Use these words in code, texts and discussions. Where players read another word,
 ## Working on it
 
 - Before a commit: `npm run check` and `npm test`. After changes to drawing or rules also `npm run loadtest`.
-- After changes to `shared/data.ts`: `npm run guide`; after changes to rules or towers also `npm run balance`.
+- After changes to `shared/data.ts`: `npm run guide`; after changes to rules or towers also `npm run balance`, at least
+  `only`, `lazy` and `styles`.
 - Version in `package.json`: patch for fixes, minor for features. Every version gets an entry in `CHANGELOG.md`,
   written for players.
 - Look at visual changes in the running game (`npm run showcase`), not only in the code.

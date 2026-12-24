@@ -514,7 +514,7 @@ export class Game {
 
   /** Health of a whole wave per player. */
   private healthOf(wave: number): number {
-    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers, this.cottage) * DIFFICULTY[this.difficulty] * this.healthFactor;
+    return waveHealth(wave) * playerScaling(this.map.size, this.activePlayers, this.cottage, wave) * DIFFICULTY[this.difficulty] * this.healthFactor;
   }
 
   // ---- sandbox
