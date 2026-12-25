@@ -66,8 +66,8 @@ export type ServerMessage =
   | { t: 'welcome'; you: number; size: MapSize; stress: boolean; test: boolean; showcase: boolean; sandbox: boolean; waveElements: number[]; towers: TowerView[]; addresses: string[] }
   | { t: 'full' }
   | { t: 'kicked' }
-  /** The password was wrong. */
-  | { t: 'locked' }
+  /** The password was wrong, or there were too many wrong ones and nobody new can join for `wait` seconds. */
+  | { t: 'locked'; wait: number }
   | { t: 'tower'; tower: TowerView }
   | { t: 'sold'; id: number }
   /** The answer to `inspect`. */

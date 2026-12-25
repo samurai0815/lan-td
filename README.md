@@ -15,8 +15,10 @@ Step by step for Windows: [INSTALL-WINDOWS.txt](INSTALL-WINDOWS.txt).
 The server prints the addresses that guests open in their browser. It listens on the whole network
 and has no password, so only run it on a network you trust. For a game that can be reached from the internet, set one:
 
-    LAN_TD_PASSWORD=secret npm start
+    LAN_TD_PASSWORD="four random words here" npm start
 
+(On Windows, see [INSTALL-WINDOWS.txt](INSTALL-WINDOWS.txt).) Take a long one: strangers can try 20 per minute. After
+too many wrong tries nobody new can join for up to a minute, but players of the running game can always come back.
 A tunnel that offers https (Tailscale Funnel, for example) only has to forward to the port; WebSockets must pass.
 
 ## Lobby

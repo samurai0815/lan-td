@@ -22,6 +22,7 @@ class Client {
   snapshots = 0;
   kicked = false;
   locked = false;
+  wait = 0;
   last: Snapshot | null = null;
   creep: Extract<ServerMessage, { t: 'creep' }> | null = null;
   private ws: WebSocket;
@@ -35,7 +36,7 @@ class Client {
       if (m.t === 'welcome') this.welcome = m;
       if (m.t === 'creep') this.creep = m;
       if (m.t === 'kicked') this.kicked = true;
-      if (m.t === 'locked') this.locked = true;
+      if (m.t === 'locked') { this.locked = true; this.wait = m.wait; }
     });
   }
   send(m: ClientMessage | { t: 'hello'; name: string; key: string; password?: string }): void { this.ws.send(JSON.stringify(m)); }
@@ -59,7 +60,17 @@ test('a password keeps strangers out', async () => {
   for (const [port, field] of [[PORT, 'hidden'], [PORT - 1, 'required']] as const) {
     assert.match(await (await fetch(`http://localhost:${port}/`)).text(), new RegExp(`id="password"[^>]* ${field}>`));
   }
+  // Many guesses at once: only some are looked at, and then even the right password has to wait.
+  const guesses = Array.from({ length: 40 }, (_, i) => new Client(`guess ${i}`, PORT - 1, `guess ${i}`));
+  await friend.until('all guesses refused', () => guesses.every((g) => g.locked));
+  assert.equal(guesses.filter((g) => !g.wait).length, 18, '20 a minute, with the two strangers');
+  const late = new Client('late', PORT - 1, PASSWORD);
+  await friend.until('newcomer has to wait', () => late.locked);
+  assert.ok(late.wait > 50 && late.wait <= 60 && !late.welcome);
   friend.close();
+  const back = new Client('friend', PORT - 1, PASSWORD);
+  await back.until('player comes back', () => !!back.welcome);
+  back.close();
 });
 
 test('browsers download a file only once', async () => {

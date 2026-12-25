@@ -29,6 +29,21 @@ if (!MAP_SIZES.includes(firstSize)) {
 
 /** Only for games that can be reached from the internet. Not an argument, because every user of the computer can read those. */
 const password = process.env.LAN_TD_PASSWORD ?? '';
+/** Wrong passwords per minute, from everybody together: behind a tunnel, all players have the same address. */
+const MAX_GUESSES = 20;
+let guesses = 0, guessesEnd = 0;
+
+/** Whether a player may not join: 0 = wrong password, more = seconds to wait, because there were too many wrong ones. */
+function refused(m: Extract<ClientMessage, { t: 'hello' }>): number | null {
+  if (!password) return null;
+  const now = Date.now();
+  if (now >= guessesEnd) guesses = 0;
+  // Whoever is in the game already can always come back, so a stranger cannot keep them out.
+  if (guesses >= MAX_GUESSES && !keys.has(m.key)) return Math.ceil((guessesEnd - now) / 1000);
+  if (m.password === password) return null;
+  if (guesses++ === 0) guessesEnd = now + 60_000;
+  return 0;
+}
 
 const root = new URL('..', import.meta.url);
 const bundle = await build({
@@ -257,19 +272,15 @@ function handleHost(player: number, m: Extract<ClientMessage, { t: 'size' | 'dif
 
 const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
 wss.on('connection', (ws) => {
-  let client: Client | null = null, locked = false;
+  let client: Client | null = null;
   ws.on('error', () => ws.terminate());
   ws.on('message', (data) => {
     const m = parse(String(data));
     if (!m) return;
     if (m.t === 'hello') {
-      if (client || locked) return;
-      if (password && m.password !== password) {
-        // The wait makes guessing slow.
-        locked = true;
-        setTimeout(() => { if (ws.readyState === WebSocket.OPEN) { send(ws, { t: 'locked' }); ws.close(); } }, 1000);
-        return;
-      }
+      if (client || ws.readyState !== WebSocket.OPEN) return;
+      const wait = refused(m);
+      if (wait !== null) { send(ws, { t: 'locked', wait }); ws.close(); return; }
       client = { ws, key: m.key, name: m.name.trim().slice(0, 16) || 'Player', player: -1 };
       join(client);
       return;

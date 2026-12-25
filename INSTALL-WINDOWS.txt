@@ -56,4 +56,13 @@ IF SOMETHING GOES WRONG
 - Others cannot join: check that they are in the same network, and that
   Windows has set that network to "Private". Guest Wi-Fi often blocks it.
 
-The game has no password, so only run it in a network you trust.
+PASSWORD (only for a game that can be reached from the internet)
+
+The game has no password, so only run it in a network you trust. If you
+let friends in from outside, set one. Type these two lines in the black
+window, with your own words and with the quotation marks:
+
+       set "LAN_TD_PASSWORD=four random words here"
+       npm start
+
+It counts until you close the black window. Take a long one.

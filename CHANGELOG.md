@@ -2,6 +2,10 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.18.1 (25 December 2026)
+- With a password, the game accepts only 20 wrong tries per minute. Players who are already in the game can always come back
+- The guide for Windows explains how to set a password
+
 ## 0.18.0 (24 December 2026)
 - Friends can join from outside the local network: the game also works over https, through a tunnel
 - The game can ask for a password. Without one, everything is as before

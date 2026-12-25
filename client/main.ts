@@ -131,7 +131,7 @@ function connect(name: string): void {
     const m = JSON.parse(e.data) as ServerMessage;
     if (m.t === 'full') { final = true; showMessage('No room left', 'All plots are taken.'); }
     else if (m.t === 'kicked') { final = true; showMessage('Removed', 'The host removed you from this game.'); }
-    else if (m.t === 'locked') { final = true; askPassword(); }
+    else if (m.t === 'locked') { final = true; askPassword(m.wait); }
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'tower') { setTower(m.tower); updateBar(); }
     else if (m.t === 'sold') { removeTower(m.id); updateBar(); }
@@ -1179,9 +1179,21 @@ app.ticker.add(() => {
 
 // ---- join
 
-function askPassword(): void {
+function askPassword(wait: number): void {
   showMessage('');
   $('title').hidden = $('join').hidden = false;
+  if (wait) {
+    // The password may be right, so it stays.
+    const button = $('join').querySelector('button')!, end = performance.now() + wait * 1000;
+    button.disabled = true;
+    const count = () => {
+      const left = Math.ceil((end - performance.now()) / 1000);
+      button.textContent = left > 0 ? `Too many wrong passwords. Wait ${left} s` : 'Join';
+      if (left > 0) setTimeout(count, 250); else button.disabled = false;
+    };
+    count();
+    return;
+  }
   passwordInput.value = '';
   passwordInput.placeholder = 'Wrong password';
   passwordInput.focus();
