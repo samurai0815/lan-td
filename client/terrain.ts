@@ -7,10 +7,10 @@ import type { Gates } from './gates.ts';
 import type { Forest } from './forest.ts';
 import { GROUND } from './sheets.ts';
 import type { Vortex } from './vortex.ts';
-import { css, HALF_H, HALF_W, screenX, screenY } from './view.ts';
+import { css, HALF_H, HALF_W, screenX, screenY, shade } from './view.ts';
 
 /** Colours on the minimap. */
-const FREE = 0x3f7a45, TAKEN = 0x2c5638, OWN = 0xb8963a, WAY_IN = 0xc09a74, WAY_OUT = 0x8294b4;
+const FREE = 0x3f7a45, WAY_IN = 0xc09a74, WAY_OUT = 0x8294b4;
 
 /** Draws one tile as a diamond; `inset` leaves a gap to the neighbours. */
 export function diamond(g: Graphics, x: number, y: number, inset = 0): Graphics {
@@ -55,33 +55,36 @@ export class Terrain {
   }
 
   /** Colours the plots by owner. Only redraws when something changed. */
-  setPlayers(players: { name: string; plot: number; online: boolean }[], me: number, lobby: boolean): void {
+  setPlayers(players: { name: string; plot: number; online: boolean; colour: number }[], me: number, lobby: boolean): void {
     const present = players.filter((p) => p.online), mine = players[me].plot, { map } = this;
-    const content = JSON.stringify([present.map((p) => [p.plot, p.name]), mine, lobby]);
+    const content = JSON.stringify([present.map((p) => [p.plot, p.name, p.colour]), mine, lobby]);
     if (content === this.shown) return;
     this.shown = content;
-    const taken = new Set(present.map((p) => p.plot));
+    const colours = new Map(present.map((p) => [p.plot, p.colour])), others = present.length > 1;
 
-    const g = this.plots.clear(), borders: number[][] = [];
+    const g = this.plots.clear(), borders: { line: number[]; color: number }[] = [];
     this.mini.width = this.mini.height = map.dim;
     const mini = this.mini.getContext('2d')!;
     for (let t = 0; t < map.tile.length; t++) {
       const x = t % map.dim, y = Math.floor(t / map.dim), p = map.plot[t];
       if (map.tile[t] !== BUILD) continue;
-      if (p === mine) diamond(g, x, y).fill({ color: 0xffc23a, alpha: 0.2 });
-      else if (lobby && !taken.has(p)) diamond(g, x, y).fill({ color: 0xffffff, alpha: 0.12 });
-      mini.fillStyle = css(p === mine ? OWN : taken.has(p) ? TAKEN : FREE);
+      const color = colours.get(p);
+      if (color !== undefined) diamond(g, x, y).fill({ color, alpha: 0.2 });
+      else if (lobby) diamond(g, x, y).fill({ color: 0xffffff, alpha: 0.12 });
+      mini.fillStyle = css(color === undefined ? FREE : shade(color, -0.25));
       mini.fillRect(x, y, 1, 1);
-      // Border towards other plots
-      const cx = screenX(x, y), cy = screenY(x, y);
-      const border = (dx: number, x1: number, y1: number, x2: number, y2: number) => {
-        if (map.tile[t + dx] === BUILD && map.plot[t + dx] !== p) borders.push([x1, y1, x2, y2]);
-      };
-      border(1, cx, cy + HALF_H, cx + HALF_W, cy);
-      border(map.dim, cx - HALF_W, cy, cx, cy + HALF_H);
+      if (color === undefined || !others) continue;
+      // A line around the plot, a little inside, so that neighbours do not share it.
+      const cx = screenX(x, y), cy = screenY(x, y), w = HALF_W - 3, h = HALF_H - 1.5;
+      const inside = (dx: number, dy: number) => x + dx >= 0 && x + dx < map.dim && map.tile[t + dx + dy * map.dim] === BUILD && map.plot[t + dx + dy * map.dim] === p;
+      const top = [cx, cy - h], right = [cx + w, cy], bottom = [cx, cy + h], left = [cx - w, cy];
+      for (const [dx, dy, from, to] of [[1, 0, right, bottom], [0, 1, bottom, left], [-1, 0, left, top], [0, -1, top, right]] as const) {
+        if (!inside(dx, dy)) borders.push({ line: [...from, ...to], color });
+      }
     }
     // Last, so that no neighbouring tile covers them.
-    for (const [x1, y1, x2, y2] of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color: 0xe3bd5f, cap: 'round' });
+    for (const { line: [x1, y1, x2, y2] } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 7, color: 0x0b0e13, alpha: 0.3, cap: 'round' });
+    for (const { line: [x1, y1, x2, y2], color } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color, cap: 'round' });
     for (let i = 0; i < map.cellX.length; i++) {
       mini.fillStyle = css(i <= map.centre ? WAY_IN : WAY_OUT);
       mini.fillRect(map.cellX[i], map.cellY[i], 1, 1);
@@ -94,11 +97,11 @@ export class Terrain {
       const at = this.plotCentre(p);
       const label = new Text({
         text: owner?.name ?? 'free',
-        style: { fontFamily: 'Cinzel', fontSize: 28, fontWeight: '700', fill: owner ? (p === mine ? 0xffdf8a : 0xffffff) : 0x9fd6ae, stroke: { color: 0x0b0e13, width: 6 } },
+        style: { fontFamily: 'Cinzel', fontSize: 28, fontWeight: '700', fill: owner ? shade(owner.colour, 0.45) : 0x9fd6ae, stroke: { color: 0x0b0e13, width: 6 } },
       });
       label.anchor.set(0.5);
       label.position.set(screenX(at.x, at.y), screenY(at.x, at.y));
-      label.alpha = lobby ? 1 : 0.45;
+      label.alpha = lobby ? 1 : 0.8;
       this.labels.addChild(label);
     }
   }

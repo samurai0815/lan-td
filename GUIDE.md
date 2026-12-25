@@ -2,7 +2,7 @@
 
 ## The short version
 
-1. Pick an element and build towers on your own plot (yellow).
+1. Pick an element and build towers on your own plot (gold).
 2. Monsters walk the spiral to the centre and come back out on the other track. Whatever gets out costs lives.
 3. All players share the lives. Survive 25 waves together.
 4. At waves 6 and 12 you pick another element. Two elements together unlock a stronger, combined tower.
@@ -22,7 +22,9 @@
 | B, then Q W E R | wizard's cottage, and your spells |
 | F | show frame rate and server load |
 
-Your plot is yellow. Green plots are unclaimed and open to everyone.
+You are gold, and every other player has a colour of their own: in the list, on the ground and the minimap, and as an edge
+around their towers. Plain green ground belongs to nobody and is open to everyone. While you place a tower, the tiles where
+it may stand light up. Point at a tower to see whose it is. With more than 8 players, colours repeat, but far apart.
 
 ## Which tower is the strongest?
 

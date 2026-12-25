@@ -35,6 +35,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   How to make or change one: `tools/render/towers/README.md`
 - [x] A card for the creep that a player clicks on (version 0.16.0)
 - [x] The last boss keeps its ward until two spells combine (version 0.17.0)
+- [x] A colour for every player (version 0.19.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -97,6 +98,8 @@ To watch in the playtest:
 | The last boss belongs to no element, and the game is lost if it escapes | a real finale; before, groups just accepted that the last golems got out |
 | A password is optional and off by default | the LAN party needs none, but a game that can be reached through a tunnel does |
 | 20 wrong passwords per minute for everybody together, not per address | behind a tunnel all players have the same address; players of the running game are let in anyway, so nobody can lock them out |
+| Players see themselves in gold, others in a colour by plot | "mine or not" is the most frequent question; 16 colours cannot be told apart, so 8 repeat, and by plot the two of one colour are never close |
+| Unclaimed plots stay open to everyone | otherwise two players on the map for 4 lose half of the space; the edges around the towers show the owner there |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |

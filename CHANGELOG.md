@@ -2,6 +2,11 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.19.0 (25 December 2026)
+- Every player has a colour: in the list, on the ground, on the minimap and around their towers. You are always gold
+- While you place a tower, all tiles where it may stand light up
+- Point at a tower to see whose it is
+
 ## 0.18.1 (25 December 2026)
 - With a password, the game accepts only 20 wrong tries per minute. Players who are already in the game can always come back
 - The guide for Windows explains how to set a password

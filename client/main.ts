@@ -16,6 +16,7 @@ import {
 } from './sound.ts';
 import { Powers } from './powers.ts';
 import { CREEP_LOOKS, DIRECTIONS, MUZZLE, TOWER_FRAME_MS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
+import { colourOf } from './colours.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
@@ -26,7 +27,7 @@ import { showResult, type Ending } from './result.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
 import { closeCard, endCard, inspected, openCard, setHealth, setMaxHp } from './creep-card.ts';
 import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
-import { CIRCLE_H, CIRCLE_W, HALF_H, HALF_W, screenX, screenY, UNIT } from './view.ts';
+import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, shade, UNIT } from './view.ts';
 
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 /** Draw this far in the past, so there is always a newer snapshot to move towards. */
@@ -60,7 +61,9 @@ const powers = new Powers(art, effects, (name, x, y) => { if (!showcase && onScr
 /** The rings of the wards, on the ground under all creeps. Squeezed as a whole, so that each ring can turn. */
 const wards = new Container();
 wards.scale.y = 0.5;
-world.addChild(terrain.layer, spells.ground, powers.ground, wards, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, gates.air, names);
+/** Whose tower it is: an edge in the player's colour on the ground. And while placing one, where it may stand. */
+const owners = new Graphics(), spots = new Graphics();
+world.addChild(terrain.layer, spots, owners, spells.ground, powers.ground, wards, marks, things, cottage.smoke, lights, effects.layer, healthBars, spells.air, forest.air, gates.air, names);
 app.stage.addChild(world);
 
 function nameTag(text: string, x: number, y: number, size = 15): Text {
@@ -104,7 +107,7 @@ let introducedIn: Phase | '' = '';
 let changingElement = false;
 let hover: { x: number; y: number } | null = null;
 /** Where the mouse is on the screen. */
-let mouse = { x: 0, y: 0 };
+let mouse = { x: 0, y: 0 }, pointing = false;
 
 const send = (m: ClientMessage) => ws.send(JSON.stringify(m));
 
@@ -242,6 +245,39 @@ function removeTower(id: number): void {
   if (selected === id) selected = -1;
 }
 
+/** Draws the edges around the towers. Not needed alone, and in the showcase the towers belong to nobody in particular. */
+let ownersShown = '';
+function drawOwners(): void {
+  const show = state && !showcase && !stress && state.players.length > 1;
+  const edges = show ? [...towers.values()].map((t) => [t.x, t.y, colourOf(state!.players, t.owner, me)]) : [];
+  const content = edges.join();
+  if (content === ownersShown) return;
+  ownersShown = content;
+  owners.clear();
+  for (const [x, y, color] of edges) {
+    diamond(owners, x, y, 1).fill({ color, alpha: 0.6 }).stroke({ width: 8, color: 0x0b0e13, alpha: 0.5 });
+    diamond(owners, x, y, 1).stroke({ width: 4.5, color });
+  }
+}
+
+/** Free tiles where this player may build light up, everything else gets darker. */
+let spotsShown = '';
+function drawSpots(m: GameMap): void {
+  const on = building >= 0 && state;
+  const taken = new Set(on ? [...towers.values()].map((t) => t.y * m.dim + t.x) : []);
+  const closed = new Set(on ? state!.players.filter((p, i) => p.online && i !== me).map((p) => p.plot) : []);
+  const content = on ? JSON.stringify([m.size, [...taken], [...closed]]) : '';
+  if (content === spotsShown) return;
+  spotsShown = content;
+  spots.clear();
+  if (!on) return;
+  m.tile.forEach((tile, i) => {
+    if (tile !== BUILD || taken.has(i)) return;
+    const open = !closed.has(m.plot[i]);
+    diamond(spots, i % m.dim, Math.floor(i / m.dim), open ? 1 : 0).fill(open ? { color: 0xeaffd8, alpha: 0.2 } : { color: 0x0b0e13, alpha: 0.4 });
+  });
+}
+
 // ---- camera
 
 let needsCentering = false;
@@ -276,6 +312,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   hover = tileAt(e.clientX, e.clientY);
   mouse = { x: e.clientX, y: e.clientY };
+  pointing = true;
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < (drag.house ? STEADY_HOUSE : STEADY)) return;
@@ -288,6 +325,7 @@ canvas.addEventListener('pointerup', (e) => {
   else if (drag && !drag.moved) click(e.button, e.clientX, e.clientY, drag.creep);
   drag = null;
 });
+canvas.addEventListener('pointerleave', () => { pointing = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   const before = world.scale.x, after = clampZoom(before * Math.exp(-e.deltaY * 0.0015));
@@ -828,6 +866,11 @@ function updateHud(): void {
     const cells = [p.name, '', `${Math.round((p.score / total) * 100)}%`, String(p.gold)].map((text) =>
       Object.assign(document.createElement('span'), { textContent: text }));
     cells[1].append(...p.elements.map(elementIcon));
+    if (state!.players.length > 1) {
+      const dot = el('i', 'dot');
+      dot.style.background = css(colourOf(state!.players, i, me));
+      cells[0].prepend(dot);
+    }
     if (i === state!.host) cells[0].prepend(icon('crown', 'Host'));
     if (state!.host === me && i !== me && p.online) {
       const armed = kickArmed.player === i && kickArmed.until > performance.now();
@@ -861,7 +904,7 @@ function updateHud(): void {
       return [again];
     });
   } else if (!sandbox) showResult(null);
-  terrain.setPlayers(state.players, me, state.phase === 'waiting');
+  terrain.setPlayers(state.players.map((p, i) => ({ ...p, colour: colourOf(state!.players, i, me) })), me, state.phase === 'waiting');
   updateBar();
   updatePick();
   updateLobby();
@@ -1109,9 +1152,26 @@ hint.tint = 0xffe9b0;
 hint.visible = false;
 world.addChild(hint);
 
+/** The owner of the tower under the mouse. */
+const ownerTag = nameTag('', 0, 0, 18);
+ownerTag.visible = false;
+world.addChild(ownerTag);
+function drawOwnerTag(): void {
+  const t = pointing && state && state.players.length > 1 && !showcase && building < 0 && casting < 0 ? towerUnder(mouse.x, mouse.y) : undefined;
+  ownerTag.visible = !!t;
+  if (!t) return;
+  ownerTag.text = state!.players[t.owner].name;
+  ownerTag.tint = shade(colourOf(state!.players, t.owner, me), 0.45);
+  ownerTag.scale.set(1 / Math.min(1, world.scale.x)); // readable from far away, too
+  ownerTag.position.set(screenX(t.x, t.y), screenY(t.x, t.y) - MUZZLE[t.kind][t.level][1] - 26);
+}
+
 function drawCursor(m: GameMap): void {
   marks.clear();
   hint.visible = false;
+  drawOwners();
+  drawSpots(m);
+  drawOwnerTag();
   const creep = creeps.get(inspected());
   if (creep) marks.ellipse(creep.x, creep.y, creep.wide + 8, creep.wide / 2 + 4).stroke({ width: 3, color: 0xffc94d });
   if (casting >= 0) {
