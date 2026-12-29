@@ -35,7 +35,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   How to make or change one: `tools/render/towers/README.md`
 - [x] A card for the creep that a player clicks on (version 0.16.0)
 - [x] The last boss keeps its ward until two spells combine (version 0.17.0)
-- [x] A colour for every player (version 0.19.0)
+- [x] A colour for every player, visible effects of dual towers on creeps, a circle of obelisks (version 0.19.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -109,6 +109,7 @@ To watch in the playtest:
 | The end shows plain damage next to gold; "best defender" goes by contribution | damage alone would hide who slowed and supported |
 | Each level of a tower is a design of its own, and level 3 a landmark | bigger copies of the same model did not show what an upgrade is worth |
 | Towers are buildings; only Water has a spirit, as part of its fountain | creatures would be mistaken for monsters |
+| Hits of dual towers move creeps only on screen, in `client/grips.ts` | throwing them for real would change the balance and the path; the health bar stays where the creep really is |
 | Effects of level 3 are left out when many shots fly at once | a full map would only be white, and slow |
 
 ## Vocabulary
@@ -131,6 +132,7 @@ Use these words in code, texts and discussions. Where players read another word,
 - **plinth**: the foot of a tower; its shape shows the level. **Muzzle**: where its shots start. **Idle effect**: what level 3 does all the time.
 - **aura tower** (support): Wellspring and Crystal. Never shoots, strengthens towers in range.
 - **splash**, **burn** (damage over time), **slow**, **weaken** (takes more damage), **stun**, **pierce** (ignores armour): what a hit can do.
+- **grip**: what a hit of a dual tower does to a creep on screen: lifted, whirled, flushed, frozen. Never changes the rules.
 - **credit / contribution**: damage a tower made possible, including its share for slows, weakening and auras. Decides the 25%.
 - **spell**: belongs to an element, has three levels bought in the **cottage** (shop), and is cast with a cooldown anywhere on the
   map. It lies on the ground for a few seconds. The ward does not weaken it.

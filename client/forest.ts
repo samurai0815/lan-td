@@ -3,7 +3,7 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
-import { forest, type Plant } from './forest-plan.ts';
+import { CIRCLE, circleAt, forest, type Plant } from './forest-plan.ts';
 import { ANIMAL_FRAMES, ANIMALS } from './sheets.ts';
 import { screenX, screenY } from './view.ts';
 
@@ -65,11 +65,13 @@ export class Forest {
       this.lights.addChild(s);
       return s;
     };
-    const shine: Partial<Record<Plant['kind'], [size: number, high: number, strength: number]>> = { toadstool: [4.4, 0.75, 0.16], mushrooms: [2.4, 0.2, 0.13], bells: [2, 0.25, 0.1], rune: [2, 0.5, 0.2] };
+    const shine: Partial<Record<Plant['kind'], [size: number, high: number, strength: number]>> = { toadstool: [4.4, 0.75, 0.16], mushrooms: [2.4, 0.2, 0.13], bells: [2, 0.25, 0.1], rune: [2, 0.5, 0.2], obelisk: [2.2, 0.75, 0.26] };
     this.glows = this.plants.filter((p) => shine[p.kind]).map((p) => {
       const [size, high, strength] = shine[p.kind]!;
       return { sprite: light(screenX(p.x, p.y), screenY(p.x, p.y) - high * p.size * HEIGHT, p.color, size * p.size), seed: p.turn, strength };
     });
+    const c = circleAt(map);
+    this.glows.push({ sprite: light(screenX(c.x, c.y), screenY(c.x, c.y), CIRCLE.color, 5), seed: 0, strength: 0.2 });
     this.fireflies = Array.from({ length: map.dim }, () => {
       const p = pick(this.plants);
       return { sprite: light(0, 0, Math.random() < 0.7 ? 0xd8ff7a : 0x8ff0ff, 0.3), x: screenX(p.x, p.y), y: screenY(p.x, p.y) - any(4, 40), seed: Math.random() * 1000 };

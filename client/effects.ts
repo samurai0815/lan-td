@@ -5,7 +5,7 @@ import type { Art } from './art.ts';
 import { CHARGE_MS, LOOKS, POWER, type Debris, type Mark, type ShotLook } from './shots.ts';
 import { CIRCLE_H, CIRCLE_W, shade } from './view.ts';
 
-interface Particle {
+export interface Particle {
   sprite: Sprite; born: number; life: number;
   x: number; y: number; vx: number; vy: number; gravity: number; scale: number; grow: number;
   /** Then x and y count from there. */
@@ -20,6 +20,7 @@ interface Particle {
   hold?: boolean;
   /** Fades in and out, and is never stronger than this. */
   faint?: number;
+  mirror?: boolean;
 }
 /** What a shot flies to. It moves on, and stays where it was when the creep dies. `lift` is the height of its middle. */
 export interface Target { x: number; y: number; lift: number }
@@ -87,6 +88,8 @@ export class Effects {
     };
   }
 
+  /** How many particles there are. */
+  get load(): number { return this.particles.length; }
   private get crowded(): boolean { return this.shots.length + this.beams.length > MANY_SHOTS || this.particles.length > MAX_TRAIL; }
 
   /** Returns when it hits. Things may be born in the future: nobody sees them before. */
@@ -446,7 +449,7 @@ export class Effects {
       p.sprite.position.set((p.on?.x ?? 0) + x, (p.on?.y ?? 0) + y);
       const size = Math.max(0, p.scale + p.grow * f), turned = (p.orbit ? 0 : p.angle ?? 0) + (p.spin ?? 0) * t;
       if (p.flat) lay(p.sprite, size, turned);
-      else { p.sprite.scale.set(size, size * (p.tall ?? 1)); if (turned) p.sprite.rotation = turned; }
+      else { p.sprite.scale.set(p.mirror ? -size : size, size * (p.tall ?? 1)); if (turned) p.sprite.rotation = turned; }
       p.sprite.alpha = p.faint ? p.faint * Math.sin(f * Math.PI) : p.hold ? Math.min(1, 4 - 4 * f) : 1 - f;
       return true;
     });
@@ -571,7 +574,7 @@ export class Effects {
     arm(wide * 0.3, b.color, 0.9, wide * 0.35);
   }
 
-  private particle(
+  particle(
     texture: Texture, x: number, y: number, vx: number, vy: number, color: number, born: number,
     life: number, scale: number, grow: number, gravity: number, on?: Target, solid = false,
   ): Particle {

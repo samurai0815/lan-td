@@ -2,10 +2,14 @@
 
 Shown on the start screen. Newest version first.
 
-## 0.19.0 (25 December 2026)
+## 0.19.0 (29 December 2026)
 - Every player has a colour: in the list, on the ground, on the minimap and around their towers. You are always gold
 - While you place a tower, all tiles where it may stand light up
 - Point at a tower to see whose it is
+- Towers with two elements do something to the monsters that you can see: a small blizzard around them, a sandstorm that
+  lifts and whirls them, a wave that washes over them, and ten more. Bosses are too heavy to be thrown around
+- Two turning circles show which tower is selected
+- The cottage has a tiled roof and an oval window, and a circle of obelisks stands on the right side of the forest
 
 ## 0.18.1 (25 December 2026)
 - With a password, the game accepts only 20 wrong tries per minute. Players who are already in the game can always come back

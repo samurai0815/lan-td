@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import {
-  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, BOSS, BOSS_POWERS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND, SWARM, WALKER, wardedAt,
+  AIR, available, beats, BLAZE_SECONDS, BOOK_COST, bookBonus, BOOKS, BOSS, BOSS_POWERS, CATACLYSM, CATACLYSM_COOLDOWN, CATACLYSM_RADIUS, CATACLYSMS, CREEPS, DIFFICULTY, EARTH, elementColor, ELEMENTS, FINAL_BOSS, FIRE, isBoss, LEVEL_DAMAGE, levelCost, NEUTRAL, PICK_WAVES, SELL_REFUND, SPLASH_LIMIT, SWARM, WALKER, wardedAt,
   SPELL_COOLDOWN, SPELL_COST, SPELLS, TARGET_MODES, TICKS_PER_SECOND, TICKS_PER_SNAPSHOT, TOWERS, waveKind, WAVES, type Book, type Difficulty, type TargetMode,
 } from '../shared/data.ts';
 import { BUILD, createMap, MAP_SIZES, positionAt, TRACK, type GameMap } from '../shared/map.ts';
@@ -9,7 +9,7 @@ import {
   type Phase,
 } from '../shared/protocol.ts';
 import { createArt, creepLift, uploadCreeps, WARD_RING } from './art.ts';
-import { Effects, MEND_MS, type Target } from './effects.ts';
+import { Effects, MEND_MS } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
   getVolume, mixSounds, play, playBoss, playDrums, playPlacing, playShot, playUpgrade, setVolume, startSound, stopBoss,
@@ -17,6 +17,7 @@ import {
 import { Powers } from './powers.ts';
 import { CREEP_LOOKS, DIRECTIONS, MUZZLE, TOWER_FRAME_MS, TOWER_FRAMES, WALK, type CreepLook } from './sheets.ts';
 import { colourOf } from './colours.ts';
+import { Grips, type Victim } from './grips.ts';
 import { diamond, Terrain } from './terrain.ts';
 import { Vortex } from './vortex.ts';
 import { Cottage } from './cottage.ts';
@@ -177,7 +178,7 @@ function welcome(m: Extract<ServerMessage, { t: 'welcome' }>): void {
   towerLights.clear();
   risen.clear();
   for (const c of corpses.splice(0)) c.sprite.destroy();
-  for (const c of creeps.values()) { c.sprite.destroy(); c.ring.destroy(); }
+  for (const c of creeps.values()) { c.sprite.destroy(); c.ring.destroy(); grips.drop(c); }
   creeps.clear();
   m.towers.forEach(setTower);
   for (const l of names.removeChildren()) l.destroy();
@@ -255,8 +256,8 @@ function drawOwners(): void {
   ownersShown = content;
   owners.clear();
   for (const [x, y, color] of edges) {
-    diamond(owners, x, y, 1).fill({ color, alpha: 0.6 }).stroke({ width: 8, color: 0x0b0e13, alpha: 0.5 });
-    diamond(owners, x, y, 1).stroke({ width: 4.5, color });
+    diamond(owners, x, y, 1).fill({ color, alpha: 0.45 }).stroke({ width: 3.5, color: 0x0b0e13, alpha: 0.4 });
+    diamond(owners, x, y, 1).stroke({ width: 2, color });
   }
 }
 
@@ -969,9 +970,11 @@ function shake(length: number, delay = 0): void {
   shakeUntil = shakeFrom + length;
   forest.startle(performance.now());
 }
-interface ShownCreep extends Target { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; /** Its ward and how far that reaches to each side, in pixels. */ ring: Sprite; wide: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
+interface ShownCreep extends Victim { sprite: Sprite; look: CreepLook; kind: number; element: number; dist: number; direction: number; /** Its ward and how far that reaches to each side, in pixels. */ ring: Sprite; wide: number; warded: boolean; wardAt: number; burnsUntil: number; name?: Text;
   /** Tiles per millisecond, to walk on until the deadly shot arrives. */
   speed: number; hitAt: number;
+  /** Colour from the tower that holds it. */
+  tint?: number;
 }
 /** Creeps that are falling over. */
 const corpses: { sprite: Sprite; frames: Texture[]; born: number; slower: number }[] = [];
@@ -1007,6 +1010,7 @@ function animate(now: number): void {
   }
 }
 const creeps = new Map<number, ShownCreep>();
+const grips = new Grips(effects, art);
 const onScreen = (x: number, y: number): boolean => {
   const px = world.x + x * world.scale.x, py = world.y + y * world.scale.y;
   return px > 0 && py > 0 && px < app.screen.width && py < app.screen.height;
@@ -1023,7 +1027,12 @@ function walkTo(m: GameMap, id: number, c: ShownCreep, dist: number): void {
   [c.x, c.y] = [screenX(pos.x, pos.y), screenY(pos.x, pos.y)];
   s.position.set(c.x, c.y);
   s.zIndex = pos.x + pos.y;
-  s.texture = art.walk[kind][element][c.direction][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
+  const held = grips.move(c, performance.now(), onScreen(c.x, c.y));
+  s.rotation = held?.lean ?? 0;
+  s.scale.set(held?.wide ?? 1, held?.tall ?? 1);
+  if (held) s.position.set(c.x + held.x, c.y - held.up);
+  c.tint = held?.tint;
+  s.texture = art.walk[kind][element][(c.direction + (held?.spin ?? 0)) % 4][Math.floor(((dist / look.stride + id * 0.37) % 1) * WALK)];
 }
 
 /** Creeps fade in and out over this many tiles at the gates. */
@@ -1043,6 +1052,7 @@ function drawCreeps(m: GameMap, now: number): void {
 
   healthBars.clear();
   powers.begin(!!state?.cottage);
+  grips.begin(now);
   for (let i = 0; i < to.count; i++) {
     const id = to.id[i], j = from.index.get(id), kind = to.kind[i], element = to.element[i];
     const banished = j !== undefined && to.dist[i] < from.dist[j] - 1; // back at the entrance, without flying there
@@ -1053,7 +1063,7 @@ function drawCreeps(m: GameMap, now: number): void {
       const ring = new Sprite(art.ward);
       ring.anchor.set(0.5);
       wards.addChild(ring);
-      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind, element), look, sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, ring, wide: look.tall * (look.long ? 0.62 : 0.4) + 6, warded: !!to.warded[i], wardAt: -Infinity, burnsUntil: 0 };
+      c = { x: 0, y: 0, speed: 0, hitAt: 0, lift: creepLift(kind, element), look, tall: look.tall, heavy: isBoss(kind), sprite: stand(art.walk[kind][element][0][0]), kind, element, dist, direction: 0, ring, wide: look.tall * (look.long ? 0.62 : 0.4) + 6, warded: !!to.warded[i], wardAt: -Infinity, burnsUntil: 0 };
       if (showcase) c.sprite.addChild(c.name = nameTag(creepName(kind, element), 0, 9, 9));
       creeps.set(id, c);
       if (dist < 1.5) throughGate(gates.entrance, c, now);
@@ -1084,7 +1094,7 @@ function drawCreeps(m: GameMap, now: number): void {
     c.ring.scale.set((c.wide / WARD_RING) * swell);
     if (spells.ignites(id, s.x, s.y, now)) c.burnsUntil = now + BLAZE_SECONDS * 1000;
     if (now < c.burnsUntil && Math.random() < 0.35) effects.flame(s.x, s.y - c.lift, 0.45 + CREEPS[kind].radius * 0.6, now);
-    s.tint = now < c.burnsUntil ? 0xffb070 : to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff;
+    s.tint = c.tint ?? (now < c.burnsUntil ? 0xffb070 : to.weakened[i] ? 0xffb0b0 : to.slowed[i] ? 0xa8c8ff : 0xffffff);
     if (c.dist < m.centre && dist >= m.centre) { // the vortex takes the ward
       effects.ring(x, ground, 0.9, 0xcdb8ff, now, 350);
       vortex.pulse();
@@ -1111,7 +1121,13 @@ function drawCreeps(m: GameMap, now: number): void {
       if (!onScreen(x, y) && !onScreen(c.sprite.x, c.sprite.y)) continue;
       const hitAt = effects.shoot(t.kind, t.level, x, y, c, now), splash = TOWERS[t.kind].splash ?? 0;
       c.hitAt = Math.max(c.hitAt, hitAt);
-      if (splash) for (const near of creeps.values()) if (Math.abs(near.dist - c.dist) <= splash) near.hitAt = Math.max(near.hitAt, hitAt);
+      const fromLeft = x < c.x;
+      grips.hit(c, t.kind, t.level, hitAt, fromLeft);
+      let left = SPLASH_LIMIT - 1;
+      if (splash) for (const near of creeps.values()) if (Math.abs(near.dist - c.dist) <= splash) {
+        near.hitAt = Math.max(near.hitAt, hitAt);
+        if (near !== c && left-- > 0) grips.hit(near, t.kind, t.level, hitAt, fromLeft);
+      }
       if (world.scale.x > 0.6 && !showcase) playShot(t.kind, t.level, side(x));
     }
   }
@@ -1130,13 +1146,14 @@ function drawCreeps(m: GameMap, now: number): void {
       powers.dies(c, now);
       if (boss && !showcase) shake(c.kind === FINAL_BOSS ? 2200 : 900, 900); // when it hits the ground
       const frames = art.death[c.kind][c.element][c.direction], sprite = stand(frames[0]);
-      sprite.position.copyFrom(c.sprite.position);
+      sprite.position.set(c.x, c.y);
       sprite.zIndex = c.sprite.zIndex;
       corpses.push({ sprite, frames, born: now, slower: c.kind === FINAL_BOSS ? 4 : isBoss(c.kind) ? 2 : 1 });
     }
     if (c.dist >= end) throughGate(gates.exit, c, now);
     c.sprite.destroy({ children: true });
     c.ring.destroy();
+    grips.drop(c);
     creeps.delete(id);
   }
   drawnAt = now;
@@ -1144,6 +1161,16 @@ function drawCreeps(m: GameMap, now: number): void {
 
 function rangeRing(x: number, y: number, range: number, color: number): void {
   marks.ellipse(screenX(x, y), screenY(x, y), range * CIRCLE_W, range * CIRCLE_H).fill({ color, alpha: 0.06 }).stroke({ width: 2, color, alpha: 0.8 });
+}
+
+/** Two circles around the foot of the selected tower, with marks between them that turn. */
+function markSelected(t: TowerView): void {
+  const x = screenX(t.x, t.y), y = screenY(t.x, t.y), now = performance.now(), r = 0.86 + 0.02 * Math.sin(now / 300);
+  const at = (a: number, far: number): [number, number] => [x + Math.cos(a) * far * CIRCLE_W, y + Math.sin(a) * far * CIRCLE_H];
+  marks.ellipse(x, y, r * CIRCLE_W, r * CIRCLE_H).fill({ color: 0xffd479, alpha: 0.16 }).stroke({ width: 2.2, color: 0xffd479 });
+  marks.ellipse(x, y, (r - 0.16) * CIRCLE_W, (r - 0.16) * CIRCLE_H).stroke({ width: 1.2, color: 0xffd479, alpha: 0.8 });
+  for (let i = 0; i < 12; i++) { const a = now / 1800 + (i / 12) * Math.PI * 2; marks.moveTo(...at(a, r - 0.14)).lineTo(...at(a + (i % 3 ? 0 : 0.14), r - 0.02)); }
+  marks.stroke({ width: 1.6, color: 0xffeebb });
 }
 
 /** Tells that a click would make a combination, and its name if the player has seen it before. */
@@ -1187,6 +1214,7 @@ function drawCursor(m: GameMap): void {
     return;
   }
   const t = towers.get(selected);
+  if (t) markSelected(t);
   if (t) rangeRing(t.x, t.y, TOWERS[t.kind].range + bookOf(t.owner, 'range'), 0xffd479);
   if (building < 0 || !hover || !state) return;
   const { x, y } = hover, i = y * m.dim + x;

@@ -121,6 +121,12 @@ const PAINT = {
       g.moveTo(x - wide, y).quadraticCurveTo(x, y + 9 * f + 3, x + wide, y - 1).stroke({ width: 1.8, color: 0x808080, alpha: 0.5 });
     }
   },
+  /** A wave that breaks to the right; it stands on y = 28. */
+  surf(g: Graphics) {
+    g.moveTo(-31, 28).quadraticCurveTo(-20, 18, -14, -2).quadraticCurveTo(-7, -28, 12, -27).quadraticCurveTo(27, -25, 28, -9).quadraticCurveTo(20, -18, 11, -13).quadraticCurveTo(2, -7, 8, 9).quadraticCurveTo(13, 22, 31, 28).closePath().fill(0xb0b0b0);
+    g.moveTo(-20, 26).quadraticCurveTo(-9, 12, -6, -4).quadraticCurveTo(-2, -20, 12, -20).quadraticCurveTo(-1, -10, 1, 5).quadraticCurveTo(3, 18, 12, 26).closePath().fill(0x808080);
+    for (const [x, y, r] of [[-9, -17, 3.4], [-2, -24, 4.4], [7, -27, 5], [16, -26, 5], [24, -20, 4.6], [28, -11, 3.8], [22, -9, 2.4], [27, -2, 2], [-24, 25, 4], [-12, 27, 4.4], [2, 27, 4.6], [16, 26, 4.2], [26, 27, 3.4]]) g.circle(x, y, r).fill(0xffffff);
+  },
   /** Electricity that crawls over something. */
   arcs(g: Graphics) {
     for (const [width, alpha] of [[3.6, 0.3], [1.3, 1]]) {

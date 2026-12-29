@@ -2,15 +2,64 @@
 import * as THREE from 'three';
 import { COTTAGE } from '../../client/sheets.ts';
 import { ball, drum, glow, matte, part, TURN } from './parts.ts';
-import { rough } from './studio.ts';
+import { Copies, flat, vary } from './copies.ts';
+import { dice, rough } from './studio.ts';
 
 const PLASTER = matte(0xe6cf9f), BEAM = matte(0x5f3a22), ROOF = matte(0x6d45b8), ROOF_DARK = matte(0x533292), STONE = matte(0x8d93a6), LIGHT = glow(0xffd466), GOLD = matte(0xf0b740, { metalness: 0.4, roughness: 0.35 });
 
-/** A roof with hollow sides, like an old hat; `half` is half its width and `deep` its length along x. */
+/** The hollow sides of the roof, from the ridge down: like an old hat. */
+const slope = (half: number, high: number, side: 1 | -1): THREE.QuadraticBezierCurve =>
+  new THREE.QuadraticBezierCurve(new THREE.Vector2(0.06, high), new THREE.Vector2(side * half * (side > 0 ? 0.42 : 0.36), high * (side > 0 ? 0.26 : 0.3)), new THREE.Vector2(side * half, 0));
+/** `half` is half its width and `deep` its length along x. */
 function roof(half: number, high: number, deep: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(-half, 0).quadraticCurveTo(-half * 0.36, high * 0.3, 0.06, high).quadraticCurveTo(half * 0.42, high * 0.26, half, 0).quadraticCurveTo(0, 0.13, -half, 0);
+  const s = new THREE.Shape(), [left, right] = [slope(half, high, -1), slope(half, high, 1)];
+  s.moveTo(-half, 0).quadraticCurveTo(left.v1.x, left.v1.y, 0.06, high).quadraticCurveTo(right.v1.x, right.v1.y, half, 0).quadraticCurveTo(0, 0.13, -half, 0);
   return new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, steps: 5, curveSegments: 7 }).translate(0, 0, -deep / 2).rotateY(TURN / 4);
+}
+/** Rows of round tiles that overlap, each a little different, and a ridge of half pipes. */
+function tiles(half: number, high: number, deep: number): THREE.Object3D {
+  const g = new THREE.Group(), r = dice(5), wide = 0.165, s = new THREE.Shape();
+  s.moveTo(-wide / 2, 0.06).lineTo(-wide / 2, -0.1).quadraticCurveTo(-wide / 2, -0.17, 0, -0.18).quadraticCurveTo(wide / 2, -0.17, wide / 2, -0.1).lineTo(wide / 2, 0.06);
+  const one = new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 4 });
+  const all = new Copies(one, flat()), x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), at = new THREE.Matrix4();
+  for (const side of [-1, 1] as const) {
+    const curve = slope(half, high, side), rows = Math.round(curve.getLength() / 0.125);
+    for (let row = 0; row < rows; row++) {
+      const f = (row + 0.45) / rows, p = curve.getPointAt(f), t = curve.getTangentAt(f), count = Math.floor(deep / wide);
+      // The roof runs along x, and its left side looks to +z.
+      up.set(0, -t.y, t.x);
+      x.set(-side, 0, 0);
+      out.crossVectors(x, up);
+      if (out.y < 0) { x.negate(); out.negate(); }
+      for (let i = 0; i <= count; i++) {
+        const along = (i - count / 2 + (row % 2) / 2 - 0.25) * wide;
+        at.makeBasis(x, up, out).setPosition(along + (r() - 0.5) * 0.012, p.y + out.y * 0.035 + (r() - 0.5) * 0.01, -p.x + out.z * 0.035);
+        at.multiply(new THREE.Matrix4().makeRotationX(0.13).multiply(new THREE.Matrix4().makeRotationZ((r() - 0.5) * 0.1)));
+        const c = vary(r() < 0.16 ? 0x8a5fd6 : r() < 0.3 ? 0x573596 : 0x6d45b8, 0.09, r);
+        if (r() < 0.05) c.set(0x5f8a4a); // moss
+        all.put(at.clone(), c);
+      }
+    }
+  }
+  g.add(all.mesh());
+  for (let i = 0; i < 9; i++) part(g, new THREE.CylinderGeometry(0.075, 0.085, 0.19, 8).rotateZ(TURN / 4), i % 2 ? ROOF_DARK : ROOF, (i - 4) * (deep / 8.6), high + 0.05, -0.06).rotation.z = i % 2 ? 0.05 : -0.05;
+  return g;
+}
+/** The wall below the roof, with an oval window. It looks to +x. */
+function gable(g: THREE.Object3D, half: number, high: number, x: number, [wx, wh, wz]: readonly number[]): void {
+  const s = new THREE.Shape(), k = 0.8, [left, right] = [slope(half * k, high * k, -1), slope(half * k, high * k, 1)];
+  s.moveTo(-half * k, 0.03).quadraticCurveTo(left.v1.x, left.v1.y, 0.05, high * k).quadraticCurveTo(right.v1.x, right.v1.y, half * k, 0.03);
+  part(g, new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 7 }).rotateY(TURN / 4), PLASTER, x, 1.04, 0);
+  // Boards along the edge of the roof
+  for (const side of [-1, 1] as const) {
+    const line = slope(half * 0.97, high * 0.97, side), curve = new THREE.CatmullRomCurve3(line.getSpacedPoints(8).map((p) => new THREE.Vector3(x + 0.03, 1.0 + p.y, -p.x)));
+    part(g, rough(new THREE.TubeGeometry(curve, 12, 0.05, 5), 0.008), BEAM);
+  }
+  const oval = (r: number, m: THREE.Material, out: number) => part(g, new THREE.CylinderGeometry(r, r, 0.03, 24).rotateZ(TURN / 4).scale(1, 1.42, 1), m, wx + out, wh, wz);
+  oval(0.16, LIGHT, 0);
+  part(g, new THREE.TorusGeometry(0.168, 0.032, 7, 26).rotateY(TURN / 4).scale(1, 1.42, 1), BEAM, wx + 0.02, wh, wz);
+  part(g, new THREE.BoxGeometry(0.045, 0.44, 0.026), BEAM, wx + 0.02, wh, wz);
+  part(g, new THREE.BoxGeometry(0.045, 0.026, 0.31), BEAM, wx + 0.02, wh, wz);
 }
 function window(g: THREE.Object3D, [x, h, z]: readonly number[], w: number, tall: number, side: boolean): void {
   const pane = part(g, new THREE.BoxGeometry(0.05, tall, w), LIGHT, x, h, z), frame = new THREE.Group();
@@ -98,9 +147,12 @@ export function cottage(): THREE.Object3D {
   }
   part(g, new THREE.BoxGeometry(0.07, 0.07, 0.6), BEAM, 0.575, 0.66, -0.5).rotation.x = 0.9;
 
-  // Roof with a ridge that points to the track, and its shingles
+  // Roof with a ridge that points to the track, its tiles, and an oval window in the gable
   part(g, rough(roof(1.06, 1.34, 1.36), 0.035), ROOF, 0, 1.0).rotation.x = 0.03;
-  for (let i = 0; i < 4; i++) part(g, new THREE.BoxGeometry(1.42, 0.045, 0.06), ROOF_DARK, 0, 1.13 + i * 0.2 + i * i * 0.025, 0.84 - i * 0.2 + i * i * 0.012).rotation.x = 0.7;
+  const cover = tiles(1.09, 1.36, 1.44);
+  cover.position.y = 1.0;
+  g.add(cover);
+  gable(g, 1.06, 1.34, 0.735, COTTAGE.windows[3]);
 
   // Turret with a bent hat
   const turret = new THREE.Group();

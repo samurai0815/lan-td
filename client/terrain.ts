@@ -83,8 +83,8 @@ export class Terrain {
       }
     }
     // Last, so that no neighbouring tile covers them.
-    for (const { line: [x1, y1, x2, y2] } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 7, color: 0x0b0e13, alpha: 0.3, cap: 'round' });
-    for (const { line: [x1, y1, x2, y2], color } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color, cap: 'round' });
+    for (const { line: [x1, y1, x2, y2] } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 4, color: 0x0b0e13, alpha: 0.3, cap: 'round' });
+    for (const { line: [x1, y1, x2, y2], color } of borders) g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2.3, color, cap: 'round' });
     for (let i = 0; i < map.cellX.length; i++) {
       mini.fillStyle = css(i <= map.centre ? WAY_IN : WAY_OUT);
       mini.fillRect(map.cellX[i], map.cellY[i], 1, 1);

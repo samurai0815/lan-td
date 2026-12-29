@@ -4,7 +4,7 @@ import { seeded } from '../shared/random.ts';
 
 /** Tiles of forest behind the map. */
 export const FOREST_DEPTH = 3;
-export type PlantKind = 'pine' | 'ancient' | 'birch' | 'willow' | 'toadstool' | 'hollow' | 'fern' | 'bells' | 'mushrooms' | 'rock' | 'log' | 'rune' | 'bush';
+export type PlantKind = 'pine' | 'ancient' | 'birch' | 'willow' | 'toadstool' | 'hollow' | 'fern' | 'bells' | 'mushrooms' | 'rock' | 'log' | 'rune' | 'bush' | 'obelisk';
 export interface Plant { kind: PlantKind; x: number; y: number; size: number; turn: number; color: number }
 
 /** A stretch of forest with its own character. */
@@ -18,6 +18,10 @@ const GROVES: Grove[] = [
   { trees: ['birch', 'birch', 'willow', 'pine'], low: ['fern', 'bells', 'rock', 'fern', 'bush', 'fern', 'rune'], leaves: [0x74b862, 0x58a878, 0xa8bc4e], glow: [0xffe27a, 0x9affc8] },
 ];
 const LENGTH = 7; // tiles of one grove
+
+/** A circle of obelisks in a clearing, on the right side of the forest. */
+export const CIRCLE = { radius: 1.15, stones: 7, color: 0x6fe6ff };
+export const circleAt = (map: GameMap): { x: number; y: number } => ({ x: Math.round(map.dim * 0.52) + 0.5, y: -1.05 });
 
 export function forest(map: GameMap): Plant[] {
   const r = seeded(29), edge = map.dim - 2, plants: Plant[] = [], pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
@@ -63,5 +67,15 @@ export function forest(map: GameMap): Plant[] {
       }
     }
   }
-  return plants;
+  // Last, so that the rest of the forest does not depend on it.
+  const c = circleAt(map), free = plants.filter((p) => {
+    const dx = p.x - c.x, dy = p.y - c.y, far = Math.hypot(dx, dy), low = p.kind === 'fern' || p.kind === 'bells' || p.kind === 'mushrooms';
+    if (far < CIRCLE.radius + (low ? 0.3 : 0.75)) return false;
+    return low || !(dx + dy > 0 && Math.abs(dx - dy) < 2.6); // a tree there would hide the circle
+  });
+  for (let i = 0; i < CIRCLE.stones; i++) {
+    const a = ((i + 0.5) / CIRCLE.stones) * Math.PI * 2;
+    free.push({ kind: 'obelisk', x: c.x + Math.cos(a) * CIRCLE.radius, y: c.y + Math.sin(a) * CIRCLE.radius, size: [1, 0.86, 1.08, 0.94, 0.55, 1.04, 0.9][i % 7], turn: i, color: CIRCLE.color });
+  }
+  return free;
 }
