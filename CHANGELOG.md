@@ -2,6 +2,11 @@
 
 Shown on the start screen. Newest version first.
 
+## 0.20.0 (29 December 2026)
+- Two styles of graphics to choose from on the start screen: Everglow is the bright one that you know, Gravemoor is dark,
+  with bare trees and gravestones under a blood-red moon, spiders, ember hounds and bats in the forest,
+  an entrance that leads straight to hell and lava in the cliffs. Everyone chooses for themselves, and the browser remembers it
+
 ## 0.19.0 (29 December 2026)
 - Every player has a colour: in the list, on the ground, on the minimap and around their towers. You are always gold
 - While you place a tower, all tiles where it may stand light up

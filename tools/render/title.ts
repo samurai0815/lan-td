@@ -12,9 +12,24 @@ import { creature } from './figures.ts';
 import { island } from './ground.ts';
 import { towards } from './parts.ts';
 import { runeStone } from './objects.ts';
+import { style } from './style.ts';
 import { tower } from './towers/index.ts';
 
 const W = 2560, H = 1440;
+
+/** Where the moon stands: behind the forest, to the right of the portal. */
+const MOON = '-0.60, 0.10, -1.0';
+
+/** Dark style: storm clouds lit by a blood-red moon, and a dull green glow behind the forest. */
+const STORM = `
+        vec3 toMoon = normalize(vec3(${MOON}));
+        float off = acos(clamp(dot(d, toMoon), -1.0, 1.0)), heavy = noise(d * vec3(3.0, 8.0, 3.0) + 4.0) * 0.55 + noise(d * vec3(7.0, 18.0, 7.0)) * 0.3 + noise(d * vec3(17.0, 40.0, 17.0)) * 0.15;
+        c = mix(vec3(0.075, 0.105, 0.085), vec3(0.018, 0.024, 0.036), smoothstep(0.0, 0.35, up));
+        float disc = 1.0 - smoothstep(0.079, 0.082, off), spots = noise(d * 38.0) * 0.6 + noise(d * 80.0) * 0.4;
+        c = mix(c, mix(vec3(0.80, 0.13, 0.06), vec3(0.34, 0.035, 0.025), smoothstep(0.35, 0.65, spots)), disc);
+        c += vec3(0.55, 0.06, 0.03) * exp(-off * 7.0) * (0.5 + 0.8 * heavy);
+        float veil = smoothstep(0.46, 0.68, heavy);
+        c = mix(c, mix(vec3(0.030, 0.034, 0.044), vec3(0.20, 0.045, 0.035), exp(-off * 4.5)), veil * 0.88);`;
 
 /** Dusk with stars, brighter towards the horizon. */
 function sky(): THREE.Mesh {
@@ -34,6 +49,7 @@ function sky(): THREE.Mesh {
         vec3 cell = floor(d * 190.0);
         float s = hash(cell);
         c += vec3(0.8, 0.85, 1.0) * step(0.9975, s) * smoothstep(0.6, 0.0, length(fract(d * 190.0) - 0.5)) * smoothstep(0.05, 0.3, up) * 1.6;
+        ${style.dark ? STORM : ''}
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
@@ -49,9 +65,10 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     if (o instanceof THREE.Group && x + z > 0.4 && Math.hypot(x, z) > 0.1) scene.remove(o);
   }
   scene.add(sky());
-  scene.fog = new THREE.FogExp2(0x4a2058, 0.022);
-  scene.add(new THREE.HemisphereLight(0x8f86ff, 0x4a3050, 1.5));
-  const sun = new THREE.DirectionalLight(0xffa868, 3.4);
+  const { dark } = style;
+  scene.fog = dark ? new THREE.FogExp2(0x1c2824, 0.036) : new THREE.FogExp2(0x4a2058, 0.022);
+  scene.add(dark ? new THREE.HemisphereLight(0x7088a0, 0x2a1c1a, 0.95) : new THREE.HemisphereLight(0x8f86ff, 0x4a3050, 1.5));
+  const sun = dark ? new THREE.DirectionalLight(0xbccbe6, 2.1) : new THREE.DirectionalLight(0xffa868, 3.4);
   sun.position.copy(at(-16, 5, 11));
   sun.target.position.copy(at(0, 0));
   sun.castShadow = true;
@@ -59,7 +76,7 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.1, far: 60 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  const back = new THREE.DirectionalLight(0x7a7cff, 1.8);
+  const back = dark ? new THREE.DirectionalLight(0xff5038, 2.6) : new THREE.DirectionalLight(0x7a7cff, 1.8);
   back.position.copy(at(10, -14, 9));
   back.target.position.copy(at(0, 0));
   scene.add(sun, sun.target, back, back.target);
@@ -86,12 +103,20 @@ export async function titlePicture(renderer: THREE.WebGLRenderer): Promise<strin
     scene.add(c.object);
   }
 
-  for (const [kind, right, near, turn, step] of [['fawn', 5.9, -4.4, 0.6, 0], ['fox', 4.4, -3.3, -0.5, 0.3], ['hare', -2.6, -3.6, 0.3, 0]] as const) {
+  const animals = dark ? [['fawn', 5.6, -2.6, -0.5, 0], ['fox', 5.0, 0.4, -0.7, 0.3], ['hare', -3.7, -1.0, 0.5, 0.2]] as const : [['fawn', 5.9, -4.4, 0.6, 0], ['fox', 4.4, -3.3, -0.5, 0.3], ['hare', -2.6, -3.6, 0.3, 0]] as const;
+  for (const [kind, right, near, turn, step] of animals) {
     const a = animal(kind, step);
     a.position.copy(at(right, near));
     a.rotation.y = Math.PI / 4 + turn;
     a.scale.multiplyScalar(1.25);
     scene.add(a);
+  }
+  if (dark) for (const [right, high, size, turn, step] of [[4.0, 3.55, 0.95, 0.7, 0.2], [4.7, 4.3, 0.7, 0.9, 0.5], [2.9, 3.9, 0.6, 0.5, 0.05], [5.9, 5.0, 0.55, 1.1, 0.3], [-3.4, 4.6, 0.8, -0.6, 0.25], [-6.6, 4.4, 0.6, -0.9, 0.6]]) { // bats, most of them in front of the moon
+    const bat = animal('bird', step);
+    bat.position.copy(at(right, -5, high));
+    bat.rotation.y = Math.PI / 4 + turn;
+    bat.scale.multiplyScalar(size);
+    scene.add(bat);
   }
   // Lamps in front of the cottage and in the forest
   for (const [right, near, high, color, power] of [[-5.0, -5.0, 1.8, 0xffb060, 8], [-9.5, -3.2, 1.2, 0x6fe0d0, 4], [3.6, -6, 1.6, 0x5fe8d8, 8], [7.2, -4.6, 1.4, 0xff7fd0, 9], [10, -4.5, 1.8, 0x7fb8ff, 9], [-2.6, -6.6, 1.8, 0x8fe08a, 7]]) {

@@ -52,6 +52,7 @@ Its changelog is `CHANGELOG.md`; every version needs an entry there.
 - `server/main.ts`: lobby, network and clock
 - `tools/render/`: 3D scenes and models that `npm run bake` turns into the pictures in `client/assets`
   (needs Chrome; `npm run bake -- creep-1` renders only the matching ones; after a change to creeps also `icons-creeps`).
+  After every change to models also `npm run bake -- --dark ...`: the dark style has its own pictures in `client/assets/dark`.
   The game itself needs only the pictures.
   Towers, bosses and landscape are built in code; the other monsters are CC0 models by Kay Lousberg (KayKit)
   and Quaternius, see `tools/render/models/README.md`.

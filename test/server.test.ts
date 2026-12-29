@@ -74,7 +74,7 @@ test('a password keeps strangers out', async () => {
 });
 
 test('browsers download a file only once', async () => {
-  for (const path of ['', 'main.js', 'assets/title.webp']) {
+  for (const path of ['', 'main.js', 'assets/title.webp', 'assets/dark/title.webp']) {
     const url = `http://localhost:${PORT}/${path}`, first = await fetch(url), etag = first.headers.get('etag')!;
     assert.equal(first.status, 200);
     assert.ok((await first.arrayBuffer()).byteLength > 0);

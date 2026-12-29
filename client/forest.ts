@@ -5,6 +5,7 @@ import type { GameMap } from '../shared/map.ts';
 import type { Art } from './art.ts';
 import { CIRCLE, circleAt, forest, type Plant } from './forest-plan.ts';
 import { ANIMAL_FRAMES, ANIMALS } from './sheets.ts';
+import { isDark } from './style.ts';
 import { screenX, screenY } from './view.ts';
 
 /** Screen pixels per tile of height, for things in the rendered pictures. */
@@ -12,6 +13,8 @@ const HEIGHT = 32 * Math.SQRT2 * Math.cos(Math.PI / 6);
 const [HARE, FOX, FAWN, OWL, BIRD] = ANIMALS.keys();
 /** Tiles per second, tiles per loop of the animation, and the seconds between rests. */
 const GAIT = { [HARE]: { speed: 1.5, stride: 0.62, moves: 1.2, rests: 2.2 }, [FOX]: { speed: 1.1, stride: 0.75, moves: 4, rests: 1.6 }, [FAWN]: { speed: 0.65, stride: 0.8, moves: 5, rests: 4.5 } };
+/** Butterflies of the bright style are little bats in the dark one. */
+const BAT = 0x75628a;
 const FEATHERS = [0x7fc8ff, 0xffc36a, 0xff8f8f, 0xf4f4ff, 0x9fe88a];
 const WINGS = [0xffd24a, 0x7fd8ff, 0xff9ad0, 0xc9a2ff, 0xffffff];
 /** The free strip between the plants and the track. */
@@ -19,8 +22,8 @@ const STRIP = 1.28;
 
 interface Animal { sprite: Sprite; kind: number; /** Which of the two sides at the back, and how far along it. */ side: 0 | 1; at: number; way: 1 | -1; walked: number; moving: boolean; changeAt: number; leavesAt: number; visible: number; scared: boolean }
 interface Bird { sprite: Sprite; shadow: Sprite; from: [number, number]; to: [number, number]; high: number; born: number; life: number; beat: number }
-interface Butterfly { wings: Container; x: number; y: number; seed: number }
-interface Glow { sprite: Sprite; seed: number; strength: number }
+interface Butterfly { wings: Container; tint: number; dark: boolean; x: number; y: number; seed: number }
+interface Glow { sprite: Sprite; seed: number; strength: number; /** Only in the dark style. */ dark?: boolean }
 
 const any = (from: number, to: number): number => from + Math.random() * (to - from);
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -72,6 +75,10 @@ export class Forest {
     });
     const c = circleAt(map);
     this.glows.push({ sprite: light(screenX(c.x, c.y), screenY(c.x, c.y), CIRCLE.color, 5), seed: 0, strength: 0.2 });
+    // The lava in the cliffs breathes slowly
+    for (let a = 0; a < map.dim - 1; a += 2.3) for (const [x, y] of [[a, map.dim - 1.6], [map.dim - 1.6, a]]) {
+      this.glows.push({ sprite: light(screenX(x, y), screenY(x, y) + 1.75 * HEIGHT, 0xff3c08, 4.2), seed: a * 0.7 + (x > y ? 2 : 0), strength: 0.13, dark: true });
+    }
     this.fireflies = Array.from({ length: map.dim }, () => {
       const p = pick(this.plants);
       return { sprite: light(0, 0, Math.random() < 0.7 ? 0xd8ff7a : 0x8ff0ff, 0.3), x: screenX(p.x, p.y), y: screenY(p.x, p.y) - any(4, 40), seed: Math.random() * 1000 };
@@ -85,7 +92,7 @@ export class Forest {
       return { sprite, seed: p.turn * 100, direction };
     });
     this.eyes = hollows.map((p) => {
-      const both = new Graphics().ellipse(-2.6, 0, 1.5, 2).ellipse(2.6, 0, 1.5, 2).fill(0xffe25a);
+      const both = new Graphics().ellipse(-2.6, 0, 1.5, 2).ellipse(2.6, 0, 1.5, 2).fill(0xffffff);
       both.position.set(screenX(p.x, p.y), screenY(p.x + 0.17 * p.size, p.y + 0.17 * p.size) - 0.66 * p.size * HEIGHT);
       both.zIndex = p.x + p.y + 0.4;
       this.things.addChild(both);
@@ -105,7 +112,7 @@ export class Forest {
       for (const side of [-1, 1]) { const w = new Sprite(this.art.wing); w.anchor.set(0, 0.5); w.scale.x = side; w.tint = tint; wings.addChild(w); }
       wings.zIndex = p.x + p.y + 1;
       this.things.addChild(wings);
-      return { wings, x: screenX(p.x, p.y), y: screenY(p.x, p.y) - 18, seed: Math.random() * 1000 };
+      return { wings, tint, dark: false, x: screenX(p.x, p.y), y: screenY(p.x, p.y) - 18, seed: Math.random() * 1000 };
     });
   }
 
@@ -120,7 +127,7 @@ export class Forest {
     if (!this.map) return;
     const seconds = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    for (const { sprite, seed, strength } of this.glows) sprite.alpha = strength * (0.75 + 0.25 * Math.sin(now / 900 + seed * 3));
+    for (const { sprite, seed, strength, dark } of this.glows) sprite.alpha = dark ? (isDark() ? strength * (0.6 + 0.4 * Math.sin(now / 1700 + seed * 3)) : 0) : strength * (0.75 + 0.25 * Math.sin(now / 900 + seed * 3));
     for (const { sprite, x, y, seed } of this.fireflies) {
       const t = now / 1000 + seed;
       sprite.position.set(x + 34 * Math.sin(t * 0.31) + 12 * Math.sin(t * 0.83), y + 16 * Math.sin(t * 0.43 + 1) + 7 * Math.sin(t * 1.1));
@@ -128,6 +135,7 @@ export class Forest {
     }
     for (const { both, seed } of this.eyes) {
       const t = now / 1000 + seed, open = Math.sin(t * 0.37) > 0.1;
+      both.tint = isDark() ? 0xff3a1e : 0xffe25a;
       both.alpha = open ? 0.95 : 0;
       both.scale.y = t % 3.1 < 0.13 ? 0.1 : 1; // blinks
     }
@@ -135,10 +143,21 @@ export class Forest {
       const t = now / 1000 + seed, look = Math.floor(t / 1.7) % 6;
       sprite.texture = this.art.animals[OWL][direction][t % 4.3 < 0.16 ? 1 : [0, 0, 3, 0, 6, 0][look]];
     }
-    for (const { wings, x, y, seed } of this.butterflies) {
-      const t = now / 1000 + seed;
+    for (const b of this.butterflies) {
+      const { wings, x, y, seed } = b, t = now / 1000 + seed;
+      if (b.dark !== isDark()) { // the player changed the style
+        b.dark = isDark();
+        for (const w of wings.children as Sprite[]) { w.texture = b.dark ? this.art.batWing : this.art.wing; w.tint = b.dark ? BAT : b.tint; }
+      }
+      if (b.dark) { // hunts in quick turns above the bushes
+        wings.position.set(x + 58 * Math.sin(t * 0.9) + 20 * Math.sin(t * 2.9), y - 26 + 20 * Math.sin(t * 1.3) + 9 * Math.sin(t * 4.3));
+        wings.rotation = 0.3 * Math.sin(t * 2.9);
+        wings.scale.set(0.35 + 0.65 * Math.abs(Math.sin(t * 13)), 1);
+        continue;
+      }
       wings.position.set(x + 40 * Math.sin(t * 0.42) + 9 * Math.sin(t * 2.3), y + 13 * Math.sin(t * 0.61) + 6 * Math.sin(t * 3.1));
       wings.rotation = 0.35 * Math.sin(t * 0.9);
+      wings.scale.y = 1;
       wings.scale.x = 0.25 + 0.75 * Math.abs(Math.sin(t * 9));
     }
     for (const a of this.animals) this.move(a, now, seconds);
@@ -157,7 +176,7 @@ export class Forest {
       b.shadow.alpha = 0.22 * Math.min(1, f * 12, (1 - f) * 12);
       b.sprite.position.set(x, y - high + 4 * Math.sin(now / 260 + b.beat));
       b.sprite.alpha = Math.min(1, f * 12, (1 - f) * 12);
-      const gliding = (now / 1000 + b.beat) % 2.6 < 0.7;
+      const gliding = !isDark() && (now / 1000 + b.beat) % 2.6 < 0.7; // bats never rest their wings
       b.sprite.texture = this.art.animals[BIRD][this.heading(b)][gliding ? 0 : Math.floor(now / 48 + b.beat * 3) % ANIMAL_FRAMES];
       return true;
     });
@@ -171,7 +190,7 @@ export class Forest {
 
   /** A few birds fly from one tree to another. */
   private flock(now: number, count: number): void {
-    const a = pick(this.trees), others = this.trees.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) > this.map.dim * 0.35), b = pick(others.length ? others : this.trees), tint = pick(FEATHERS);
+    const a = pick(this.trees), others = this.trees.filter((p) => Math.hypot(p.x - a.x, p.y - a.y) > this.map.dim * 0.35), b = pick(others.length ? others : this.trees), tint = isDark() ? 0xffffff : pick(FEATHERS);
     const far = Math.hypot(screenX(b.x, b.y) - screenX(a.x, a.y), screenY(b.x, b.y) - screenY(a.x, a.y));
     for (let i = 0; i < count; i++) {
       const spot = (p: Plant): [number, number] => [screenX(p.x, p.y) + any(-50, 50), screenY(p.x, p.y) + any(-26, 26)];

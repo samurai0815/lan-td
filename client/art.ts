@@ -3,6 +3,7 @@ import { Assets, Graphics, Rectangle, Texture, type Renderer, type WebGLRenderer
 import { LEVEL_DAMAGE, TOWERS } from '../shared/data.ts';
 import type { MapSize } from '../shared/map.ts';
 import { drawShots, type Picture } from './shot-art.ts';
+import { getStyle, picturePath } from './style.ts';
 import { ANIMAL, ANIMAL_FRAMES, ANIMALS, CREEP_COLUMNS, CREEP_LOOKS, DEATH, DIRECTIONS, GATE, ICE, ICE_KINDS, METEOR, METEOR_FRAMES, RUNE_FRAMES, RUNE_STONE, SCALE, SPIKE, SPIKE_KINDS, TOWER, TOWER_FRAMES, WALK, type Frame } from './sheets.ts';
 
 /** Height of a creep's centre above the ground. */
@@ -33,6 +34,8 @@ export interface Art {
   animals: Texture[][][];
   /** Half a butterfly; its middle is on the left. */
   wing: Texture;
+  /** Half a bat, the same way. */
+  batWing: Texture;
   /** A small whirl of wind. */
   gust: Texture;
   /** What towers throw, and what is left of it on the ground. */
@@ -43,10 +46,32 @@ export interface Art {
 export const WARD_RING = 40;
 
 const load = async (name: string): Promise<Texture> => {
-  const t = await Assets.load<Texture>(`/assets/${name}.webp`);
+  const path = picturePath(name), t = loaded.get(name) ?? await Assets.load<Texture>(path);
+  if (loaded.has(name)) return t;
   t.source.autoGenerateMipmaps = true; // smooth when zoomed out
+  loaded.set(name, t);
+  if (picturePath(name) !== path) await repaint(name, t); // the player changed the style in the meantime
   return t;
 };
+/** Every picture in use. Both styles are cut the same way, so a change of style only replaces what is on them. */
+const loaded = new Map<string, Texture>();
+async function repaint(name: string, t: Texture): Promise<void> {
+  const path = picturePath(name), response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' });
+  if (picturePath(name) !== path) { bitmap.close(); return; } // changed again
+  const old = t.source.resource as ImageBitmap;
+  t.source.resource = bitmap;
+  t.source.update();
+  old.close?.();
+}
+/** Paints everything in the chosen style, a few pictures at a time. */
+export async function restyle(): Promise<void> {
+  const style = getStyle(), all = [...loaded];
+  // What fills the screen comes first
+  all.sort(([a], [b]) => Number(b.startsWith('ground')) - Number(a.startsWith('ground')));
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let next = all.shift(); next && style === getStyle(); next = all.shift()) await repaint(...next); }));
+}
 /** Creeps that appear for the first time would hold up the game for a moment, so their pictures go to the graphics card in the lobby, one by one. */
 export async function uploadCreeps(renderer: Renderer, art: Art): Promise<void> {
   for (const [first] of art.walk.flat(2)) {
@@ -102,6 +127,7 @@ export async function createArt(renderer: Renderer): Promise<Art> {
     spikes: cut(spikes, SPIKE, 0, 0, SPIKE_KINDS),
     animals: ANIMALS.map((_, kind) => DIRECTIONS.map((_, d) => cut(animals, ANIMAL, kind * DIRECTIONS.length + d, 0, ANIMAL_FRAMES))),
     wing: draw((g) => g.poly([0, 0, 3, -5, 7, -5, 7, -1, 4, 1, 6, 4, 3, 5, 0, 1]).fill(0xffffff).poly([3, -3, 6, -4, 5, -1]).fill({ color: 0x000000, alpha: 0.3 }), new Rectangle(0, -6, 8, 12)),
+    batWing: draw((g) => g.poly([0, -2, 1, -4, 2, -2, 6, -5, 12, -3, 10, 0, 8, -1, 7, 2, 5, 0, 3, 2, 1, 3, 0, 4]).fill(0xffffff), new Rectangle(0, -6, 13, 12)),
     glow: draw((g) => {
       for (let r = 16; r > 0; r--) g.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.018 + 0.1 * (1 - r / 16) ** 2 });
       g.circle(0, 0, 4).fill(0xffffff);

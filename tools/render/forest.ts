@@ -4,6 +4,7 @@ import { CIRCLE, circleAt, forest, type Plant } from '../../client/forest-plan.t
 import type { GameMap } from '../../shared/map.ts';
 import { Copies, flat, vary } from './copies.ts';
 import { dice, rough } from './studio.ts';
+import { branches, style } from './style.ts';
 
 type V3 = [number, number, number];
 
@@ -12,6 +13,7 @@ function lit(share: number): THREE.MeshStandardMaterial {
   const m = flat();
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${share.toFixed(2)};`); };
   m.customProgramCacheKey = () => `lit${share}`;
+  m.userData.shines = true;
   return m;
 }
 
@@ -62,7 +64,7 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
   const caps = new Copies(rough(cap(), 0.025), lit(0.22)), stem = new Copies(trunk([[0, 0, 0], [0.04, 0.3, 0], [0, 0.62, 0.02]], 0.13, 0.075), lit(0.12));
   const spark = new Copies(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), false);
   const petal = new Copies(new THREE.ConeGeometry(0.05, 0.1, 5), lit(0.75)), blade = new Copies(new THREE.ConeGeometry(0.02, 1, 3).translate(0, 0.5, 0), flat());
-  const rock = new Copies(rough(new THREE.DodecahedronGeometry(0.3), 0.13), flat()), slab = new Copies(rough(new THREE.BoxGeometry(0.36, 1, 0.2, 2, 4, 2).translate(0, 0.45, 0), 0.07), flat());
+  const rock = new Copies(rough(new THREE.DodecahedronGeometry(0.3), 0.13), flat());
   const beam = new Copies(rough(new THREE.CylinderGeometry(0.15, 0.17, 1.1, 8, 3).rotateZ(Math.PI / 2), 0.04), flat()), dark = new Copies(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial(), false);
   const halo = new Copies(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowOnGround(), false);
   /** Menhirs: rough standing stones, thicker below, with a crooked top and one side that is almost flat. */
@@ -77,7 +79,11 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
   });
   const outline = (corners: number, turn: number) => new Copies(new THREE.TorusGeometry(0.08, 0.012, 4, corners).rotateZ(turn), new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }));
   const triangle = outline(3, Math.PI / 2), diamond = outline(4, 0), ring = outline(20, 0);
-  const all = [...menhirs, triangle, diamond, ring, crown, leaves, wood, bent, slim, root, strand, fronds, caps, stem, spark, petal, blade, rock, slab, beam, dark, halo];
+  // Only in the dark style
+  const bare = [1, 2, 3].map((seed) => new Copies(style.dark ? branches(trunk, seed) : new THREE.BufferGeometry(), flat()));
+  const grave = new Copies(rough(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 14, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 0.36, 0), 0.015), flat()), block = new Copies(rough(new THREE.BoxGeometry(1, 1, 1, 2, 2, 1), 0.04), flat());
+  const skull = new Copies(new THREE.IcosahedronGeometry(0.5, 2), flat()), thorn = new Copies(new THREE.ConeGeometry(0.02, 0.6, 4).translate(0, 0.3, 0), flat());
+  const all = [...bare, grave, block, skull, thorn, ...menhirs, triangle, diamond, ring, crown, leaves, wood, bent, slim, root, strand, fronds, caps, stem, spark, petal, blade, rock, beam, dark, halo];
 
   const BROWN = 0x6b4730, OLD = 0x5a4452, MOSS = 0x5f9a3a, white = new THREE.Color(0xf4fbff);
   const around = (x: number, z: number, turn: number, far: number): [number, number] => [x + Math.cos(turn) * far, z + Math.sin(turn) * far];
@@ -172,15 +178,7 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
       const [px, pz] = around(x, y, -turn, 0.3 * size);
       caps.add(px, 0.38 * size, pz, [0.24, 0.24, 0.24], 0, new THREE.Color(0xff8a5a));
     },
-    rune({ x, y, size, turn, color }) {
-      const c = vary(color, 0.04, r), t = 0.78 + (turn - 3.14) * 0.08; // its face looks at the camera
-      slab.add(x, 0, y, [size, size * 0.85, size], t, vary(0x7f8798, 0.05, r), 0.05);
-      const face = (across: number, high: number, w: number, h: number) => spark.add(x + (Math.cos(t) * across + Math.sin(t) * 0.12) * size, high * size, y + (-Math.sin(t) * across + Math.cos(t) * 0.12) * size, [w, h, 0.06], t, c.clone().lerp(white, 0.35));
-      const signs = [[[0, 0.6, 0.05, 0.3], [0.06, 0.68, 0.14, 0.045], [-0.05, 0.52, 0.13, 0.045]], [[-0.05, 0.6, 0.045, 0.3], [0.03, 0.72, 0.13, 0.045], [0.06, 0.63, 0.045, 0.14]], [[0, 0.55, 0.045, 0.36], [0, 0.72, 0.2, 0.045], [0, 0.5, 0.12, 0.045]]];
-      for (const [a, h, w, tall] of [...signs[Math.floor(r() * 3)], [0, 0.3, 0.06, 0.06]]) face(a, h, w * size, tall * size);
-      blob(x, 0.05, y, 0.4 * size, 0.2 * size, vary(MOSS, 0.08, r));
-      halo.add(x, 0.035, y, [1.5 * size, 1, 1.5 * size], 0, c.clone().multiplyScalar(0.25));
-    },
+    rune(p) { draw.menhir({ ...p, size: Math.min(0.69, p.size * 0.6), turn: Math.floor(p.turn * 5) }); }, // a small one with a single sign
     menhir({ x, y, size, turn, color }) {
       const small = size < 0.7, c = new THREE.Color(color), light = c.clone().lerp(white, 0.3), high = 1.5 * size, wide = 0.75 + 0.35 * size, stone = menhirs[turn % 3];
       // The flat side looks at the camera
@@ -207,6 +205,42 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
       halo.add(x, 0.04, y, [1.3, 1, 1.3], 0, c.clone().multiplyScalar(0.28));
     },
   };
+  if (style.dark) {
+    const { pine, mushrooms, fern, log } = draw, BARK = 0x9a8c90;
+    const dead = ({ x, y, size, turn }: Plant, tall: number) => {
+      const s = size * 1.15, bark = vary(BARK, 0.06, r);
+      bent.add(x, 0, y, [s, s * tall, s], turn, bark);
+      for (let i = 0; i < 5; i++) root.add(x, 0, y, [s, s, s], turn + i * 1.26, bark);
+      bare[Math.floor(turn * 3) % 3].add(x, 0, y, [s, s * tall, s], turn, bark);
+    };
+    Object.assign(draw, {
+      ancient: (p) => dead(p, 1.1),
+      birch: (p) => dead({ ...p, size: p.size * 0.75 }, 1.35),
+      willow(p) { // moss hangs from the bare branches
+        dead(p, 1);
+        for (let i = 0; i < 16; i++) { const [px, pz] = around(p.x, p.y, p.turn + i * 2.4, (0.25 + (i % 4) * 0.13) * p.size); strand.add(px, (1.15 + (i % 3) * 0.12) * p.size, pz, [0.8, (0.3 + r() * 0.4) * p.size, 0.8], 0, vary(0x6a7a5a, 0.06, r)); }
+      },
+      pine: (p) => pine({ ...p, color: 0x2a5a58 }),
+      bush({ x, y, size, turn }) { // thorns
+        for (let i = 0; i < 14; i++) thorn.add(x + (r() - 0.5) * 0.25, 0, y + (r() - 0.5) * 0.25, [size * 1.3, size * (0.6 + r() * 0.6), size * 1.3], turn + i * 2.4, vary(0x5a4248, 0.06, r), 0.5 + r() * 0.6);
+      },
+      fern: (p) => fern({ ...p, size: p.size * 0.75 }),
+      rock({ x, y, size: s, turn }) { // a gravestone that looks at the camera, a little crooked
+        const c = vary(0xa0a4b0, 0.08, r), t = Math.PI / 4 + Math.sin(turn * 3) * 0.3, tilt = Math.sin(turn * 7) * 0.13;
+        grave.add(x, 0.04, y, [s, s, s], t, c, tilt);
+        block.add(x, 0.18 * s, y, [0.4 * s, 0.4 * s, 0.1 * s], t, c, tilt);
+        block.add(x + 0.16 * s, 0.03, y + 0.16 * s, [0.42 * s, 0.07, 0.4 * s], t, vary(0x6a5040, 0.06, r));
+      },
+      log(p) {
+        log(p);
+        const [x, y] = around(p.x, p.y, p.turn, 0.42), c = vary(0xe8e0c8, 0.04, r);
+        skull.add(x, 0.13, y, [0.22, 0.22, 0.22], Math.PI / 4, c);
+        block.add(x + 0.05, 0.05, y + 0.05, [0.13, 0.09, 0.12], Math.PI / 4, c);
+        for (const side of [-1, 1]) dark.add(x + 0.075 + side * 0.035, 0.14, y + 0.075 - side * 0.035, [0.06, 0.07, 0.06], 0, new THREE.Color(0x0a0608));
+      },
+      mushrooms: (p) => mushrooms({ ...p, size: p.size * 0.8 }),
+    } satisfies Partial<typeof draw>);
+  }
   for (const p of forest(map)) draw[p.kind](p);
   const middle = circleAt(map);
   scene.add(altar(middle.x, middle.y));

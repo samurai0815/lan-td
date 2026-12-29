@@ -65,8 +65,9 @@ const files: Record<string, { type: string; body: string | Uint8Array }> = {
   '/main.js': { type: 'text/javascript; charset=utf-8', body: bundle.outputFiles[0].contents },
 };
 const TYPES: Record<string, string> = { webp: 'image/webp', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', ogg: 'audio/ogg' };
-for (const name of await readdir(new URL('client/assets/', root))) {
-  files[`/assets/${name}`] = { type: TYPES[name.split('.').at(-1)!], body: await readFile(new URL(`client/assets/${name}`, root)) };
+for (const name of await readdir(new URL('client/assets/', root), { recursive: true })) { // also the dark style in a folder of its own
+  if (!name.includes('.')) continue;
+  files[`/assets/${name.replaceAll('\\', '/')}`] = { type: TYPES[name.split('.').at(-1)!], body: await readFile(new URL(`client/assets/${name}`, root)) };
 }
 const etags = new Map(Object.entries(files).map(([path, { body }]) => [path, `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`]));
 const http = createServer((req, res) => {

@@ -36,6 +36,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
 - [x] A card for the creep that a player clicks on (version 0.16.0)
 - [x] The last boss keeps its ward until two spells combine (version 0.17.0)
 - [x] A colour for every player, visible effects of dual towers on creeps, a circle of menhirs (version 0.19.0)
+- [x] A dark graphics style next to the bright one (version 0.20.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
@@ -100,6 +101,7 @@ To watch in the playtest:
 | 20 wrong passwords per minute for everybody together, not per address | behind a tunnel all players have the same address; players of the running game are let in anyway, so nobody can lock them out |
 | Players see themselves in gold, others in a colour by plot | "mine or not" is the most frequent question; 16 colours cannot be told apart, so 8 repeat, and by plot the two of one colour are never close |
 | Unclaimed plots stay open to everyone | otherwise two players on the map for 4 lose half of the space; the edges around the towers show the owner there |
+| Two graphics styles, chosen by every player for themselves: bright (Everglow) and dark (Gravemoor) | taste differs. Same models, places and frames, only light, colours, plants, forest animals and gates change (the exit stays blue, because the intro calls it the blue gate), so the rules stay the same and pictures can be swapped while playing |
 | No music, no footsteps | people play their own music; constant sounds get annoying |
 | A magical forest with animals behind the map | plain pines were liked but monotonous; it is only decoration and never on tracks or plots |
 | Monsters look like grown-up fantasy, not cute | the figures from the character packs had large, childish heads; `gear.ts` replaces heads and proportions |
@@ -148,7 +150,10 @@ Use these words in code, texts and discussions. Where players read another word,
 - **snapshot**: state of all creeps, sent 10 times per second. Clients draw slightly in the past, between two snapshots.
 - **forest**: the strip of plants behind the map, only decoration. A **grove** is a part of it with its own mood. `client/forest-plan.ts`
   decides what grows where, for the pictures and for the game; the animals, glows and birds are drawn live.
-- **bake**: render the models to the pictures in `client/assets`.
+  In the dark style **beasts** take their place: spider, ember hound, skull stag, raven, bats. They are nearly black, so that
+  nobody takes them for creeps.
+- **bake**: render the models to the pictures in `client/assets`, and with `--dark` to `client/assets/dark`.
+- **style**: `light` or `dark`; players read Everglow and Gravemoor. `client/style.ts` and `tools/render/style.ts`.
 
 ## Working on it
 

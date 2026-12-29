@@ -222,7 +222,18 @@
 
   #title { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; background: #1b0f33; z-index: 1; }
   #title .picture { position: absolute; inset: -2%; background: url(/assets/title.webp) center bottom / cover; animation: drift 40s ease-in-out infinite alternate; }
+  #title .night { background-image: url(/assets/dark/title.webp); opacity: 0; transition: opacity .7s; }
+  .dark #title .night { opacity: 1; }
   @keyframes drift { from { transform: scale(1); } to { transform: scale(1.06); } }
+  .dark #title i { background: #ff7a3a; box-shadow: 0 0 8px 2px #d8300a; }
+  .dark #title h1 { filter: drop-shadow(0 .04em 0 #3a0a05) drop-shadow(0 .06em .12em #000) drop-shadow(0 0 .35em #ff2a1080); }
+  .dark #title p { color: #f0dccc; text-shadow: 0 2px 6px #000, 0 0 16px #c01c08; }
+  #styles { position: relative; z-index: 1; display: flex; gap: 14px; margin-top: 16px; }
+  #styles button { min-width: 172px; padding: 8px 18px; font: 700 19px Cinzel, serif; border: 2px solid #0008; opacity: .72; text-shadow: 0 2px 4px #000; cursor: pointer; }
+  #styles button:hover { opacity: 1; }
+  #styles button[data-style=light] { background: linear-gradient(#8f5fd0, #c05a8c); color: #fff2d8; }
+  #styles button[data-style=dark] { background: linear-gradient(#2c3430, #4a1010); color: #ffc0a0; }
+  #styles button[aria-pressed=true] { opacity: 1; border-color: var(--gold); box-shadow: 0 0 14px #ffd47980; }
   #title::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 50%, #0a0518b0); }
   #title i { position: absolute; bottom: -10px; width: 5px; height: 5px; border-radius: 50%; background: #ffb45a; box-shadow: 0 0 8px 2px #ff8a3a; opacity: 0; animation: ember linear infinite; }
   #title i:nth-of-type(3n) { background: #d6b0ff; box-shadow: 0 0 8px 2px #9a4dff; }
@@ -288,6 +299,7 @@
 </div>
 <div id="title">
   <div class="picture"></div>
+  <div class="picture night"></div>
   <h1 class="golden">LAN Tower Defence</h1>
   <p>Six elements. One spiral. Hold it together.</p>
   <form id="join" class="panel">
@@ -295,6 +307,7 @@
     <input id="password" type="password" placeholder="Password" {{password}}>
     <button class="main" disabled>Loading…</button>
   </form>
+  <div id="styles" role="group" aria-label="Graphics style"></div>
   <div id="credits">by Karl L. and Claudia</div>
   <div id="version">v{{version}} <button id="news">Changelog</button></div>
 </div>

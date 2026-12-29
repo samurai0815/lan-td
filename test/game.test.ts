@@ -346,6 +346,11 @@ test('the last wave: one boss without an element, guards of every element, and n
   }
 });
 
+test('the dark style has all pictures of the game', () => {
+  const names = (folder: string) => readdirSync(new URL(`../client/assets/${folder}`, import.meta.url)).filter((n) => n.endsWith('.webp') && !/^(icons|frame|favicon)/.test(n)).sort();
+  assert.deepEqual(names('dark/'), names(''));
+});
+
 test('every creep has a name and a picture, and all of them fit into a snapshot', () => {
   CREEPS.forEach(({ names }, kind) => names.forEach((name, element) => {
     assert.equal(!!name, !!CREEP_LOOKS[kind][element]?.width, `${kind}-${element}`);

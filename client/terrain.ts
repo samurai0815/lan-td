@@ -2,6 +2,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import { BUILD, type GameMap } from '../shared/map.ts';
 import { loadGround } from './art.ts';
+import { isDark } from './style.ts';
 import type { Cottage } from './cottage.ts';
 import type { Gates } from './gates.ts';
 import type { Forest } from './forest.ts';
@@ -10,7 +11,7 @@ import type { Vortex } from './vortex.ts';
 import { css, HALF_H, HALF_W, screenX, screenY, shade } from './view.ts';
 
 /** Colours on the minimap. */
-const FREE = 0x3f7a45, WAY_IN = 0xc09a74, WAY_OUT = 0x8294b4;
+const FREE = 0x3f7a45, FREE_DARK = 0x4a4a3e, WAY_IN = 0xc09a74, WAY_OUT = 0x8294b4;
 
 /** Draws one tile as a diamond; `inset` leaves a gap to the neighbours. */
 export function diamond(g: Graphics, x: number, y: number, inset = 0): Graphics {
@@ -57,7 +58,7 @@ export class Terrain {
   /** Colours the plots by owner. Only redraws when something changed. */
   setPlayers(players: { name: string; plot: number; online: boolean; colour: number }[], me: number, lobby: boolean): void {
     const present = players.filter((p) => p.online), mine = players[me].plot, { map } = this;
-    const content = JSON.stringify([present.map((p) => [p.plot, p.name, p.colour]), mine, lobby]);
+    const content = JSON.stringify([present.map((p) => [p.plot, p.name, p.colour]), mine, lobby, isDark()]);
     if (content === this.shown) return;
     this.shown = content;
     const colours = new Map(present.map((p) => [p.plot, p.colour])), others = present.length > 1;
@@ -71,7 +72,7 @@ export class Terrain {
       const color = colours.get(p);
       if (color !== undefined) diamond(g, x, y).fill({ color, alpha: 0.2 });
       else if (lobby) diamond(g, x, y).fill({ color: 0xffffff, alpha: 0.12 });
-      mini.fillStyle = css(color === undefined ? FREE : shade(color, -0.25));
+      mini.fillStyle = css(color === undefined ? (isDark() ? FREE_DARK : FREE) : shade(color, -0.25));
       mini.fillRect(x, y, 1, 1);
       if (color === undefined || !others) continue;
       // A line around the plot, a little inside, so that neighbours do not share it.

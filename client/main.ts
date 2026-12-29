@@ -8,7 +8,7 @@ import {
   decodeSnapshot, type ClientMessage, type ServerMessage, type Snapshot, type TowerView,
   type Phase,
 } from '../shared/protocol.ts';
-import { createArt, creepLift, uploadCreeps, WARD_RING } from './art.ts';
+import { createArt, creepLift, restyle, uploadCreeps, WARD_RING } from './art.ts';
 import { Effects, MEND_MS } from './effects.ts';
 import { DRUM_SECONDS, ROAR_AT } from './recipes.ts';
 import {
@@ -27,6 +27,7 @@ import { showIntro } from './intro.ts';
 import { showResult, type Ending } from './result.ts';
 import { SPELL_COLOR, Spells } from './spells.ts';
 import { closeCard, endCard, inspected, openCard, setHealth, setMaxHp } from './creep-card.ts';
+import { getStyle, isDark, onStyle, setStyle, STYLES, type Style } from './style.ts';
 import { creepIcon, creepName, el, elementIcon, icon, key, price, row, towerIcon, type Item } from './ui.ts';
 import { CIRCLE_H, CIRCLE_W, css, HALF_H, HALF_W, screenX, screenY, shade, UNIT } from './view.ts';
 
@@ -1302,6 +1303,17 @@ $('news').onclick = () => ($('changelog') as HTMLDialogElement).showModal();
 const join = $('join').querySelector('button')!;
 join.textContent = 'Join';
 join.disabled = false;
+const showStyle = () => {
+  document.documentElement.classList.toggle('dark', isDark());
+  for (const b of $('styles').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.style === getStyle()));
+};
+$('styles').append(...(Object.keys(STYLES) as Style[]).map((style) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: STYLES[style], title: style === 'dark' ? 'Dark graphics' : 'Bright graphics', onclick: () => setStyle(style) });
+  b.dataset.style = style;
+  return b;
+}));
+showStyle();
+onStyle(() => { showStyle(); void restyle().catch((e) => console.error(e)); });
 for (let i = 0; i < 26; i++) { // embers in front of the title picture
   const e = document.createElement('i');
   e.style.cssText = `left: ${Math.random() * 100}%; animation-duration: ${7 + Math.random() * 9}s; animation-delay: ${-Math.random() * 16}s; --drift: ${(Math.random() - 0.5) * 200}px`;

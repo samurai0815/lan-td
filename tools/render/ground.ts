@@ -10,12 +10,25 @@ import { GROUND, SCALE } from '../../client/sheets.ts';
 import { createMap, NONE, TRACK, type GameMap, type MapSize } from '../../shared/map.ts';
 import { addLights, camera, dice, rough } from './studio.ts';
 import { portalRing } from './objects.ts';
+import { gloom, style } from './style.ts';
 
 const NOISE = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.0) * 0.3 + noise(p * 4.3 + 3.0) * 0.2; }`;
+
+/** Dark style: dead grass over ash, and cracks in the bare earth. */
+const BLIGHT = `
+        vec3 ash = mix(vec3(0.050, 0.046, 0.042), vec3(0.135, 0.112, 0.072), smoothstep(0.25, 0.75, big * 0.5 + fine * 0.5)) * (0.8 + 0.4 * blades);
+        ash = mix(ash, vec3(0.052, 0.072, 0.048), smoothstep(0.42, 0.62, fbm(vMap * 0.35 + 50.0)) * 0.8);
+        float crack = abs(noise(vMap * 2.3 + fine * 1.6) - 0.5), bare = smoothstep(0.5, 0.62, fbm(vMap * 0.7 + 90.0));
+        ash = mix(ash, vec3(0.105, 0.080, 0.062) * (0.75 + 0.5 * fine), bare * 0.8);
+        ash *= 1.0 - 0.65 * bare * (1.0 - smoothstep(0.0, 0.035, crack));
+        ash *= 1.0 - 0.3 * vBuild * (1.0 - smoothstep(0.012, 0.035, min(cell.x, cell.y)));
+        ash *= mix(1.0, 0.55, deep);
+        diffuseColor.rgb = mix(ash, soil * 0.45, smoothstep(0.25, 0.6, vShare));
+        diffuseColor.rgb *= 1.35 * (1.0 - 0.4 * lip);`;
 
 /** 1 on the track, 0 away from it, with a soft and slightly ragged edge. */
 function trackShare(map: GameMap, x: number, y: number): number {
@@ -66,7 +79,7 @@ function meadow(map: GameMap): THREE.Mesh {
         vec3 soil = mix(vec3(0.10, 0.065, 0.045), vec3(0.17, 0.115, 0.075), fine);
         diffuseColor.rgb = mix(grass, soil, smoothstep(0.25, 0.6, vShare));
         float lip = smoothstep(0.02, 0.15, vShare) * (1.0 - smoothstep(0.15, 0.4, vShare));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.46, 0.13), lip * 0.55);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.46, 0.13), lip * 0.55);${style.dark ? BLIGHT : ''}`);
   };
   const mesh = new THREE.Mesh(g, m);
   mesh.receiveShadow = true;
@@ -144,13 +157,31 @@ function plants(map: GameMap, scene: THREE.Scene): void {
   for (const c of [leaves, rock, blade, petal]) scene.add(c.mesh());
 }
 
+/** Dark style: rock with cracks that glow like lava, deep down more than at the top, so that it does not distract from the map. */
+function molten(): THREE.MeshStandardMaterial {
+  const m = flat();
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;${NOISE}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec2 at = vec2(vAt.x - vAt.z, vAt.y * 1.25);
+        at += 0.35 * vec2(noise(at * 2.7), noise(at * 2.7 + 40.0));
+        float deep = smoothstep(-0.75, -2.1, vAt.y), spot = smoothstep(0.38, 0.62, noise(at * 0.55 + 11.0));
+        float line = min(abs(noise(at * 1.9) - 0.5), abs(noise(at * 3.3 + 70.0) - 0.5) * 1.5);
+        float share = deep * (0.25 + 0.75 * spot), core = 1.0 - smoothstep(0.0, 0.012 + 0.03 * share, line), halo = exp(-line * 17.0);
+        totalEmissiveRadiance += share * (vec3(1.0, 0.30, 0.04) * core * 1.7 + vec3(0.55, 0.05, 0.01) * halo * 0.75);`);
+  };
+  return m;
+}
+
 /** The two sides of the island that face the camera. */
 function cliffs(map: GameMap, scene: THREE.Scene): void {
   const r = dice(5), from = -0.5 - FOREST_DEPTH, to = map.dim - 1.5, size = to - from;
   const body = new THREE.Mesh(new THREE.BoxGeometry(size - 0.3, 2.2, size - 0.3), new THREE.MeshStandardMaterial({ color: 0x3a2c2a }));
   body.position.set((from + to) / 2, -1.35, (from + to) / 2);
   scene.add(body);
-  const chunks = new Copies(rough(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), 0.16), flat());
+  const chunks = new Copies(rough(new THREE.BoxGeometry(1, 1, 1, 2, 2, 2), 0.16), style.dark ? molten() : flat());
   const moss = new Copies(rough(new THREE.IcosahedronGeometry(0.5, 1), 0.15), flat());
   for (const side of [0, 1]) {
     const put = (c: Copies, along: number, y: number, out: number, [long, high, deep]: number[], color: THREE.Color) => {
@@ -182,8 +213,9 @@ export function island(map: GameMap): THREE.Scene {
   const house = cottage();
   house.position.set(map.cottage.x, 0, map.cottage.y);
   scene.add(house);
+  gloom(scene);
   // Glow of the portal and the two gates
-  for (const [i, color, power, reach] of [[map.centre, 0xa070ff, 5, 5], [0, 0xff7a3a, 5, 4], [last, 0x5f9cff, 5, 4]]) {
+  for (const [i, color, power, reach] of [[map.centre, 0xa070ff, 5, 5], [0, style.dark ? 0xff2008 : 0xff7a3a, style.dark ? 13 : 5, 4], [last, 0x5f9cff, 5, 4]]) {
     const light = new THREE.PointLight(color, power, reach, 1.4);
     light.position.set(map.cellX[i], 1, map.cellY[i]);
     scene.add(light);

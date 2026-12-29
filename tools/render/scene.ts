@@ -10,6 +10,7 @@ import { creepIcons, favicon, framePicture, icons, towerIcons } from './icons.ts
 import { addLights, camera, createRenderer, HEIGHT_UNIT, shadowCatcher } from './studio.ts';
 import { titlePicture } from './title.ts';
 import { crystals, gate, meteor, runeStone, spikes } from './objects.ts';
+import { style } from './style.ts';
 import { tower } from './towers/index.ts';
 
 const renderer = createRenderer();
@@ -177,8 +178,8 @@ function objects(count: number, frame: Frame, make: (kind: number) => THREE.Obje
 }
 
 const pictures: Record<string, () => string | Promise<string | { url: string }>> = {
-  'gate-in': () => gatePicture(0xff7a3a),
-  'gate-out': () => gatePicture(0x5f9cff),
+  'gate-in': () => gatePicture(style.dark ? 0xff3010 : 0xff7a3a),
+  'gate-out': () => gatePicture(style.dark ? 0x4a8cff : 0x5f9cff),
   'rune-stone': runeStonePicture,
   meteor: meteorPicture,
   ice: () => objects(ICE_KINDS, ICE, (kind) => { const c = crystals(0x8fdcff, kind * 1.7); c.scale.y = 0.75 + (kind % 3) * 0.2; return c; }),
@@ -194,4 +195,4 @@ const pictures: Record<string, () => string | Promise<string | { url: string }>>
 CREEP_LOOKS.forEach((row, kind) => row.forEach((_, element) => { pictures[`creep-${kind}-${element}`] = () => creepSheet(kind, element); }));
 for (const size of MAP_SIZES) pictures[`ground-${size}`] = () => groundPicture(renderer, size);
 TOWERS.forEach((_, kind) => { pictures[`tower-${kind}`] = () => towerSheet(kind); });
-Object.assign(window, { pictures, look });
+Object.assign(window, { pictures, look, style });

@@ -1,5 +1,6 @@
 // Camera and light, the same for every picture so that they fit together.
 import * as THREE from 'three';
+import { style } from './style.ts';
 
 /** World units are tiles: x and z are the map's x and y. This many screen pixels are one unit. */
 const PER_UNIT = 32 * Math.SQRT2;
@@ -24,10 +25,11 @@ export function camera(left: number, top: number, w: number, h: number): THREE.O
   return c;
 }
 
-/** Warm sun from the left, cool sky, and a cold light from behind that lifts the outlines. */
+/** Warm sun from the left, cool sky, and a cold light from behind that lifts the outlines. In the dark style a pale moon and embers. */
 export function addLights(scene: THREE.Scene, reach: number, centre = new THREE.Vector3()): void {
-  scene.add(new THREE.HemisphereLight(0xc4d8ff, 0x6a5a50, 1.7));
-  const sun = new THREE.DirectionalLight(0xffe2b0, 3.1);
+  const { dark } = style, figure = reach < 10; // figures stay a little brighter than the ground, so that they stand out
+  scene.add(dark ? new THREE.HemisphereLight(0x8fa4c8, 0x3a2a26, figure ? 1.15 : 1.35) : new THREE.HemisphereLight(0xc4d8ff, 0x6a5a50, 1.7));
+  const sun = dark ? new THREE.DirectionalLight(0xd4dcf4, figure ? 2.8 : 3.3) : new THREE.DirectionalLight(0xffe2b0, 3.1);
   sun.position.copy(centre).add(new THREE.Vector3(-0.15, 1.75, 1).multiplyScalar(reach * 1.5));
   sun.target.position.copy(centre);
   sun.castShadow = true;
@@ -35,10 +37,10 @@ export function addLights(scene: THREE.Scene, reach: number, centre = new THREE.
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.1, far: reach * 5 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  const back = new THREE.DirectionalLight(0x86a8ff, 1.1);
+  const back = new THREE.DirectionalLight(0x86a8ff, dark && figure ? 1.7 : 1.1);
   back.position.copy(centre).add(new THREE.Vector3(-1, 0.8, -1.4));
   back.target.position.copy(centre);
-  const fill = new THREE.DirectionalLight(0x9a8cff, 0.7); // so that right-hand walls are not black
+  const fill = dark ? new THREE.DirectionalLight(figure ? 0xff8a50 : 0xb08a80, 0.55) : new THREE.DirectionalLight(0x9a8cff, 0.7); // so that right-hand walls are not black
   fill.position.copy(centre).add(new THREE.Vector3(1, 0.3, 0.1));
   fill.target.position.copy(centre);
   scene.add(sun, sun.target, back, back.target, fill, fill.target);
