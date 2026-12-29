@@ -47,7 +47,7 @@ export class Cottage {
   /** Whether a point of the world is on the house or in its front yard. */
   contains(x: number, y: number): boolean {
     const right = x - this.x, down = y - this.y, dx = right / HALF_W / 2 + down / HALF_H / 2, dy = down / HALF_H / 2 - right / HALF_W / 2;
-    return (Math.abs(right) < 64 && down < 36 && down > -155) || (dx > 0 && dx < 2.5 && Math.abs(dy) < 1.7);
+    return (Math.abs(right) < 64 && down < 36 && down > -125) || (Math.abs(right - 26) < 26 && down <= -125 && down > -215) || (dx > 0 && dx < 2.5 && Math.abs(dy) < 1.7);
   }
 
   /** `news`: there is something the player can buy now. `pointed`: the mouse is on it. */

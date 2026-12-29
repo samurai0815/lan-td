@@ -16,12 +16,27 @@ function roof(half: number, high: number, deep: number): THREE.BufferGeometry {
   s.moveTo(-half, 0).quadraticCurveTo(left.v1.x, left.v1.y, 0.06, high).quadraticCurveTo(right.v1.x, right.v1.y, half, 0).quadraticCurveTo(0, 0.13, -half, 0);
   return new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, steps: 5, curveSegments: 7 }).translate(0, 0, -deep / 2).rotateY(TURN / 4);
 }
-/** Beaver tail tiles: flat, with a round end, in rows that overlap by half a tile, each a little different, and a ridge of half pipes. */
-function tiles(half: number, high: number, deep: number): THREE.Object3D {
-  const g = new THREE.Group(), r = dice(5), wide = 0.185, R = wide / 2 - 0.006, s = new THREE.Shape();
+const TILE = 0.185, TURRET = [-0.3, 0, -1.02] as const;
+/** One beaver tail tile, and a dark rim below it, so that its round end can be seen from far away. */
+function tileCopies() {
+  const R = TILE / 2 - 0.006, s = new THREE.Shape();
   s.moveTo(R, 0.17).lineTo(R, -0.015).absarc(0, -0.015, R, 0, -Math.PI, true).lineTo(-R, 0.17);
   const one = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 12 });
-  const all = new Copies(one, flat()), edges = new Copies(one, flat(), false), x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), at = new THREE.Matrix4();
+  const all = new Copies(one, flat()), edges = new Copies(one, flat(), false);
+  return {
+    put(at: THREE.Matrix4, r: () => number): void {
+      const c = vary(r() < 0.16 ? 0x8a5fd6 : r() < 0.3 ? 0x573596 : 0x6d45b8, 0.09, r);
+      if (r() < 0.05) c.set(0x5f8a4a); // moss
+      all.put(at.clone(), c);
+      edges.put(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.016, -0.012)), new THREE.Color(0x2c1658));
+    },
+    meshes: () => [all.mesh(), edges.mesh()],
+  };
+}
+/** Beaver tail tiles: flat, with a round end, in rows that overlap by half a tile, each a little different, and a ridge of half pipes. */
+function tiles(half: number, high: number, deep: number): THREE.Object3D {
+  const g = new THREE.Group(), r = dice(5), wide = TILE, all = tileCopies();
+  const x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), at = new THREE.Matrix4();
   for (const side of [-1, 1] as const) {
     const curve = slope(half, high, side), rows = Math.round(curve.getLength() / 0.15);
     for (let row = 0; row < rows; row++) {
@@ -35,16 +50,68 @@ function tiles(half: number, high: number, deep: number): THREE.Object3D {
         const along = (i - count / 2 + (row % 2) / 2 - 0.25) * wide;
         at.makeBasis(x, up, out).setPosition(along + (r() - 0.5) * 0.012, p.y + out.y * 0.035 + (r() - 0.5) * 0.01, -p.x + out.z * 0.035);
         at.multiply(new THREE.Matrix4().makeRotationX(-0.2).multiply(new THREE.Matrix4().makeRotationZ((r() - 0.5) * 0.05)));
-        const c = vary(r() < 0.16 ? 0x8a5fd6 : r() < 0.3 ? 0x573596 : 0x6d45b8, 0.09, r);
-        if (r() < 0.05) c.set(0x5f8a4a); // moss
-        all.put(at.clone(), c);
-        // A dark rim below each tile, so that its round end can be seen from far away
-        edges.put(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.016, -0.012)), new THREE.Color(0x2c1658));
+        all.put(at, r);
       }
     }
   }
-  g.add(all.mesh(), edges.mesh());
+  g.add(...all.meshes());
   for (let i = 0; i < 9; i++) part(g, new THREE.CylinderGeometry(0.075, 0.085, 0.19, 8).rotateZ(TURN / 4), i % 2 ? ROOF_DARK : ROOF, (i - 4) * (deep / 8.6), high + 0.05, -0.06).rotation.z = i % 2 ? 0.05 : -0.05;
+  return g;
+}
+/** The wizard's tower behind the house: a stone shaft, a room with lit windows that looks over the roof, and a tall bent hat of tiles. */
+function turret(): THREE.Object3D {
+  const g = new THREE.Group(), r = dice(9), room = 2.6, eaves = 3.34;
+  part(g, rough(new THREE.CylinderGeometry(0.31, 0.4, room, 11, 7), 0.045), STONE, 0, room / 2);
+  // Single stones that stick out
+  const stones = new Copies(rough(new THREE.BoxGeometry(0.17, 0.1, 0.06), 0.02), flat());
+  for (let i = 0; i < 34; i++) {
+    const h = 0.25 + r() * (room - 0.5), a = r() * TURN, far = 0.395 - 0.09 * (h / room);
+    stones.add(Math.sin(a) * far, h, Math.cos(a) * far, [0.8 + r() * 0.5, 1, 1], a, vary(0x9a93a8, 0.14, r));
+  }
+  g.add(stones.mesh());
+  part(g, rough(new THREE.CylinderGeometry(0.47, 0.31, 0.2, 11), 0.015), BEAM, 0, room - 0.06);
+  part(g, rough(new THREE.CylinderGeometry(0.44, 0.44, eaves - room, 11), 0.012), PLASTER, 0, (room + eaves) / 2);
+  for (const h of [room + 0.06, eaves - 0.04]) part(g, new THREE.CylinderGeometry(0.47, 0.47, 0.07, 11), BEAM, 0, h);
+  // Windows to the front, the left and the right, with posts between them
+  for (const a of [0, TURN / 8, TURN / 4]) {
+    const w = new THREE.Group(), arch = (half: number, high: number) => { const s = new THREE.Shape(); s.moveTo(-half, 0).lineTo(-half, high).absarc(0, high, half, TURN / 2, 0, true).lineTo(half, 0); return s; };
+    if (a === TURN / 8) {
+      part(w, new THREE.ExtrudeGeometry(arch(0.15, 0.22), { depth: 0.04, bevelEnabled: false }), BEAM, 0, room + 0.12, 0.42);
+      part(w, new THREE.ExtrudeGeometry(arch(0.115, 0.2), { depth: 0.05, bevelEnabled: false }), LIGHT, 0, room + 0.15, 0.42);
+      part(w, new THREE.BoxGeometry(0.025, 0.32, 0.02), BEAM, 0, room + 0.3, 0.475);
+      part(w, new THREE.BoxGeometry(0.23, 0.025, 0.02), BEAM, 0, room + 0.3, 0.475);
+    } else part(w, new THREE.BoxGeometry(0.07, eaves - room, 0.07), BEAM, 0, (room + eaves) / 2, 0.43);
+    w.rotation.y = a;
+    g.add(w);
+  }
+  // The hat: its middle line bends more and more towards the top
+  const high = 1.5, middle = (f: number) => new THREE.Vector3(0.36 * f ** 3, eaves - 0.06 + high * f, -0.36 * f ** 3), wide = (f: number) => 0.045 + 0.62 * (1 - f) ** 1.45;
+  const hat = new THREE.CylinderGeometry(1, 1, 1, 14, 14).translate(0, 0.5, 0), p = hat.attributes.position;
+  for (let i = 0; i < p.count; i++) { const f = p.getY(i), m = middle(f), k = wide(f) - 0.02; p.setXYZ(i, m.x + p.getX(i) * k, m.y, m.z + p.getZ(i) * k); }
+  hat.computeVertexNormals();
+  part(g, hat, ROOF_DARK);
+  const cover = tileCopies(), rows = 11, x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3();
+  for (let row = 0; row < rows; row++) {
+    const f = 0.035 + (row / rows) * 0.88, count = Math.max(5, Math.round((TURN * wide(f)) / TILE)), size = (TURN * wide(f)) / count / TILE;
+    for (let i = 0; i < count; i++) {
+      const a = ((i + (row % 2) / 2) / count) * TURN, on = (k: number) => middle(k).add(new THREE.Vector3(Math.sin(a) * wide(k), 0, Math.cos(a) * wide(k)));
+      const at = on(f);
+      up.copy(on(f + 0.03)).sub(at).normalize();
+      x.set(Math.cos(a), 0, -Math.sin(a));
+      out.crossVectors(x, up).normalize();
+      x.crossVectors(up, out);
+      const m = new THREE.Matrix4().makeBasis(x, up, out).setPosition(at.addScaledVector(out, 0.03));
+      cover.put(m.multiply(new THREE.Matrix4().makeRotationX(-0.2)).multiply(new THREE.Matrix4().makeRotationZ((r() - 0.5) * 0.06)).multiply(new THREE.Matrix4().makeScale(size * 1.04, Math.min(1, size + 0.15), 1)), r);
+    }
+  }
+  g.add(...cover.meshes());
+  part(g, new THREE.TorusGeometry(wide(0.2) + 0.05, 0.03, 6, 24).rotateX(TURN / 4), GOLD, middle(0.2).x, middle(0.2).y, middle(0.2).z);
+  const top = middle(1);
+  part(g, new THREE.OctahedronGeometry(0.11), glow(0xffe88a), top.x + 0.05, top.y + 0.08, top.z - 0.05);
+  const lamp = new THREE.PointLight(0xffb860, 1.5, 1.6, 1.4);
+  lamp.position.set(0.62, room + 0.25, 0.62);
+  g.add(lamp);
+  g.position.set(...TURRET);
   return g;
 }
 /** The wall below the roof, with an oval window. It looks to +x. */
@@ -156,17 +223,7 @@ export function cottage(): THREE.Object3D {
   g.add(cover);
   gable(g, 1.06, 1.34, 0.735, COTTAGE.windows[3]);
 
-  // Turret with a bent hat
-  const turret = new THREE.Group();
-  part(turret, rough(drum(0.33, 0.4, 2.1, 9), 0.03), STONE, 0, 1.05);
-  part(turret, drum(0.4, 0.36, 0.1, 9), BEAM, 0, 2.08);
-  part(turret, rough(new THREE.ConeGeometry(0.58, 0.62, 10), 0.03), ROOF, 0, 2.4);
-  part(turret, rough(new THREE.ConeGeometry(0.34, 0.6, 10), 0.02), ROOF, 0.05, 2.8, 0.02).rotation.z = -0.16;
-  part(turret, rough(new THREE.ConeGeometry(0.17, 0.5, 9), 0.015), ROOF, 0.17, 3.14, 0.04).rotation.z = -0.5;
-  part(turret, new THREE.TorusGeometry(0.43, 0.035, 6, 20).rotateX(TURN / 4), GOLD, 0, 2.29);
-  part(turret, new THREE.OctahedronGeometry(0.09), glow(0xffe88a), 0.32, 3.36, 0.04);
-  turret.position.set(-0.2, 0, -0.82);
-  g.add(turret);
+  g.add(turret());
 
   // Chimney
   const [cx, ch, cz] = COTTAGE.chimney;
@@ -180,10 +237,9 @@ export function cottage(): THREE.Object3D {
   part(g, new THREE.TorusGeometry(0.19, 0.035, 6, 14, TURN / 2).rotateY(TURN / 4), BEAM, 0.62, 0.56, 0.36);
   part(g, ball(0.025), GOLD, 0.65, 0.42, 0.45);
   part(g, rough(new THREE.BoxGeometry(0.3, 0.1, 0.5), 0.03), STONE, 0.76, 0.1, 0.36);
-  const [front, side, top] = COTTAGE.windows;
+  const [front, side] = COTTAGE.windows;
   window(g, front, 0.3, 0.3, false);
   window(g, side, 0.4, 0.32, true);
-  part(g, new THREE.BoxGeometry(0.06, 0.26, 0.13), LIGHT, ...top);
   part(g, new THREE.BoxGeometry(0.05, 0.05, 0.05), GOLD, 0.68, 0.86, 0.12);
   part(g, new THREE.OctahedronGeometry(0.06), glow(0xffb347), 0.7, 0.76, 0.12);
 

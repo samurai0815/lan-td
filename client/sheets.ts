@@ -90,7 +90,7 @@ export const ANIMALS = ['hare', 'fox', 'fawn', 'owl', 'bird'] as const, ANIMAL_F
 /** Places on the wizard's cottage, in tiles from its middle: x, height, y. The game adds light and smoke there. */
 export const COTTAGE = {
   chimney: [-0.1, 2.35, 0.52], kettle: [0.95, 0, -0.62],
-  windows: [[0.6, 0.68, -0.22], [0.02, 0.68, 0.77], [0.16, 1.62, -0.8], [0.78, 1.5, 0]],
+  windows: [[0.6, 0.68, -0.22], [0.02, 0.68, 0.77], [0.02, 2.9, -0.7], [0.78, 1.5, 0]],
 } as const;
 /** Free space around the diamond of the ground picture. */
 export const GROUND = { top: 150 + FOREST_DEPTH * 32, side: 40 + FOREST_DEPTH * 32, bottom: 130 };

@@ -9,7 +9,7 @@ Shown on the start screen. Newest version first.
 - Towers with two elements do something to the monsters that you can see: a small blizzard around them, a sandstorm that
   lifts and whirls them, a wave that washes over them, and ten more. Bosses are too heavy to be thrown around
 - Two turning circles show which tower is selected
-- The cottage has a roof of beaver tail tiles and an oval window, and a circle of menhirs stands on the right side of the forest
+- The cottage has a roof of beaver tail tiles, an oval window and a higher tower, and a circle of menhirs stands on the right side of the forest
 
 ## 0.18.1 (25 December 2026)
 - With a password, the game accepts only 20 wrong tries per minute. Players who are already in the game can always come back
