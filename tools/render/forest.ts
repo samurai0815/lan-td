@@ -65,12 +65,19 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
   const rock = new Copies(rough(new THREE.DodecahedronGeometry(0.3), 0.13), flat()), slab = new Copies(rough(new THREE.BoxGeometry(0.36, 1, 0.2, 2, 4, 2).translate(0, 0.45, 0), 0.07), flat());
   const beam = new Copies(rough(new THREE.CylinderGeometry(0.15, 0.17, 1.1, 8, 3).rotateZ(Math.PI / 2), 0.04), flat()), dark = new Copies(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial(), false);
   const halo = new Copies(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), glowOnGround(), false);
-  /** Obelisks: a foot, a shaft that gets thinner, and a pointed top. */
-  const plinth = new Copies(rough(new THREE.BoxGeometry(0.46, 0.14, 0.46, 2, 1, 2), 0.02), flat()), square = (top: number, bottom: number) => new THREE.CylinderGeometry(top * Math.SQRT2, bottom * Math.SQRT2, 1, 4, 5).rotateY(Math.PI / 4).translate(0, 0.5, 0);
-  const shaft = new Copies(rough(square(0.11, 0.165), 0.008), flat()), point = new Copies(new THREE.ConeGeometry(0.11 * Math.SQRT2, 0.2, 4).rotateY(Math.PI / 4).translate(0, 0.1, 0), flat());
+  /** Menhirs: rough standing stones, thicker below, with a crooked top and one side that is almost flat. */
+  const menhirs = [1, 2, 3].map((seed) => {
+    const g = new THREE.CylinderGeometry(1, 1, 1, 11, 7).translate(0, 0.5, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const h = p.getY(i), thick = (0.25 + 0.035 * Math.sin(h * 5 + seed * 2)) * (1 - 0.3 * h) * (h > 0.99 ? 0.55 : h > 0.84 ? 0.86 : 1);
+      const x = p.getX(i) * thick * 1.2 + 0.05 * Math.sin(h * 3 + seed * 1.7), z = p.getZ(i) * thick;
+      p.setXYZ(i, x, h + (h > 0.8 ? x * (seed === 2 ? -0.35 : 0.3) : 0), Math.min(z, thick * 0.72));
+    }
+    return new Copies(rough(g, 0.035, seed), flat());
+  });
   const outline = (corners: number, turn: number) => new Copies(new THREE.TorusGeometry(0.08, 0.012, 4, corners).rotateZ(turn), new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }));
   const triangle = outline(3, Math.PI / 2), diamond = outline(4, 0), ring = outline(20, 0);
-  const all = [plinth, shaft, point, triangle, diamond, ring, crown, leaves, wood, bent, slim, root, strand, fronds, caps, stem, spark, petal, blade, rock, slab, beam, dark, halo];
+  const all = [...menhirs, triangle, diamond, ring, crown, leaves, wood, bent, slim, root, strand, fronds, caps, stem, spark, petal, blade, rock, slab, beam, dark, halo];
 
   const BROWN = 0x6b4730, OLD = 0x5a4452, MOSS = 0x5f9a3a, white = new THREE.Color(0xf4fbff);
   const around = (x: number, z: number, turn: number, far: number): [number, number] => [x + Math.cos(turn) * far, z + Math.sin(turn) * far];
@@ -174,27 +181,29 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
       blob(x, 0.05, y, 0.4 * size, 0.2 * size, vary(MOSS, 0.08, r));
       halo.add(x, 0.035, y, [1.5 * size, 1, 1.5 * size], 0, c.clone().multiplyScalar(0.25));
     },
-    obelisk({ x, y, size, turn, color }) {
-      const lean = size < 0.7 ? 0.12 : 0.05 * Math.sin(turn * 2.7), t = 0.12 * Math.sin(turn * 5.1), high = 1.75 * size, stone = vary(0x5d6478, 0.05, r), c = new THREE.Color(color);
-      const place = new THREE.Matrix4().compose(new THREE.Vector3(x, 0, y), new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, t, lean * 0.7)), new THREE.Vector3(1, 1, 1));
-      const put = (what: Copies, at: V3, scale: V3, tint: THREE.Color, turned = 0) => what.put(place.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turned, 0)), new THREE.Vector3(...scale))), tint);
-      put(plinth, [0, 0.05, 0], [1, 1, 1], vary(0x747b8e, 0.05, r));
-      put(shaft, [0, 0.1, 0], [1, high, 1], stone);
-      // The smallest one is broken
-      if (size > 0.7) put(point, [0, 0.1 + high, 0], [1, 1, 1], stone.clone().multiplyScalar(1.15));
-      // The signs of the six elements on the two sides that one sees
-      const light = c.clone().lerp(white, 0.3);
-      for (let i = 0; i < Math.floor(high / 0.31) - 1; i++) {
-        const h = 0.36 + i * 0.3, half = 0.172 - 0.055 * ((h - 0.1) / high);
-        for (const front of [0, 1]) {
-          const sign = (turn * 5 + i * 2 + front) % 6, side = front * (Math.PI / 2);
-          const on = (what: Copies, up: number, scale: V3) => put(what, front ? [half, h + up, 0] : [0, h + up, half], scale, light, side);
-          if (sign < 4) on(triangle, 0, [1, sign % 2 ? -1 : 1, 1]); // fire, water, air, earth
-          if (sign === 2 || sign === 3) on(spark, sign === 2 ? 0.012 : -0.012, [0.17, 0.02, 0.022]);
-          if (sign > 3) { on(sign === 4 ? ring : diamond, 0, [1, 1, 1]); on(spark, 0, [0.035, 0.035, 0.022]); } // light, dark
-        }
+    menhir({ x, y, size, turn, color }) {
+      const small = size < 0.7, c = new THREE.Color(color), light = c.clone().lerp(white, 0.3), high = 1.5 * size, wide = 0.75 + 0.35 * size, stone = menhirs[turn % 3];
+      // The flat side looks at the camera
+      const turned = Math.PI / 4 + 0.22 * Math.sin(turn * 5.1), lean = new THREE.Euler(small ? -0.22 : 0.05 * Math.sin(turn * 2.7), turned, small ? 0.2 : 0.07 * Math.sin(turn * 4.3), 'YXZ');
+      const place = new THREE.Matrix4().compose(new THREE.Vector3(x, -0.04, y), new THREE.Quaternion().setFromEuler(lean), new THREE.Vector3(1, 1, 1));
+      const whole = new THREE.Matrix4().makeScale(wide, high, wide);
+      stone.put(place.clone().multiply(whole), vary(0x868b98, 0.07, r));
+      const body = new THREE.Mesh(stone.g, new THREE.MeshBasicMaterial());
+      body.matrixWorld.copy(whole);
+      // The signs of the elements, cut into the stone
+      const count = small ? 1 : 3;
+      for (let i = 0; i < count; i++) {
+        const h = high * (small ? 0.5 : 0.26 + i * 0.23), sign = (turn * 5 + i * 2) % 6, across = 0.05 * Math.sin((h / high) * 3 + (turn % 3 + 1) * 1.7) * wide;
+        const hit = new THREE.Raycaster(new THREE.Vector3(across, h, 3), new THREE.Vector3(0, 0, -1)).intersectObject(body)[0];
+        if (!hit) throw new Error('A sign misses its stone');
+        const on = (what: Copies, up: number, scale: V3) => what.put(place.clone().multiply(new THREE.Matrix4().makeTranslation(across, h + up, hit.point.z + 0.014)).multiply(new THREE.Matrix4().makeScale(...scale)), light);
+        if (sign < 4) on(triangle, 0, [1.35, sign % 2 ? -1.35 : 1.35, 1.6]); // fire, water, air, earth
+        if (sign === 2 || sign === 3) on(spark, sign === 2 ? 0.016 : -0.016, [0.23, 0.03, 0.035]);
+        if (sign > 3) { on(sign === 4 ? ring : diamond, 0, [1.3, 1.3, 1.6]); on(spark, 0, [0.05, 0.05, 0.04]); } // light, dark
       }
-      blob(x - 0.08, 0.1, y + 0.12, 0.26, 0.1, vary(MOSS, 0.08, r));
+      blob(x - 0.16, 0.06, y + 0.2, 0.36, 0.12, vary(MOSS, 0.08, r));
+      blob(x + 0.24, 0.05, y - 0.02, 0.26, 0.1, vary(MOSS, 0.08, r));
+      if (!small) blob(x - 0.05, high * 0.97, y - 0.05, 0.24, 0.07, vary(MOSS, 0.08, r));
       halo.add(x, 0.04, y, [1.3, 1, 1.3], 0, c.clone().multiplyScalar(0.28));
     },
   };
@@ -204,7 +213,7 @@ export function plantForest(map: GameMap, scene: THREE.Scene): void {
   for (const c of all) if (c.size) scene.add(c.mesh());
 }
 
-/** The round floor in the circle of obelisks: flagstones, and a star with seven points that shines. */
+/** The round floor in the circle of menhirs: flagstones, and a star with seven points that shines. */
 function altar(x: number, z: number): THREE.Object3D {
   const g = new THREE.Group(), r = dice(8), stones = new Copies(rough(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 6), 0.02), flat()), light = new THREE.MeshBasicMaterial({ color: CIRCLE.color, toneMapped: false });
   for (const [far, count] of [[0, 1], [0.3, 6], [0.6, 12], [0.88, 17]]) for (let i = 0; i < count; i++) stones.add(Math.cos((i / count) * 6.283 + far) * far, 0.02, Math.sin((i / count) * 6.283 + far) * far, [0.92 + r() * 0.15, 1, 0.92 + r() * 0.15], r() * 6, vary(0x7a8194, 0.1, r));

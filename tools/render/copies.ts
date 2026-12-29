@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export class Copies {
   private readonly at: THREE.Matrix4[] = [];
   private readonly colors: THREE.Color[] = [];
-  constructor(private readonly g: THREE.BufferGeometry, private readonly m: THREE.Material, private readonly shadow = true) {}
+  constructor(readonly g: THREE.BufferGeometry, private readonly m: THREE.Material, private readonly shadow = true) {}
   add(x: number, y: number, z: number, size: [number, number, number], turn: number, color: THREE.Color, tilt = 0): void {
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, turn, tilt * 0.6));
     this.put(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), rotation, new THREE.Vector3(...size)), color);

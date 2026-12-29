@@ -65,7 +65,7 @@ export class Forest {
       this.lights.addChild(s);
       return s;
     };
-    const shine: Partial<Record<Plant['kind'], [size: number, high: number, strength: number]>> = { toadstool: [4.4, 0.75, 0.16], mushrooms: [2.4, 0.2, 0.13], bells: [2, 0.25, 0.1], rune: [2, 0.5, 0.2], obelisk: [2.2, 0.75, 0.26] };
+    const shine: Partial<Record<Plant['kind'], [size: number, high: number, strength: number]>> = { toadstool: [4.4, 0.75, 0.16], mushrooms: [2.4, 0.2, 0.13], bells: [2, 0.25, 0.1], rune: [2, 0.5, 0.2], menhir: [2.2, 0.75, 0.26] };
     this.glows = this.plants.filter((p) => shine[p.kind]).map((p) => {
       const [size, high, strength] = shine[p.kind]!;
       return { sprite: light(screenX(p.x, p.y), screenY(p.x, p.y) - high * p.size * HEIGHT, p.color, size * p.size), seed: p.turn, strength };

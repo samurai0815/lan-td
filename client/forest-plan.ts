@@ -4,7 +4,7 @@ import { seeded } from '../shared/random.ts';
 
 /** Tiles of forest behind the map. */
 export const FOREST_DEPTH = 3;
-export type PlantKind = 'pine' | 'ancient' | 'birch' | 'willow' | 'toadstool' | 'hollow' | 'fern' | 'bells' | 'mushrooms' | 'rock' | 'log' | 'rune' | 'bush' | 'obelisk';
+export type PlantKind = 'pine' | 'ancient' | 'birch' | 'willow' | 'toadstool' | 'hollow' | 'fern' | 'bells' | 'mushrooms' | 'rock' | 'log' | 'rune' | 'bush' | 'menhir';
 export interface Plant { kind: PlantKind; x: number; y: number; size: number; turn: number; color: number }
 
 /** A stretch of forest with its own character. */
@@ -19,7 +19,7 @@ const GROVES: Grove[] = [
 ];
 const LENGTH = 7; // tiles of one grove
 
-/** A circle of obelisks in a clearing, on the right side of the forest. */
+/** A circle of menhirs in a clearing, on the right side of the forest. */
 export const CIRCLE = { radius: 1.15, stones: 7, color: 0x6fe6ff };
 export const circleAt = (map: GameMap): { x: number; y: number } => ({ x: Math.round(map.dim * 0.52) + 0.5, y: -1.05 });
 
@@ -75,7 +75,7 @@ export function forest(map: GameMap): Plant[] {
   });
   for (let i = 0; i < CIRCLE.stones; i++) {
     const a = ((i + 0.5) / CIRCLE.stones) * Math.PI * 2;
-    free.push({ kind: 'obelisk', x: c.x + Math.cos(a) * CIRCLE.radius, y: c.y + Math.sin(a) * CIRCLE.radius, size: [1, 0.86, 1.08, 0.94, 0.55, 1.04, 0.9][i % 7], turn: i, color: CIRCLE.color });
+    free.push({ kind: 'menhir', x: c.x + Math.cos(a) * CIRCLE.radius, y: c.y + Math.sin(a) * CIRCLE.radius, size: [1, 0.86, 1.08, 0.94, 0.55, 1.04, 0.9][i % 7], turn: i, color: CIRCLE.color });
   }
   return free;
 }

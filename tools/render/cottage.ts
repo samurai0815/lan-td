@@ -16,14 +16,14 @@ function roof(half: number, high: number, deep: number): THREE.BufferGeometry {
   s.moveTo(-half, 0).quadraticCurveTo(left.v1.x, left.v1.y, 0.06, high).quadraticCurveTo(right.v1.x, right.v1.y, half, 0).quadraticCurveTo(0, 0.13, -half, 0);
   return new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, steps: 5, curveSegments: 7 }).translate(0, 0, -deep / 2).rotateY(TURN / 4);
 }
-/** Rows of round tiles that overlap, each a little different, and a ridge of half pipes. */
+/** Beaver tail tiles: flat, with a round end, in rows that overlap by half a tile, each a little different, and a ridge of half pipes. */
 function tiles(half: number, high: number, deep: number): THREE.Object3D {
-  const g = new THREE.Group(), r = dice(5), wide = 0.165, s = new THREE.Shape();
-  s.moveTo(-wide / 2, 0.06).lineTo(-wide / 2, -0.1).quadraticCurveTo(-wide / 2, -0.17, 0, -0.18).quadraticCurveTo(wide / 2, -0.17, wide / 2, -0.1).lineTo(wide / 2, 0.06);
-  const one = new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 4 });
-  const all = new Copies(one, flat()), x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), at = new THREE.Matrix4();
+  const g = new THREE.Group(), r = dice(5), wide = 0.185, R = wide / 2 - 0.006, s = new THREE.Shape();
+  s.moveTo(R, 0.17).lineTo(R, -0.015).absarc(0, -0.015, R, 0, -Math.PI, true).lineTo(-R, 0.17);
+  const one = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 12 });
+  const all = new Copies(one, flat()), edges = new Copies(one, flat(), false), x = new THREE.Vector3(), up = new THREE.Vector3(), out = new THREE.Vector3(), at = new THREE.Matrix4();
   for (const side of [-1, 1] as const) {
-    const curve = slope(half, high, side), rows = Math.round(curve.getLength() / 0.125);
+    const curve = slope(half, high, side), rows = Math.round(curve.getLength() / 0.15);
     for (let row = 0; row < rows; row++) {
       const f = (row + 0.45) / rows, p = curve.getPointAt(f), t = curve.getTangentAt(f), count = Math.floor(deep / wide);
       // The roof runs along x, and its left side looks to +z.
@@ -34,14 +34,16 @@ function tiles(half: number, high: number, deep: number): THREE.Object3D {
       for (let i = 0; i <= count; i++) {
         const along = (i - count / 2 + (row % 2) / 2 - 0.25) * wide;
         at.makeBasis(x, up, out).setPosition(along + (r() - 0.5) * 0.012, p.y + out.y * 0.035 + (r() - 0.5) * 0.01, -p.x + out.z * 0.035);
-        at.multiply(new THREE.Matrix4().makeRotationX(0.13).multiply(new THREE.Matrix4().makeRotationZ((r() - 0.5) * 0.1)));
+        at.multiply(new THREE.Matrix4().makeRotationX(-0.2).multiply(new THREE.Matrix4().makeRotationZ((r() - 0.5) * 0.05)));
         const c = vary(r() < 0.16 ? 0x8a5fd6 : r() < 0.3 ? 0x573596 : 0x6d45b8, 0.09, r);
         if (r() < 0.05) c.set(0x5f8a4a); // moss
         all.put(at.clone(), c);
+        // A dark rim below each tile, so that its round end can be seen from far away
+        edges.put(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.016, -0.012)), new THREE.Color(0x2c1658));
       }
     }
   }
-  g.add(all.mesh());
+  g.add(all.mesh(), edges.mesh());
   for (let i = 0; i < 9; i++) part(g, new THREE.CylinderGeometry(0.075, 0.085, 0.19, 8).rotateZ(TURN / 4), i % 2 ? ROOF_DARK : ROOF, (i - 4) * (deep / 8.6), high + 0.05, -0.06).rotation.z = i % 2 ? 0.05 : -0.05;
   return g;
 }

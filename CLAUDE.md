@@ -35,7 +35,7 @@ Done: rules, network, balancing with bots, graphics, sounds, start screen, sandb
   How to make or change one: `tools/render/towers/README.md`
 - [x] A card for the creep that a player clicks on (version 0.16.0)
 - [x] The last boss keeps its ward until two spells combine (version 0.17.0)
-- [x] A colour for every player, visible effects of dual towers on creeps, a circle of obelisks (version 0.19.0)
+- [x] A colour for every player, visible effects of dual towers on creeps, a circle of menhirs (version 0.19.0)
 - [ ] First playtest with at least 4 people, by 7 February 2027
 - [ ] Rebalance with what we saw there
 - [ ] Second playtest and rehearsal with the real network, by 20 February 2027
